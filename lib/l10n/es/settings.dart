@@ -1,5 +1,7 @@
 /// Spanish texts, see `tr`.
 const Map<String, String> esSettings = {
+  'Orrery anti-aliasing': 'Suavizado del planetario',
+  'Automatic': 'Automático',
   "Visited Systems": "Sistemas visitados",
   "Import visited systems": "Importar sistemas visitados",
   "Never imported": "Nunca importado",

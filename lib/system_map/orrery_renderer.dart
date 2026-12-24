@@ -1,0 +1,647 @@
+part of 'orrery_scene.dart';
+
+const _vertex = [('vertex', 4)];
+const _globe = Program(
+  'Globe',
+  _vertex,
+  vertex: 'Mesh',
+  depth: DepthTest.write,
+  blend: Compositing.opaque,
+  fragmentBlock: 'GlobeInfo',
+);
+const _band = Program(
+  'Band',
+  _vertex,
+  vertex: 'Mesh',
+  depth: DepthTest.read,
+  fragmentBlock: 'BandInfo',
+);
+const _track = Program(
+  'Track',
+  _vertex,
+  vertex: 'Mesh',
+  depth: DepthTest.read,
+  fragmentBlock: 'TrackInfo',
+);
+const _sprite = Program(
+  'Sprite',
+  _vertex,
+  vertex: 'Mesh',
+  depth: DepthTest.read,
+  fragmentBlock: 'SpriteInfo',
+  sampler: 'icon',
+);
+
+/// Unit triangle strips shared by all bodies at a given level of detail.
+Float32List _sphere(int segments) {
+  final rings = segments ~/ 2;
+  final out = Float32List((2 * (segments + 1) * rings + 2 * (rings - 1)) * 4);
+  int k = 0;
+  void vertex(int i, int j) {
+    final u = 2 * math.pi * i / segments, v = math.pi * (j / rings - .5);
+    out[k++] = math.cos(v) * math.cos(u);
+    out[k++] = math.sin(v);
+    out[k++] = math.cos(v) * math.sin(u);
+    k++;
+  }
+
+  for (int j = 0; j < rings; j++) {
+    // Degenerate triangles join successive latitude strips.
+    if (j > 0) vertex(0, j);
+    for (int i = 0; i <= segments; i++) {
+      vertex(i, j);
+      vertex(i, j + 1);
+    }
+    if (j < rings - 1) vertex(segments, j + 1);
+  }
+  return out;
+}
+
+final class OrreryRenderer {
+  OrreryRenderer(this._gpu, this.refresh, this._aa);
+  static const _programs = [_globe, _band, _track, _sprite];
+  static bool _msaa(OrreryAA aa) => aa == OrreryAA.auto || aa == OrreryAA.msaa;
+
+  static Future<void> prepareDevice(OrreryAA aa) async {
+    // The animated transition also uses the canvas shaders.
+    bodyProgram;
+    terminatorProgram;
+    await MapGpu.prepare('orrery', _programs, msaa: _msaa(aa));
+  }
+
+  static Future<OrreryRenderer> create(
+    VoidCallback refresh, {
+    required OrreryAA aa,
+  }) async {
+    final gpu = await MapGpu.create('orrery', _programs, msaa: _msaa(aa));
+    try {
+      final filter = aa != OrreryAA.none && !gpu.multisampled
+          ? await ui.FragmentProgram.fromAsset('assets/map_aa.frag')
+          : null;
+      return OrreryRenderer(gpu, refresh, filter?.fragmentShader());
+    } catch (_) {
+      gpu.dispose();
+      rethrow;
+    }
+  }
+
+  final MapGpu _gpu;
+  final ui.FragmentShader? _aa;
+  final VoidCallback refresh;
+  final _quad = Float32List.fromList([
+    -.5,
+    0,
+    -.5,
+    0,
+    .5,
+    0,
+    -.5,
+    0,
+    -.5,
+    0,
+    .5,
+    0,
+    .5,
+    0,
+    .5,
+    0,
+  ]);
+  final _spheres = <int, Float32List>{};
+  final _circles = <int, Float32List>{};
+  final _textures = <Object, Pixels?>{};
+  bool _disposed = false;
+
+  void dispose() {
+    _disposed = true;
+    _gpu.dispose();
+    _aa?.dispose();
+    _textures.clear();
+  }
+
+  void _paint(
+    Canvas canvas,
+    Size size,
+    double ratio,
+    void Function(Submit) draw,
+  ) {
+    final image = _gpu.render(
+      (size.width * ratio).round().clamp(1, 16384),
+      (size.height * ratio).round().clamp(1, 16384),
+      draw,
+      depth: true,
+    );
+    final src = Rect.fromLTWH(
+      0,
+      0,
+      image.width.toDouble(),
+      image.height.toDouble(),
+    );
+    if (_aa case final filter?) {
+      filter
+        ..setFloat(0, src.width)
+        ..setFloat(1, src.height)
+        ..setImageSampler(0, image);
+      canvas.save();
+      canvas.scale(size.width / src.width, size.height / src.height);
+      canvas.drawRect(src, Paint()..shader = filter);
+      canvas.restore();
+    } else {
+      canvas.drawImageRect(image, src, Offset.zero & size, Paint());
+    }
+    image.dispose();
+  }
+
+  static void _mesh(
+    Submit submit,
+    Program program,
+    Float32List vertices,
+    vm.Matrix4 model,
+    Float32List lens,
+    Float32List data, {
+    Pixels? texture,
+  }) {
+    final block = Float32List(24)
+      ..setAll(0, model.storage)
+      ..setAll(16, lens);
+    if (program == _track) block[22] = data[5];
+    submit(
+      program,
+      vertices,
+      vertices.length ~/ 4,
+      block,
+      fragment: data,
+      texture: texture,
+    );
+  }
+
+  // Prepare all appearances while the diagram is still fading out. A change
+  // of selection must never leave the billboard empty for a frame.
+  bool prepare(Iterable<FacilityMarker> markers) {
+    for (final m in markers) {
+      if (_textures.containsKey(m.spriteKey)) continue;
+      for (final state in const [
+        (false, false),
+        (true, false),
+        (false, true),
+      ]) {
+        final marker = FacilityMarker(
+          station: m.station,
+          site: m.site,
+          onTap: null,
+          onHover: null,
+          selected: state.$1,
+          hovered: state.$2,
+        );
+        final key = marker.spriteKey;
+        if (_textures.containsKey(key)) continue;
+        _textures[key] = null;
+        _upload(marker).catchError((Object error) {
+          debugPrint('Orrery marker: $error');
+        });
+      }
+    }
+    return _textures.values.every((t) => t != null);
+  }
+
+  Future<void> _upload(FacilityMarker marker) async {
+    final image = await marker.spriteImage();
+    try {
+      if (_disposed) return;
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      final texture = (
+        width: image.width,
+        height: image.height,
+        pixels: Uint8List.sublistView(bytes!),
+      );
+      if (_disposed) return;
+      _textures[marker.spriteKey] = texture;
+      if (!_textures.containsValue(null)) refresh();
+    } finally {
+      image.dispose();
+    }
+  }
+
+  void _marker(
+    Submit submit,
+    Float32List lens,
+    OrreryFacility slot,
+    vm.Vector3 center,
+    double size,
+    vm.Vector3? normal,
+  ) {
+    final marker = slot.marker;
+    final key = marker.spriteKey;
+    final texture = _textures[key]!;
+    // A unit XZ plane rotated to face the camera. Its depth is the actual
+    // station depth, including when its centre is behind the planet.
+    final model = vm.Matrix4.translation(center);
+    // Surface decals lie on the tangent plane. Lift by a small fraction
+    // of a pixel to avoid coplanar depth samples at the point of contact.
+    if (normal != null) {
+      model.translateByVector3(normal * (size * .001));
+      model.setRotation(
+        vm.Quaternion.fromTwoVectors(
+          vm.Vector3(0, 0, 1),
+          normal,
+        ).asRotationMatrix(),
+      );
+    }
+    model
+      ..rotateX(math.pi / 2)
+      ..scaleByDouble(size, size, size, 1);
+
+    _mesh(
+      submit,
+      _sprite,
+      _quad,
+      model,
+      lens,
+      Float32List.fromList([1, 1, 1, slot.opacity]),
+      texture: texture,
+    );
+  }
+
+  Float32List _geometry(double radius) {
+    final segments = radius < 20
+        ? 24
+        : radius < 100
+        ? 64
+        : radius < 450
+        ? 128
+        : 256;
+    return _spheres.putIfAbsent(segments, () => _sphere(segments));
+  }
+
+  Float32List _surface(
+    SystemBody body,
+    double pixels,
+    DateTime? now,
+    double phase,
+    int lights,
+    bool dimmed,
+  ) {
+    final surface = bodySurface(body.kind, body.subType, body);
+    final color = surface.color;
+
+    final count = math.min(lights, 32);
+    final data = Float32List(156)
+      ..setAll(0, [
+        color.r,
+        color.g,
+        color.b,
+        body.edsmOnly
+            ? edsmPreviewOpacity
+            : dimmed
+            ? .6
+            : 1,
+        body.subType?.toLowerCase().contains('black hole') == true
+            ? math.min(1 / pixels, 1 / 30)
+            : 0,
+        0,
+        -rotationAngle(body.rotationPeriodDays, now),
+        0,
+        surface.seed,
+        surface.kind.index.toDouble(),
+        ((335 - (body.temperatureK ?? 290)) / 400).clamp(0.0, .35),
+        surface.lavaExposure,
+        phase,
+        stellarDetail(pixels),
+        count.toDouble(),
+        count == 0 ? 0 : .7 / count,
+      ]);
+
+    return data;
+  }
+
+  /// Orthographic pass for the entire diagram, clipped to one viewport.
+  /// Labels, landing arcs, ring glyphs and hit targets remain Flutter widgets.
+  void diagram(
+    Canvas canvas,
+    Size size,
+    double ratio,
+    Iterable<
+      ({
+        SystemBody body,
+        Offset center,
+        double radius,
+        bool dimmed,
+        DateTime? time,
+      })
+    >
+    entries,
+  ) {
+    if (size.isEmpty) return;
+    final lens = Float32List.fromList([
+      2 / size.width,
+      2 / size.height,
+      -1,
+      1,
+      size.width,
+      size.height,
+      0,
+      1,
+    ]);
+    _paint(canvas, size, ratio, (submit) {
+      for (final e in entries) {
+        final r = e.radius;
+        if (r <= 0 || !(Offset.zero & size).inflate(r).contains(e.center)) {
+          continue;
+        }
+        final phase =
+            (e.time?.microsecondsSinceEpoch ?? 0) %
+            Duration.microsecondsPerMinute *
+            (2 * math.pi / Duration.microsecondsPerMinute);
+        final data = _surface(e.body, r, e.time, phase, 0, e.dimmed)
+          ..[5] = diagramSurface.latitude
+          ..[7] = e.body.kind == BodyKind.star ? 0 : 1
+          ..[16] = 1
+          ..[19] = diagramSurface.roll
+          ..[21] = -1
+          ..[26] = 1;
+        final model = vm.Matrix4.translationValues(e.center.dx, -e.center.dy, 0)
+          ..scaleByDouble(r, r, 1, 1);
+        _mesh(submit, _globe, _geometry(r), model, lens, data);
+      }
+    });
+  }
+
+  void render(Canvas canvas, OrreryScene frame, double pixelRatio) {
+    final view = frame.view;
+    final size = view.size;
+    if (size.isEmpty || _disposed) return;
+    final focal = frame._focalPixels;
+    final m = view.matrix;
+    // Subtract the origin and rotate in double precision before narrowing
+    // to GPU floats. One unit is the camera focus distance.
+    final unit = view.distance;
+    OrbitPoint rotate(OrbitPoint p) => (
+      x:
+          (m[0] * p.x + m[4] * p.y + m[8] * p.z) *
+          size.aspectRatio /
+          view.focalLength,
+      y: (m[1] * p.x + m[5] * p.y + m[9] * p.z) / view.focalLength,
+      z: -(m[3] * p.x + m[7] * p.y + m[11] * p.z),
+    );
+    vm.Vector3 point(OrbitPoint p) {
+      final v = rotate(p - view.focus);
+      return vm.Vector3(v.x / unit, v.y / unit, v.z / unit - 1);
+    }
+
+    // Use a reversed infinite projection. Fitting the near plane to the
+    // nearest visible surface preserves precision even on fixed-point depth.
+    final markers = frame.facilityMarkers.toList(growable: false);
+    double near = .08;
+    for (final symbol in frame._symbols) {
+      final distance = -point(frame.positions[symbol.node]!).z;
+      near = math.min(
+        near,
+        math.max(1e-6, (distance - frame._radius(symbol) / unit) * .25),
+      );
+    }
+    for (final slot in markers) {
+      near = math.min(near, math.max(1e-6, -point(slot.position!).z * .5));
+    }
+    final lens = Float32List.fromList([
+      2 * focal / size.width,
+      2 * focal / size.height,
+      2 * view.center.dx / size.width - 1,
+      1 - 2 * view.center.dy / size.height,
+      size.width,
+      size.height,
+      0,
+      -near,
+    ]);
+    _paint(canvas, size, pixelRatio, (submit) {
+      final now = frame.surfaceClock?.value ?? frame.time;
+      final plasma = frame.surfaceClock == null ? DateTime.now() : now;
+      final phase =
+          (plasma?.microsecondsSinceEpoch ?? 0) %
+          Duration.microsecondsPerMinute *
+          (2 * math.pi / Duration.microsecondsPerMinute);
+      for (final symbol in frame._symbols) {
+        final node = symbol.node;
+        final body = node.body;
+        final disc = symbol.disc;
+        final position = frame.positions[node]!;
+        final center = point(position);
+        final radius = frame._radius(symbol);
+        final axes = node.equator;
+        final suns = symbol.light?.sources ?? const <OrbitPoint>[];
+        final data = _surface(
+          body,
+          disc.radius,
+          now,
+          phase,
+          suns.length,
+          frame.diagram[body]?.dimmed == true,
+        );
+        final count = math.min(suns.length, 32);
+        void direction(int i, OrbitPoint p) {
+          final v = rotate(p);
+          data.setAll(i, [v.x, v.y, v.z]);
+        }
+
+        // Project the normal directly into the rotating body frame.
+        // Longitude zero faces -q and increases towards p.
+        direction(16, axes.p);
+        direction(20, axes.normal * (-1));
+        direction(24, axes.q * (-1));
+        for (int i = 0; i < count; i++) {
+          direction(28 + 4 * i, suns[i]);
+        }
+        final sphere = _geometry(disc.outerRadius);
+        final r = radius / unit;
+        _mesh(
+          submit,
+          _globe,
+          sphere,
+          vm.Matrix4.translation(center)..scaleByDouble(r, r, r, 1),
+          lens,
+          data,
+        );
+      }
+      // Reuse unit circles. The projection expands the stroke in screen
+      // pixels while each vertex keeps its own depth in the orbital plane.
+      void track(
+        OrbitPoint origin,
+        OrbitAxes axes,
+        double a,
+        double b,
+        Color color,
+        double width,
+      ) {
+        final center = point(origin);
+        final x = rotate(axes.p) * (a / unit);
+        final z = rotate(axes.q) * (b / unit);
+        final y = rotate(axes.normal) * (a / unit);
+        final model = vm.Matrix4(
+          x.x,
+          x.y,
+          x.z,
+          0,
+          y.x,
+          y.y,
+          y.z,
+          0,
+          z.x,
+          z.y,
+          z.z,
+          0,
+          center.x,
+          center.y,
+          center.z,
+          1,
+        );
+
+        final segments = a / unit < .1
+            ? 96
+            : a / unit < 1
+            ? 256
+            : 512;
+
+        final circle = _circles.putIfAbsent(
+          segments,
+          () => Float32List.fromList([
+            for (int i = 0; i <= segments; i++)
+              for (final side in [-1.0, 1.0]) ...[
+                math.cos(i * 2 * math.pi / segments),
+                0,
+                math.sin(i * 2 * math.pi / segments),
+                side,
+              ],
+          ]),
+        );
+        _mesh(
+          submit,
+          _track,
+          circle,
+          model,
+          lens,
+          Float32List.fromList([
+            color.r,
+            color.g,
+            color.b,
+            color.a,
+            width,
+            width + 2,
+            0,
+            0,
+          ]),
+        );
+      }
+
+      for (final rings in [
+        ...frame._ringsOnly,
+        for (final symbol in frame._symbols) ?symbol.rings,
+      ]) {
+        if (rings.opacity <= 0) continue;
+        final body = rings.node.body;
+        final center = point(rings.position);
+        final axes = rings.node.equator;
+        final x = rotate(axes.p), y = rotate(axes.q), up = rotate(axes.normal);
+
+        final suns = rings.light?.sources ?? const <OrbitPoint>[];
+        final count = math.min(suns.length, 32);
+        for (final ring in body.rings) {
+          if (!ring.hasDimensions) continue;
+          final outer = ring.outerRadiusKm!;
+          final diameter = 2 * outer / unit;
+
+          final model = vm.Matrix4(
+            x.x * diameter,
+            x.y * diameter,
+            x.z * diameter,
+            0,
+            up.x * diameter,
+            up.y * diameter,
+            up.z * diameter,
+            0,
+            y.x * diameter,
+            y.y * diameter,
+            y.z * diameter,
+            0,
+            center.x,
+            center.y,
+            center.z,
+            1,
+          );
+          final colour = ring.isBelt
+              ? const Color(0xffb75628)
+              : BodyGlyph.ringColour(ring);
+          final ratio = (body.physicalRadiusKm ?? 0) / outer;
+          final data = Float32List(140)
+            ..setAll(0, [
+              colour.r,
+              colour.g,
+              colour.b,
+              rings.opacity * (body.edsmOnly ? edsmPreviewOpacity : 1),
+              ring.innerRadiusKm! / outer,
+              count.toDouble(),
+              ratio * ratio,
+              count == 0 ? 0 : .7 / count,
+              ring.isBelt ? pixelRatio : 0,
+            ]);
+          for (int i = 0; i < count; i++) {
+            data.setAll(12 + 4 * i, [suns[i].dot(axes.p), suns[i].dot(axes.q)]);
+          }
+          _mesh(submit, _band, _quad, model, lens, data);
+        }
+        // Draw after all bands so the adjacent fill cannot cover a shared rim.
+        for (final ring in body.rings) {
+          if (!ring.hasDimensions) continue;
+          final selected = frame._highlighted(rings.node)?.name == ring.name;
+          if (!selected && !ring.isBelt) continue;
+          final hovered = frame._hoveredRing(rings.node)?.name == ring.name;
+          final stroke = rings.outlineStyle(selected, hovered);
+          final color = body.edsmOnly
+              ? stroke.color.withValues(
+                  alpha: stroke.color.a * edsmPreviewOpacity,
+                )
+              : stroke.color;
+          for (final radius in [ring.innerRadiusKm!, ring.outerRadiusKm!]) {
+            track(rings.position, axes, radius, radius, color, stroke.width);
+          }
+        }
+      }
+      for (final node in frame._paths.keys) {
+        if (!frame._meshOrbit(node)) continue;
+        final focus = frame.positions[node.parent];
+        if (focus == null) continue;
+        final orbit = node.orbit!;
+        final pen = frame._orbitPen(node);
+        track(
+          focus - orbit.p * (orbit.a * orbit.e),
+          orbit.axes,
+          orbit.a,
+          orbit.b,
+          pen.color,
+          pen.strokeWidth,
+        );
+      }
+      for (final entry in frame._tracks.entries) {
+        final node = entry.key;
+        final t = entry.value;
+        track(
+          frame.positions[node]!,
+          node.equator,
+          t.radius,
+          t.radius,
+          const Color(0xff8ac9e1).withValues(alpha: .55 * t.opacity),
+          OrreryScene.orbitWidth,
+        );
+      }
+      for (final slot in markers) {
+        final center = point(slot.position!);
+        final normal = slot.normal == null ? null : rotate(slot.normal!);
+        _marker(
+          submit,
+          lens,
+          slot,
+          center,
+          slot.rect.width * (-center.z) / focal,
+          normal == null ? null : vm.Vector3(normal.x, normal.y, normal.z),
+        );
+      }
+    });
+  }
+}

@@ -16,6 +16,7 @@ import 'package:edna/system_map/system_body.dart';
 import 'package:edna/system_map/system_toolbar.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/rendering.dart' show RenderProxyBox, BoxHitTestResult;
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -33,6 +34,7 @@ class OrreryView extends StatefulWidget {
   const OrreryView({
     super.key,
     required this.map,
+    this.renderer,
     this.facilities = const {},
     this.surfaceFacilities = const {},
     this.markers = const BodyMarkers(),
@@ -48,12 +50,14 @@ class OrreryView extends StatefulWidget {
     this.progress = 1,
     this.orbitOpacity = 1,
     this.diagram = const {},
+    this.diagramStations = const {},
     this.diagramBuilder,
   });
 
   static const defaultPadding = EdgeInsets.fromLTRB(32, 60, 32, 56);
 
   final SystemMap map;
+  final OrreryRenderer? renderer;
   final Map<int, List<FacilityMarker>> facilities;
   final Map<int, List<FacilityMarker>> surfaceFacilities;
   final BodyMarkers markers;
@@ -75,9 +79,11 @@ class OrreryView extends StatefulWidget {
   final double progress;
   final double orbitOpacity;
   final Map<SystemBody, DiagramBody> diagram;
+  final Map<int, Rect> diagramStations;
 
   /// The connectors and any diagram bodies without a projected counterpart.
-  final Widget Function(Set<SystemBody> moving)? diagramBuilder;
+  final Widget Function(Set<SystemBody> moving, Set<int> stations)?
+  diagramBuilder;
 
   @override
   State<OrreryView> createState() => _OrreryViewState();
@@ -90,6 +96,7 @@ class _OrreryViewState extends State<OrreryView>
   bool _ownOrbit = false;
   OrreryNode? get _anchor =>
       (_ownOrbit ? _target?.parent : _target?.focus) ?? _model.primary;
+
   final _camera = OrbitCamera(galacticBounds: false);
   Size _size = Size.zero;
   EdgeInsets? _padding;
@@ -121,6 +128,7 @@ class _OrreryViewState extends State<OrreryView>
   @override
   void initState() {
     super.initState();
+
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
       if (_speed == 1) {
         setState(() => _time = DateTime.now().toUtc());
@@ -149,6 +157,7 @@ class _OrreryViewState extends State<OrreryView>
   @override
   void dispose() {
     _surfaceTimer?.cancel();
+
     _surfaceClock.dispose();
     _clock.cancel();
     _ticker.dispose();
@@ -341,6 +350,8 @@ class _OrreryViewState extends State<OrreryView>
         positions,
         _model.match(selection?.body),
         _pointer,
+        renderer: widget.progress == 1 ? widget.renderer : null,
+        pixelRatio: View.of(context).devicePixelRatio,
         time: _time,
         surfaceClock: _speed == 1 && TickerMode.valuesOf(context).enabled
             ? _surfaceClock
@@ -356,6 +367,7 @@ class _OrreryViewState extends State<OrreryView>
         ),
         selectedRing: selection?.ring,
         diagram: widget.diagram,
+        diagramStations: widget.diagramStations,
         dimmedAreas: widget.dimmedAreas,
         progress: widget.progress,
         orbitOpacity: widget.orbitOpacity,
@@ -384,7 +396,10 @@ class _OrreryViewState extends State<OrreryView>
                 if (widget.diagramBuilder case final build? when t < 1)
                   Opacity(
                     opacity: 1 - t,
-                    child: build(scene.movingBodies.toSet()),
+                    child: build(
+                      scene.movingBodies.toSet(),
+                      scene.movingStations,
+                    ),
                   ),
                 GalaxyNavigation(
                   camera: _camera,
@@ -454,12 +469,27 @@ class _OrreryViewState extends State<OrreryView>
     if (!scene.hasSurfaceMarkers && scene.facilityMarkers.isEmpty) return null;
     Widget markers() => Stack(
       children: [
-        for (final (:marker, :rect, :opacity, :tilt, :clip)
-            in scene.facilityMarkers)
-          Positioned.fromRect(
-            key: ValueKey(('orrery', marker.marketId)),
-            rect: rect,
-            child: Opacity(
+        for (final slot in scene.facilityMarkers) _marker(scene, slot),
+      ],
+    );
+    // Close-ups can repaint the rotating surface faster than orbital motion.
+    final clock = scene.surfaceClock;
+    if (!scene.hasSurfaceMarkers || clock == null) return markers();
+    return ListenableBuilder(listenable: clock, builder: (_, _) => markers());
+  }
+
+  Widget _marker(OrreryScene scene, OrreryFacility slot) {
+    final (:marker, :rect, :opacity, :tilt, :clip, normal: _, position: _) =
+        slot;
+    return Positioned.fromRect(
+      key: ValueKey(('orrery', marker.marketId)),
+      rect: rect,
+      child: scene.renderer != null
+          ? _PickTarget(
+              (p) => scene.hitsFacility(slot, p + rect.topLeft),
+              slot.normal == null ? marker.inOrbit(rect.width) : marker,
+            )
+          : Opacity(
               opacity: opacity,
               child: tilt != null
                   ? Transform(
@@ -475,13 +505,7 @@ class _OrreryViewState extends State<OrreryView>
                       child: marker.inOrbit(rect.width),
                     ),
             ),
-          ),
-      ],
     );
-    // Close-ups can repaint the rotating surface faster than orbital motion.
-    final clock = scene.surfaceClock;
-    if (!scene.hasSurfaceMarkers || clock == null) return markers();
-    return ListenableBuilder(listenable: clock, builder: (_, _) => markers());
   }
 
   Widget _bodyPicker(double height) {
@@ -640,4 +664,28 @@ class _StationClip extends CustomClipper<Path> {
 
   @override
   bool shouldReclip(_StationClip oldClipper) => path != oldClipper.path;
+}
+
+/// The scene paints this billboard. Keep Flutter's semantics, pointer
+/// handling and navigation gestures without painting the widget twice.
+class _PickTarget extends SingleChildRenderObjectWidget {
+  const _PickTarget(this.hit, Widget child) : super(child: child);
+  final bool Function(Offset) hit;
+  @override
+  _PickBox createRenderObject(BuildContext context) => _PickBox(hit);
+  @override
+  void updateRenderObject(BuildContext context, _PickBox renderObject) =>
+      renderObject.hit = hit;
+}
+
+class _PickBox extends RenderProxyBox {
+  _PickBox(this.hit);
+  bool Function(Offset) hit;
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) =>
+      size.contains(position) &&
+      hit(position) &&
+      super.hitTest(result, position: position);
+  @override
+  void paint(PaintingContext context, Offset offset) {}
 }

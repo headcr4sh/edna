@@ -37,9 +37,12 @@ import 'package:edna/preferences.dart' show Preferences, preferences;
 
 final logger = Logger();
 
+enum OrreryAA { auto, none, fxaa, msaa }
+
 const _appLocaleKey = 'app.locale';
 const _appModeKey = 'app.mode';
 const _appJournalDirOverrideKey = 'app.journalDirOverride';
+const _orreryAAKey = 'app.orreryAA';
 const _appHudEffectsKey = 'app.hudEffects';
 const _appHudAmbientKey = 'app.hudAmbient';
 const _gameOverlayKey = 'window.gameOverlay';
@@ -436,6 +439,18 @@ class EdnaAppSettings with ChangeNotifier {
             return false;
           },
         );
+  }
+
+  OrreryAA get orreryAA {
+    if (!_isInitialized) return OrreryAA.auto;
+    final name = _preferences.getString(_orreryAAKey);
+    return OrreryAA.values.where((mode) => mode.name == name).firstOrNull ??
+        OrreryAA.auto;
+  }
+
+  set orreryAA(OrreryAA mode) {
+    if (!_isInitialized || mode == orreryAA) return;
+    _save([_preferences.setString(_orreryAAKey, mode.name)]);
   }
 
   /// Whether the HUD moves and glows like the one of the cockpit: the

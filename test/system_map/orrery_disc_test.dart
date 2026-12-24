@@ -2,11 +2,14 @@ import 'dart:math' as math;
 import 'dart:ui' hide TextStyle;
 
 import 'package:edna/galaxy_map/view/camera.dart';
+import 'package:edna/system_map/body_surface.dart';
 import 'package:edna/system_map/kepler_orbit.dart';
 import 'package:edna/system_map/orrery_disc.dart';
 import 'package:edna/system_map/orrery_model.dart';
 import 'package:edna/system_map/orrery_scene.dart';
+import 'package:edna/system_map/station_glyph.dart';
 import 'package:edna/system_map/system_body.dart';
+import 'package:edna/system_map/system_station.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:flutter/painting.dart' show TextStyle;
 import 'package:flutter_test/flutter_test.dart';
@@ -31,6 +34,85 @@ ViewProjection _view(double km) => OrbitCamera(
 ).view(_size);
 
 void main() {
+  testWidgets(
+    'a station moves and scales even while orbital lines are hidden',
+    (_) async {
+      final node = OrreryModel(
+        const SystemMap(name: 'Test', bodies: [_planet]),
+      ).primary!;
+      final station = FacilityMarker(
+        station: SystemStation.fromJson({
+          'name': 'Dock',
+          'market_id': 17,
+          'parent_body_id': 1,
+        }),
+        onTap: null,
+        onHover: null,
+        selected: false,
+        hovered: false,
+      );
+      const start = Rect.fromLTWH(550, 80, 28, 28);
+      OrreryScene scene(double t, double distance) => OrreryScene(
+        _view(distance),
+        'Test',
+        {node: orbitOrigin},
+        null,
+        null,
+        facilities: {
+          1: [station],
+        },
+        diagramStations: t == 1 ? const {} : const {17: start},
+        progress: t,
+        orbitOpacity: t == 1 ? 1 : 0,
+      );
+      final end = scene(1, 30000).facilityMarkers.single.rect;
+      for (final t in [0.0, .25, .5, .75]) {
+        final flight = scene(t, 30000);
+        expect(flight.movingStations, {17});
+        final slot = flight.facilityMarkers.single;
+        expect(slot.rect, Rect.lerp(start, end, t));
+        expect(slot.opacity, 1);
+      }
+      final distant = scene(.5, 1e8).facilityMarkers.single;
+      expect(distant.rect.width, 14);
+      expect(distant.opacity, .5);
+      expect(scene(1, 1e8).facilityMarkers, isEmpty);
+    },
+  );
+
+  test('a pointer ray reaches only the exposed part of a far billboard', () {
+    final view = _view(30000);
+    final node = OrreryModel(
+      SystemMap(name: 'Test', bodies: const [_planet]),
+    ).primary!;
+    final scene = OrreryScene(view, 'Test', {node: orbitOrigin}, null, null);
+    final disc = OrreryDisc.project(view, orbitOrigin, _planet)!;
+    final limb = disc.center.translate(disc.radius, 0);
+    expect(scene.visibleTo(limb.translate(-1, 0), 40000), isFalse);
+    expect(scene.visibleTo(limb.translate(1, 0), 40000), isTrue);
+    expect(scene.visibleTo(disc.center, 20000), isTrue);
+    expect(scene.visibleTo(disc.center, 40000), isFalse);
+  });
+
+  test('a tilted world carries its markers around its own polar axis', () {
+    final axes = OrbitAxes.reference.tilt(38);
+    final epoch = DateTime.utc(1600, 12, 18, 0, 23, 38);
+    final turn = rotationAngle(1, epoch);
+    expect(axes.surfaceNormal(0, turn).dot(axes.p), closeTo(1, 1e-10));
+    expect(
+      axes.surfaceNormal(0, turn + math.pi / 2).dot(axes.q),
+      closeTo(1, 1e-10),
+    );
+    expect(
+      axes.surfaceNormal(math.pi / 2, turn).dot(axes.normal),
+      closeTo(1, 1e-10),
+    );
+    expect(
+      axes.surfaceNormal(-math.pi / 6, turn).dot(axes.normal),
+      closeTo(-.5, 1e-10),
+    );
+  });
+
   test('the original symbols are the minimum, including unknown radii', () {
     const unknown = SystemBody(id: 2, name: 'Test 2', kind: BodyKind.planet);
     for (final body in [_planet, _star, unknown]) {
@@ -282,6 +364,50 @@ void main() {
       }
     },
   );
+
+  testWidgets('a nearer planet hides all or part of a selected label', (
+    _,
+  ) async {
+    const moon = SystemBody(
+      id: 2,
+      name: 'Test Moon',
+      kind: BodyKind.planet,
+      radiusKm: 100,
+    );
+    final model = OrreryModel(
+      const SystemMap(name: 'Test', bodies: [_planet, moon]),
+    );
+    final front = model.match(_planet)!;
+    final back = model.match(moon)!;
+    final view = _view(30000);
+    final limb = OrreryDisc.project(view, orbitOrigin, _planet)!;
+    final right = limb.center.dx + limb.radius;
+    List<Invocation> paint(double x) {
+      final canvas = TestRecordingCanvas();
+      OrreryScene(
+        view,
+        'Test',
+        {front: orbitOrigin, back: (x: x, y: 0.0, z: 30000.0)},
+        back,
+        null,
+      ).paint(canvas, _size);
+      expect(canvas.getSaveCount(), 0);
+      return canvas.invocations.map((call) => call.invocation).toList();
+    }
+
+    final hidden = paint(-6000);
+    expect(hidden.where((c) => c.memberName == #drawParagraph), hasLength(1));
+    final partial = paint(10000);
+    expect(partial.where((c) => c.memberName == #drawParagraph), hasLength(2));
+    final mask =
+        partial
+                .lastWhere((c) => c.memberName == #clipPath)
+                .positionalArguments
+                .first
+            as Path;
+    expect(mask.contains(Offset(right - 5, limb.center.dy)), isFalse);
+    expect(mask.contains(Offset(right + 5, limb.center.dy)), isTrue);
+  });
 
   testWidgets('overlapping labels stay to the right, nearest painted last', (
     _,

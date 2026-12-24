@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/facility_data.dart';
@@ -21,6 +22,26 @@ class StationGlyph extends StatelessWidget {
   final Color? tint;
   final double size;
 
+  IconData get _icon => switch (station?.resolvedType ?? site?.plan.type) {
+    null when site != null => Icons.construction,
+    'Dodec' => IcarusIcons.dodecStarport,
+    'Orbis' => IcarusIcons.orbisStarport,
+    'Coriolis' => IcarusIcons.coriolisStarport,
+    'Ocellus' ||
+    'Bernal' ||
+    'StationBernalSphere' => IcarusIcons.ocellusStarport,
+    'AsteroidBase' => IcarusIcons.asteroidBase,
+    'Outpost' => IcarusIcons.outpost,
+    'CraterPort' || 'CraterOutpost' => IcarusIcons.planetaryPortLarge,
+    'OnFootSettlement'
+        when (station?.large ?? 0) > 0 ||
+            site?.plan.subtype?.endsWith(' • Large') == true =>
+      IcarusIcons.planetaryPort,
+    'OnFootSettlement' || 'Hub' => IcarusIcons.settlement,
+    _ =>
+      station?.surface == true ? IcarusIcons.settlement : IcarusIcons.location,
+  };
+
   @override
   Widget build(BuildContext context) {
     final color = tint ?? normal;
@@ -34,26 +55,7 @@ class StationGlyph extends StatelessWidget {
         painter: _InstallationPainter(color, IconTheme.of(context).shadows),
       );
     }
-    final icon = switch (type) {
-      'Dodec' => IcarusIcons.dodecStarport,
-      'Orbis' => IcarusIcons.orbisStarport,
-      'Coriolis' => IcarusIcons.coriolisStarport,
-      'Ocellus' ||
-      'Bernal' ||
-      'StationBernalSphere' => IcarusIcons.ocellusStarport,
-      'AsteroidBase' => IcarusIcons.asteroidBase,
-      'Outpost' => IcarusIcons.outpost,
-      'CraterPort' || 'CraterOutpost' => IcarusIcons.planetaryPortLarge,
-      'OnFootSettlement'
-          when (station?.large ?? 0) > 0 ||
-              site?.plan.subtype?.endsWith(' • Large') == true =>
-        IcarusIcons.planetaryPort,
-      'OnFootSettlement' || 'Hub' => IcarusIcons.settlement,
-      _ =>
-        station?.surface == true
-            ? IcarusIcons.settlement
-            : IcarusIcons.location,
-    };
+    final icon = _icon;
     // IcarusTerminal uses a 1232-unit advance on a 1000-unit em.
     // Let Flutter centre the entire character inside our square slot.
     final width = size * 1.232;
@@ -213,6 +215,109 @@ class FacilityMarker extends StatefulWidget {
 
   @override
   State<FacilityMarker> createState() => _FacilityMarkerState();
+
+  // Cache by appearance, never by position, station name or frame.
+  Object get spriteKey => (
+    station?.resolvedType,
+    site?.plan.type,
+    site != null,
+    hovered && !selected,
+    selected,
+    _spriteGlyph._icon,
+  );
+  StationGlyph get _spriteGlyph => station != null
+      ? StationGlyph(station, size: iconSize)
+      : StationGlyph.site(site, size: iconSize);
+
+  /// Transparent artwork for a depth-tested orbital billboard.
+  Future<ui.Image> spriteImage() async {
+    const pixels = 192;
+    final recorder = ui.PictureRecorder();
+    final ground = station?.surface == true;
+    final span = ground ? surfaceExtent : extent;
+    final canvas = Canvas(recorder)..scale(pixels / span);
+    final size = Size.square(span);
+    final tint = _planetaryPort ? EdnaTheme.orange : const Color(0xff74e4e6);
+    final color = hovered || selected
+        ? Colors.white
+        : ground
+        ? tint
+        : StationGlyph.normal;
+    if (ground) {
+      final rim = selected ? Colors.white : tint;
+      if (_planetaryPort) {
+        canvas.drawCircle(
+          size.center(Offset.zero),
+          span / 2 - .7,
+          Paint()
+            ..color = rim
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.4,
+        );
+      } else {
+        BodyBrackets(rim).paint(canvas, size);
+      }
+    } else {
+      _MarkerRim(
+        construction: site != null,
+        outpost: _outpost,
+      ).paint(canvas, size);
+      if (selected || hovered) {
+        final side =
+            iconSize + 2 * BodyBrackets.paddingFor(iconSize, clearance: true);
+        canvas.save();
+        canvas.translate((span - side) / 2, (span - side) / 2);
+        BodyBrackets(
+          selected ? EdnaTheme.orange : Colors.white,
+        ).paint(canvas, Size.square(side));
+        canvas.restore();
+      }
+    }
+    final side = site != null
+        ? 12.0
+        : _outpost
+        ? 14.0
+        : _planetaryPort
+        ? 21.0
+        : iconSize;
+    const shadows = [
+      Shadow(offset: Offset(.45, 0)),
+      Shadow(offset: Offset(-.45, 0)),
+      Shadow(offset: Offset(0, .45)),
+      Shadow(offset: Offset(0, -.45)),
+    ];
+    if ((station?.resolvedType ?? site?.plan.type) == 'Installation') {
+      canvas.translate((extent - side) / 2, (extent - side) / 2);
+      _InstallationPainter(color, shadows).paint(canvas, Size.square(side));
+    } else {
+      final icon = _spriteGlyph._icon;
+      final painter = TextPainter(
+        textDirection: TextDirection.ltr,
+        text: TextSpan(
+          text: String.fromCharCode(icon.codePoint),
+          style: TextStyle(
+            fontFamily: icon.fontFamily,
+            package: icon.fontPackage,
+            fontSize: side,
+            height: 1,
+            color: color,
+            shadows: shadows,
+          ),
+        ),
+      )..layout();
+      painter.paint(
+        canvas,
+        Offset((span - painter.width) / 2, (span - painter.height) / 2),
+      );
+      painter.dispose();
+    }
+    final picture = recorder.endRecording();
+    try {
+      return await picture.toImage(pixels, pixels);
+    } finally {
+      picture.dispose();
+    }
+  }
 
   /// Four sharp offsets trace the glyph while leaving its openings clear.
   Widget inOrbit(double side) {

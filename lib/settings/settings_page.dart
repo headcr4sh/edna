@@ -635,6 +635,28 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ),
           _SettingTile(
+            leading: const Icon(Icons.blur_linear),
+            title: tr('Orrery anti-aliasing'),
+            trailing: _PreferenceDropdown<OrreryAA>(
+              value: _settings.orreryAA,
+              onChanged: (mode) {
+                if (mode != null) setState(() => _settings.orreryAA = mode);
+              },
+              items: [
+                for (final mode in OrreryAA.values)
+                  DropdownMenuItem(
+                    value: mode,
+                    child: Text(switch (mode) {
+                      OrreryAA.auto => tr('Automatic'),
+                      OrreryAA.none => tr('Off'),
+                      OrreryAA.msaa => '4× MSAA',
+                      _ => mode.name.toUpperCase(),
+                    }),
+                  ),
+              ],
+            ),
+          ),
+          _SettingTile(
             leading: const Icon(Icons.auto_awesome_outlined),
             title: tr('HUD Effects'),
             description: Text(

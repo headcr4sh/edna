@@ -1,5 +1,7 @@
 /// French texts, see `tr`.
 const Map<String, String> frSettings = {
+  'Orrery anti-aliasing': 'Anticrénelage du planétaire',
+  'Automatic': 'Automatique',
   "Visited Systems": "Systèmes visités",
   "Import visited systems": "Importer les systèmes visités",
   "Never imported": "Jamais importé",

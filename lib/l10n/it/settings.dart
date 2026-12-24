@@ -1,5 +1,7 @@
 /// Italian texts, see `tr`.
 const Map<String, String> itSettings = {
+  'Orrery anti-aliasing': 'Antialiasing Orrery',
+  'Automatic': 'Automatico',
   "Visited Systems": "Sistemi visitati",
   "Import visited systems": "Importa i sistemi visitati",
   "Never imported": "Mai importato",

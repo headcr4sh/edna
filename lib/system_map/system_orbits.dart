@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:edna/app_settings.dart';
 import 'package:edna/colonisation/facility_editor.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/l10n/tr.dart';
@@ -96,11 +97,55 @@ class SystemOrbits extends StatefulWidget {
 
 class _SystemOrbitsState extends State<SystemOrbits>
     with TickerProviderStateMixin {
+  OrreryRenderer? _renderer;
+  bool _rendererReady = false;
+
+  void _prepareMarkers() {
+    _rendererReady =
+        _renderer?.prepare([
+          for (final group in widget.facilities.values) ...group,
+          for (final group in widget.surfaceFacilities.values) ...group,
+        ]) ??
+        false;
+  }
+
+  OrreryAA? _mode;
+  void _settingsChanged() {
+    final mode = EdnaAppSettings().orreryAA;
+    if (_mode == mode) return;
+    _mode = mode;
+    _initializeRenderer(mode);
+  }
+
+  Future<void> _initializeRenderer(OrreryAA mode) async {
+    try {
+      final renderer = await OrreryRenderer.create(() {
+        if (mounted) setState(() => _rendererReady = true);
+      }, aa: mode);
+      if (!mounted || _mode != mode) {
+        renderer.dispose();
+        return;
+      }
+      _renderer?.dispose();
+      _renderer = renderer;
+      setState(_prepareMarkers);
+    } catch (error) {
+      debugPrint('Orrery renderer unavailable: $error');
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    EdnaAppSettings().addListener(_settingsChanged);
+    _settingsChanged();
+  }
+
   late final _motion = AnimationController(vsync: this, value: 1);
   _Pose? _target;
   late _Pose _from;
 
-  // One timer for the diagram. Only invalidate the glyphs that moved.
+  // One timer for the diagram, paced by its visible bodies.
   final _clocks = <SystemBody, SurfaceClock>{};
   Timer? _timer;
   final _visible = <ValueNotifier<DateTime>, int>{};
@@ -208,6 +253,11 @@ class _SystemOrbitsState extends State<SystemOrbits>
   @override
   void didUpdateWidget(SystemOrbits oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.facilities != oldWidget.facilities ||
+        widget.surfaceFacilities != oldWidget.surfaceFacilities) {
+      _prepareMarkers();
+    }
+
     if (!widget.draggingFacility) _preview = null;
     if (widget.orrery == oldWidget.orrery) return;
     if (widget.orrery) {
@@ -224,6 +274,8 @@ class _SystemOrbitsState extends State<SystemOrbits>
     for (final clock in _clocks.values) {
       clock.dispose();
     }
+    EdnaAppSettings().removeListener(_settingsChanged);
+    _renderer?.dispose();
     _transition.dispose();
     _motion.dispose();
     super.dispose();
@@ -364,14 +416,17 @@ class _SystemOrbitsState extends State<SystemOrbits>
     SurveyBody? survey(BodyNode node) =>
         surveyById[node.body.id] ?? surveyByName[node.name];
 
+    final gpu = _rendererReady ? _renderer : null;
     Widget diagram([
       Set<SystemBody> moving = const {},
       double lineOpacity = 1,
+      bool useMeshes = false,
+      Set<int> movingStations = const {},
     ]) => SizedBox(
       width: layout.size.width,
       height: layout.size.height,
       child: CustomPaint(
-        painter: _OrbitLines(layout, lineOpacity),
+        painter: !useMeshes ? _OrbitLines(layout, lineOpacity) : null,
         child: Stack(
           // Stellar halos extend past the outer tiles. Only the viewport
           // should clip them, even if a tile overflows by a rounding error.
@@ -379,13 +434,14 @@ class _SystemOrbitsState extends State<SystemOrbits>
           children: [
             if (lineOpacity > 0)
               for (final (:rect, :marker) in layout.markers)
-                Positioned.fromRect(
-                  rect: rect,
-                  child: IgnorePointer(
-                    ignoring: widget.draggingFacility,
-                    child: Opacity(opacity: lineOpacity, child: marker),
+                if (!movingStations.contains(marker.marketId))
+                  Positioned.fromRect(
+                    rect: rect,
+                    child: IgnorePointer(
+                      ignoring: widget.draggingFacility,
+                      child: Opacity(opacity: lineOpacity, child: marker),
+                    ),
                   ),
-                ),
             for (final (:owner, :belt, :cell, :tile) in layout.belts)
               Positioned(
                 left: cell.dx - tile.width / 2,
@@ -416,6 +472,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
                     node,
                     layout.tiles[node]!,
                     _OrbitBody(
+                      mesh: useMeshes,
                       clock: _clocks[node.body],
                       surfaceHighlight: widget.surfaceHighlights[node.body.id],
                       key: ValueKey(
@@ -481,7 +538,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
         if (_automatic) _moveTo(_fit);
         return AnimatedBuilder(
           animation: Listenable.merge([_transition, _motion]),
-          child: diagram(),
+          child: diagram(const {}, 1, gpu != null && known > 0),
           builder: (context, child) {
             final camera = _pose;
             final pose = anchor == null
@@ -524,6 +581,21 @@ class _SystemOrbitsState extends State<SystemOrbits>
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
+                          if (gpu != null &&
+                              known > 0 &&
+                              !widget.orrery &&
+                              t == 0)
+                            IgnorePointer(
+                              child: CustomPaint(
+                                painter: _DiagramMeshes(
+                                  gpu,
+                                  layout,
+                                  pose,
+                                  MediaQuery.devicePixelRatioOf(context),
+                                  Map.of(_clocks),
+                                ),
+                              ),
+                            ),
                           Positioned.fromRect(
                             rect: diagramBounds,
                             child: FittedBox(child: content),
@@ -559,6 +631,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
             // Synthetic gaps and undated bodies stay on the fading diagram.
             return OrreryView(
               map: map,
+              renderer: gpu,
               facilities: widget.facilities,
               surfaceFacilities: widget.surfaceFacilities,
               markers: widget.markers,
@@ -584,8 +657,19 @@ class _SystemOrbitsState extends State<SystemOrbits>
               },
               progress: t,
               orbitOpacity: lineFade.transform(phase),
-              diagramBuilder: (moving) =>
-                  layer(diagram(moving, lineFade.transform(1 - phase)), moving),
+              diagramStations: {
+                if (t < 1)
+                  for (final (:rect, :marker) in layout.markers)
+                    marker.marketId: Rect.fromCenter(
+                      center: rect.center * pose.scale + pose.offset,
+                      width: rect.width * pose.scale,
+                      height: rect.height * pose.scale,
+                    ),
+              },
+              diagramBuilder: (moving, stations) => layer(
+                diagram(moving, lineFade.transform(1 - phase), false, stations),
+                moving,
+              ),
             );
           },
         );
@@ -771,7 +855,7 @@ class _OrbitColumn {
 class _OrbitLayout {
   final Map<int, List<FacilityMarker>> facilities;
   final Set<int> surfaceBodies;
-  final markers = <({Rect rect, Widget marker})>[];
+  final markers = <({Rect rect, FacilityMarker marker})>[];
   static const _extent = FacilityMarker.extent;
   List<FacilityMarker> _facilities(BodyNode node) =>
       node.body.countsForDiscovery
@@ -1423,6 +1507,42 @@ class _OrbitLayout {
   }
 }
 
+class _DiagramMeshes extends CustomPainter {
+  _DiagramMeshes(this.renderer, this.layout, this.pose, this.ratio, this.clocks)
+    : super(repaint: Listenable.merge(clocks.values));
+  final OrreryRenderer renderer;
+  final _OrbitLayout layout;
+  final _Pose pose;
+  final double ratio;
+  final Map<SystemBody, SurfaceClock> clocks;
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.translate(pose.offset.dx, pose.offset.dy);
+    canvas.scale(pose.scale);
+    _OrbitLines(layout, 1).paint(canvas, layout.size);
+    canvas.restore();
+    renderer.diagram(canvas, size, ratio, [
+      for (final MapEntry(key: node, value: center) in layout.cells.entries)
+        if (!node.predicted &&
+            node.body.kind != BodyKind.barycentre &&
+            !(node.placeholder && node.body.kind == BodyKind.planet))
+          (
+            body: node.body,
+            center: center * pose.scale + pose.offset,
+            radius:
+                BodyGlyph.discRadius(node.body.kind, layout.tiles[node]!.size) *
+                pose.scale,
+            dimmed: node.placeholder,
+            time: clocks[node.body]?.value,
+          ),
+    ]);
+  }
+
+  @override
+  bool shouldRepaint(_DiagramMeshes old) => true;
+}
+
 class _OrbitLines extends CustomPainter {
   const _OrbitLines(this.layout, this.opacity);
 
@@ -1449,7 +1569,9 @@ class _OrbitLines extends CustomPainter {
 
 class _OrbitBody extends StatelessWidget {
   final SurfaceClock? clock;
+  final bool mesh;
   const _OrbitBody({
+    this.mesh = false,
     this.clock,
     super.key,
     required this.node,
@@ -1543,7 +1665,8 @@ class _OrbitBody extends StatelessWidget {
                   : band != null
                   ? BeltGlyph(band)
                   : BodyGlyph(
-                      clock: clock,
+                      mesh: mesh,
+                      clock: mesh ? null : clock,
                       body: body,
                       kind: body.kind,
                       subType: body.subType,

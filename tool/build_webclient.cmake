@@ -38,7 +38,7 @@ endif()
 
 file(GLOB_RECURSE SOURCES
   "${PROJECT_DIR}/lib/*" "${PROJECT_DIR}/web/*" "${PROJECT_DIR}/assets/*"
-  "${PROJECT_DIR}/l10n.yaml")
+  "${PROJECT_DIR}/hook/*" "${PROJECT_DIR}/l10n.yaml")
 list(APPEND SOURCES "${PROJECT_DIR}/pubspec.yaml" "${PROJECT_DIR}/pubspec.lock")
 
 set(STALE FALSE)

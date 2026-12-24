@@ -40,6 +40,12 @@ final class OrbitAxes {
     );
   }
 
+  /// Outward normal at a latitude and rotating longitude (radians).
+  /// The zero of rotationAngle lies along -q, increasing towards p.
+  OrbitPoint surfaceNormal(double latitude, double longitude) =>
+      (p * math.sin(longitude) - q * math.cos(longitude)) * math.cos(latitude) +
+      normal * math.sin(latitude);
+
   OrbitAxes tilt(double degrees) {
     // In the X/Z orbital plane p × q points south. A positive rotation
     // about p therefore tips q towards -normal, both for the journal's

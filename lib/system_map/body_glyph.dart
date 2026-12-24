@@ -72,6 +72,7 @@ class BodyGlyph extends StatelessWidget {
     this.rings = const [],
     this.highlightedRing,
     this.size = 40,
+    this.mesh = false,
     super.key,
   });
 
@@ -85,6 +86,7 @@ class BodyGlyph extends StatelessWidget {
   final List<BodyRing> rings;
   final BodyRing? highlightedRing;
   final double size;
+  final bool mesh;
 
   /// The scans identify the material, not the exact colour of the particles.
   static Color ringColour(BodyRing ring) => switch (ring.type?.toLowerCase()) {
@@ -127,6 +129,7 @@ class BodyGlyph extends StatelessWidget {
     Offset center,
     SystemBody body,
     double size, {
+    bool decorationsOnly = false,
     double schematicRings = 1,
     double diagram = 0,
     BodyRing? highlightedRing,
@@ -146,6 +149,7 @@ class BodyGlyph extends StatelessWidget {
       body: body,
       diagram: diagram,
       projected: true,
+      decorationsOnly: decorationsOnly,
       ringOpacity: schematicRings,
       highlightedRing: highlightedRing,
       surfaceView: surfaceView,
@@ -233,6 +237,7 @@ class BodyGlyph extends StatelessWidget {
           rings,
           body: body,
           clock: clock,
+          decorationsOnly: mesh,
           highlightedRing: highlightedRing,
           hasSurfaceFacilities: hasSurfaceFacilities,
         ),
@@ -279,6 +284,7 @@ class _GlyphPainter extends CustomPainter {
     this.body,
     this.clock,
     this.projected = false,
+    this.decorationsOnly = false,
     this.diagram = 1,
     this.hasSurfaceFacilities = false,
     this.ringOpacity = 1,
@@ -295,6 +301,7 @@ class _GlyphPainter extends CustomPainter {
 
   final double diagram;
   final bool projected;
+  final bool decorationsOnly;
   final double ringOpacity;
   final BodyRing? highlightedRing;
   final SurfaceView surfaceView;
@@ -327,6 +334,16 @@ class _GlyphPainter extends CustomPainter {
     final halo = projected
         ? r + math.min(7.0, r * .43)
         : BodyGlyph._atmosphereRadius(size.shortestSide);
+    final externalDisc = decorationsOnly && !projected;
+    if (externalDisc) {
+      canvas.save();
+      canvas.clipPath(
+        Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRect(canvas.getLocalClipBounds())
+          ..addOval(Rect.fromCircle(center: c, radius: r)),
+      );
+    }
     if (starColour != null) {
       // A mask blur allocates a texture for the entire transformed path,
       // even when only a sliver of an oblique star is on screen.
@@ -381,81 +398,84 @@ class _GlyphPainter extends CustomPainter {
         ),
     ];
     _drawRings(canvas, c, bands, front: false);
-    final color = surface.color;
-    final shader = bodyProgram.value?.fragmentShader();
-    final splitLava =
-        shader != null && shade != null && surface.kind == SurfaceKind.lava;
-    if (shader != null) {
-      final temperature = body?.temperatureK ?? 290;
-      final instant = time ?? clock?.value;
-      final plasma = surface.kind == SurfaceKind.star
-          ? activityTime ?? instant
-          : null;
-      shader
-        ..setFloat(0, c.dx)
-        ..setFloat(1, c.dy)
-        ..setFloat(2, r)
-        ..setFloat(3, surface.seed)
-        ..setFloat(4, surface.kind.index.toDouble())
-        ..setFloat(5, color.r)
-        ..setFloat(6, color.g)
-        ..setFloat(7, color.b)
-        ..setFloat(8, surfaceView.roll)
-        ..setFloat(9, starColour == null ? diagram : 0)
-        ..setFloat(10, ((335 - temperature) / 400).clamp(0.0, .35))
-        ..setFloat(11, surfaceView.latitude)
-        ..setFloat(
-          12,
-          surfaceView.longitude -
-              rotationAngle(body?.rotationPeriodDays, instant),
-        )
-        ..setFloat(13, surfaceView.perspective)
-        // Integer harmonics in the shader join smoothly at each minute.
-        ..setFloat(
-          14,
-          plasma == null
-              ? 0
-              : (plasma.microsecondsSinceEpoch %
-                        Duration.microsecondsPerMinute) *
-                    (2 * math.pi / Duration.microsecondsPerMinute),
-        )
-        ..setFloat(15, stellarDetail(clock?.radius ?? r))
-        ..setFloat(16, surface.lavaExposure)
-        ..setFloat(17, splitLava ? 1 : 0);
-      circle(r, Paint()..shader = shader);
-    } else if (starColour != null) {
-      circle(r, Paint()..color = color);
-    } else {
-      circle(
-        r,
-        Paint()
-          ..shader = RadialGradient(
-            colors: [color, Color.lerp(color, Colors.black, .16 * diagram)!],
-          ).createShader(Rect.fromCircle(center: c, radius: r)),
-      );
+    if (externalDisc) canvas.restore();
+    if (!decorationsOnly) {
+      final color = surface.color;
+      final shader = bodyProgram.value?.fragmentShader();
+      final splitLava =
+          shader != null && shade != null && surface.kind == SurfaceKind.lava;
+      if (shader != null) {
+        final temperature = body?.temperatureK ?? 290;
+        final instant = time ?? clock?.value;
+        final plasma = surface.kind == SurfaceKind.star
+            ? activityTime ?? instant
+            : null;
+        shader
+          ..setFloat(0, c.dx)
+          ..setFloat(1, c.dy)
+          ..setFloat(2, r)
+          ..setFloat(3, surface.seed)
+          ..setFloat(4, surface.kind.index.toDouble())
+          ..setFloat(5, color.r)
+          ..setFloat(6, color.g)
+          ..setFloat(7, color.b)
+          ..setFloat(8, surfaceView.roll)
+          ..setFloat(9, starColour == null ? diagram : 0)
+          ..setFloat(10, ((335 - temperature) / 400).clamp(0.0, .35))
+          ..setFloat(11, surfaceView.latitude)
+          ..setFloat(
+            12,
+            surfaceView.longitude -
+                rotationAngle(body?.rotationPeriodDays, instant),
+          )
+          ..setFloat(13, surfaceView.perspective)
+          // Integer harmonics in the shader join smoothly at each minute.
+          ..setFloat(
+            14,
+            plasma == null
+                ? 0
+                : (plasma.microsecondsSinceEpoch %
+                          Duration.microsecondsPerMinute) *
+                      (2 * math.pi / Duration.microsecondsPerMinute),
+          )
+          ..setFloat(15, stellarDetail(clock?.radius ?? r))
+          ..setFloat(16, surface.lavaExposure)
+          ..setFloat(17, splitLava ? 1 : 0);
+        circle(r, Paint()..shader = shader);
+      } else if (starColour != null) {
+        circle(r, Paint()..color = color);
+      } else {
+        circle(
+          r,
+          Paint()
+            ..shader = RadialGradient(
+              colors: [color, Color.lerp(color, Colors.black, .16 * diagram)!],
+            ).createShader(Rect.fromCircle(center: c, radius: r)),
+        );
+      }
+      if (subType?.toLowerCase().contains('black hole') == true) {
+        final width = math.min(1.0, r / 30);
+        circle(
+          r - width / 2,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = width
+            ..color = const Color(0xFF41464A),
+        );
+      }
+      if (starColour == null) shade?.call(canvas, c, r);
+      if (splitLava) {
+        // Add self-emission after shading the crust, before the near rings.
+        shader.setFloat(17, 2);
+        circle(
+          r,
+          Paint()
+            ..shader = shader
+            ..blendMode = BlendMode.plus,
+        );
+      }
+      shader?.dispose();
     }
-    if (subType?.toLowerCase().contains('black hole') == true) {
-      final width = math.min(1.0, r / 30);
-      circle(
-        r - width / 2,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = width
-          ..color = const Color(0xFF41464A),
-      );
-    }
-    if (starColour == null) shade?.call(canvas, c, r);
-    if (splitLava) {
-      // Add self-emission after shading the crust, before the near rings.
-      shader.setFloat(17, 2);
-      circle(
-        r,
-        Paint()
-          ..shader = shader
-          ..blendMode = BlendMode.plus,
-      );
-    }
-    shader?.dispose();
     _drawRings(canvas, c, bands, front: true);
     if (landable && starColour == null) {
       _drawLandingArc(canvas, c, halo + _landingGap);
@@ -535,6 +555,7 @@ class _GlyphPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(final _GlyphPainter old) =>
+      old.decorationsOnly != decorationsOnly ||
       old.body != body ||
       old.kind != kind ||
       old.subType != subType ||

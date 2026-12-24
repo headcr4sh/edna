@@ -1,0 +1,22 @@
+{
+  "MeshVertex": {
+    "type": "vertex",
+    "file": "assets/mesh.vert"
+  },
+  "GlobeFragment": {
+    "type": "fragment",
+    "file": "assets/globe.frag"
+  },
+  "TrackFragment": {
+    "type": "fragment",
+    "file": "assets/track.frag"
+  },
+  "BandFragment": {
+    "type": "fragment",
+    "file": "assets/band.frag"
+  },
+  "SpriteFragment": {
+    "type": "fragment",
+    "file": "assets/sprite.frag"
+  }
+}

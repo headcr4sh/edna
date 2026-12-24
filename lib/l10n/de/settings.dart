@@ -1,5 +1,7 @@
 /// German texts, see `tr`.
 const Map<String, String> deSettings = {
+  'Orrery anti-aliasing': 'Kantenglättung im Orrery',
+  'Automatic': 'Automatisch',
   "Visited Systems": "Besuchte Systeme",
   "Import visited systems": "Besuchte Systeme importieren",
   "Never imported": "Noch nie importiert",

@@ -13,6 +13,7 @@ import 'package:edna/network/remote_image.dart' show remoteImageToken;
 import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
 import 'package:edna/input/edna_actions.dart' show EdnaActions;
 import 'package:edna/network/protocol.dart' show GameStateMessage;
+import 'package:edna/render/map_startup.dart';
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/web_client/web_app.dart';
@@ -56,6 +57,7 @@ Future<void> main() async {
   // The colours of the server, as it told last time, until it tells.
   HudColors().applyJson(settings.rememberedHud);
   registerBundledLicenses();
+  prepareMaps(settings.orreryAA);
   runApp(EdnaWebApp(connection: connection));
   await connection.start();
 }

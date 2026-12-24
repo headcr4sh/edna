@@ -34,8 +34,7 @@ import 'package:edna/galaxy_map/view/overview.dart';
 import 'package:edna/galaxy_map/view/saved_view.dart';
 import 'package:edna/galaxy_map/view/scene.dart';
 import 'package:edna/galaxy_map/view/search.dart';
-import 'package:edna/galaxy_map/view/surface_native.dart'
-    if (dart.library.js_interop) 'package:edna/galaxy_map/view/surface_web.dart';
+import 'package:edna/galaxy_map/view/surface.dart';
 import 'package:edna/l10n/dates.dart' show formatCountdown;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show galaxyMapFocus;

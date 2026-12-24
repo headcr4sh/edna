@@ -1529,44 +1529,45 @@ void main() {
     expect(tester.getSize(marker).width, FacilityMarker.extent);
   });
 
-  testWidgets('facilities fade with the connectors as the Orrery opens', (
-    tester,
-  ) async {
-    final site = ConstructionDepot(
-      marketId: 55,
-      updated: DateTime.utc(2026),
-      plan: const FacilityData(type: 'Outpost', parentId: 0),
-    );
-    final outpost = _station(9, 'Base', {
-      'station_type': 'Outpost',
-      'parent_body_id': 0,
-    });
-    await tester.pumpWidget(_panel(stations: [outpost], sites: [site]));
-    await tester.pumpAndSettle();
-    final markers = find.byType(FacilityMarker);
-    expect(markers, findsNWidgets(2));
-    final frame = paints
-      ..rect(
-        rect: const Rect.fromLTRB(5.5, 5.5, 22.5, 22.5),
-        strokeWidth: 1,
-        color: FacilityMarker.lineColor,
-        style: PaintingStyle.stroke,
+  testWidgets(
+    'facilities travel beyond the connector fade as the Orrery opens',
+    (tester) async {
+      final site = ConstructionDepot(
+        marketId: 55,
+        updated: DateTime.utc(2026),
+        plan: const FacilityData(type: 'Outpost', parentId: 0),
       );
-    expect(find.byKey(const ValueKey('orbit-station-9')), frame);
-    expect(find.byKey(const ValueKey('orbit-site-55')), isNot(frame));
-    await tester.tap(find.byIcon(Icons.blur_circular));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 40));
-    expect(markers, findsNWidgets(2));
-    for (final marker in tester.elementList(markers)) {
-      final fade = marker.findAncestorWidgetOfExactType<Opacity>()!;
-      expect(fade.opacity, closeTo(.5, .05));
-    }
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(markers, findsNothing);
-    expect(find.text('Base'), findsOneWidget);
-    await tester.pumpAndSettle();
-  });
+      final outpost = _station(9, 'Base', {
+        'station_type': 'Outpost',
+        'parent_body_id': 0,
+      });
+      await tester.pumpWidget(_panel(stations: [outpost], sites: [site]));
+      await tester.pumpAndSettle();
+      final markers = find.byType(FacilityMarker);
+      expect(markers, findsNWidgets(2));
+      final frame = paints
+        ..rect(
+          rect: const Rect.fromLTRB(5.5, 5.5, 22.5, 22.5),
+          strokeWidth: 1,
+          color: FacilityMarker.lineColor,
+          style: PaintingStyle.stroke,
+        );
+      expect(find.byKey(const ValueKey('orbit-station-9')), frame);
+      expect(find.byKey(const ValueKey('orbit-site-55')), isNot(frame));
+      await tester.tap(find.byIcon(Icons.blur_circular));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(markers, findsNWidgets(2));
+      for (final marker in tester.elementList(markers)) {
+        final fade = marker.findAncestorWidgetOfExactType<Opacity>()!;
+        expect(fade.opacity, greaterThan(.99));
+      }
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(markers, findsNWidgets(2));
+      expect(find.text('Base'), findsOneWidget);
+      await tester.pumpAndSettle();
+    },
+  );
 
   testWidgets('Orrery resolves one clickable orbit for orbital facilities', (
     tester,

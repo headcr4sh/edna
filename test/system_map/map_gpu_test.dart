@@ -1,0 +1,173 @@
+import 'dart:typed_data';
+import 'dart:ui';
+
+import 'package:edna/galaxy_map/view/camera.dart';
+import 'package:edna/render/map_gpu.dart';
+import 'package:edna/system_map/kepler_orbit.dart';
+import 'package:edna/system_map/orrery_model.dart';
+import 'package:edna/system_map/orrery_scene.dart';
+import 'package:edna/system_map/system_body.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// Record the actual float stream sent to both drivers without requiring
+/// a graphics context in the widget test runner.
+class _Capture implements MapGpu {
+  final tracks = <Float32List>[];
+  final frames = <Float32List>[];
+  @override
+  bool get multisampled => false;
+  @override
+  void dispose() {}
+  @override
+  Image render(
+    int width,
+    int height,
+    void Function(Submit) draw, {
+    bool depth = false,
+    bool stencil = false,
+  }) {
+    expect(depth, isTrue);
+    draw((
+      p,
+      vertices,
+      count,
+      frame, {
+      instances,
+      fragment,
+      texture,
+      stencil = false,
+    }) {
+      if (p.name == 'Track') {
+        expect(p.depth, DepthTest.read);
+        tracks.add(fragment!);
+        return;
+      }
+      if (p.name == 'Band') return;
+      expect(p.name, 'Globe');
+      expect(p.depth, DepthTest.write);
+      expect(vertices.length, count * 4);
+      expect(vertices.every((v) => v.isFinite), isTrue);
+      frames.add(frame);
+    });
+    final recorder = PictureRecorder();
+    Canvas(recorder);
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(width, height);
+    picture.dispose();
+    return image;
+  }
+}
+
+void main() {
+  test(
+    'selected rings and stellar belts use two anti-aliased orbit strokes',
+    () {
+      for (final belt in [false, true]) {
+        final ring = BodyRing(
+          name: 'Test ring',
+          innerRadiusKm: 9000,
+          outerRadiusKm: 12000,
+          isBelt: belt,
+        );
+        final body = SystemBody(
+          id: 1,
+          name: 'Test 1',
+          kind: belt ? BodyKind.star : BodyKind.planet,
+          radiusKm: 6000,
+          solarRadii: belt ? .008 : null,
+          rings: [ring],
+        );
+        final node = OrreryModel(
+          SystemMap(name: 'Test', bodies: [body]),
+        ).primary!;
+        final capture = _Capture();
+        final renderer = OrreryRenderer(capture, () {}, null);
+        final recorder = PictureRecorder();
+        final canvas = Canvas(recorder);
+        final view = OrbitCamera(
+          galacticBounds: false,
+          pose: (
+            focus: orbitOrigin,
+            azimuth: .1,
+            elevation: .5,
+            distance: 45000.0,
+          ),
+        ).view(const Size(800, 600));
+        for (final selected in [false, true]) {
+          capture.tracks.clear();
+          final scene = OrreryScene(
+            view,
+            'Test',
+            {node: orbitOrigin},
+            selected ? node : null,
+            null,
+            renderer: renderer,
+            selectedRing: selected ? ring : null,
+          );
+          renderer.render(canvas, scene, 1);
+          expect(capture.tracks, hasLength(selected || belt ? 2 : 0));
+          for (final stroke in capture.tracks) {
+            expect(stroke[4], closeTo(selected ? 1.5 : 1.2, .001));
+            expect(stroke[5], greaterThan(stroke[4]));
+          }
+        }
+        renderer.dispose();
+        recorder.endRecording().dispose();
+      }
+    },
+  );
+
+  test(
+    'the camera preserves kilometre offsets even far from the system origin',
+    () {
+      const body = SystemBody(
+        id: 1,
+        name: 'Test 1',
+        kind: BodyKind.planet,
+        radiusKm: 6000,
+      );
+      final node = OrreryModel(
+        SystemMap(name: 'Test', bodies: const [body]),
+      ).primary!;
+      const size = Size(800, 600);
+      final capture = _Capture();
+      final renderer = OrreryRenderer(capture, () {}, null);
+      final recorder = PictureRecorder();
+      final canvas = Canvas(recorder);
+      for (final focus in const [orbitOrigin, (x: 1e13, y: -2e12, z: 3e13)]) {
+        final view = OrbitCamera(
+          galacticBounds: false,
+          pose: (focus: focus, azimuth: .1, elevation: .2, distance: 30000.0),
+        ).view(size);
+        final scene = OrreryScene(
+          view,
+          'Test',
+          {node: focus + (x: 10.0, y: 0.0, z: 0.0)},
+          null,
+          null,
+          renderer: renderer,
+        );
+        renderer.render(canvas, scene, 1);
+      }
+      expect(capture.frames, hasLength(2));
+      expect(capture.frames.last, capture.frames.first);
+      expect(capture.frames.first[12], isNot(0));
+      expect(capture.frames.first[23], isNegative);
+      renderer.diagram(canvas, size, 1, [
+        (
+          body: body,
+          center: const Offset(100, 300),
+          radius: 80.0,
+          dimmed: false,
+          time: null,
+        ),
+      ]);
+      final ortho = capture.frames.last;
+      expect(ortho[23], isPositive);
+      expect(ortho[12] * ortho[16] + ortho[18], closeTo(-.75, 1e-6));
+      expect(ortho[13] * ortho[17] + ortho[19], closeTo(0, 1e-6));
+      renderer.dispose();
+      recorder.endRecording().dispose();
+    },
+  );
+}

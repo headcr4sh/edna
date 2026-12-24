@@ -13,6 +13,7 @@ import 'package:edna/galaxy_map/visited_systems.dart' show VisitedSystems;
 import 'package:edna/help/third_party.dart' show registerBundledLicenses;
 import 'package:edna/network/response_cache.dart'
     show mobileCacheDirectory, mobileDataDirectory;
+import 'package:edna/render/map_startup.dart';
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/theme/hud_fx.dart' show HudFx;
@@ -102,6 +103,7 @@ Future<Widget> _start(
     tr('Loading the preferences'),
     () => EdnaAppSettings().initialize(),
   );
+  prepareMaps(settings.orreryAA);
   TrLocale.language = settings.locale?.languageCode;
   HudFx.enabled.value = settings.hudEffects;
   HudFx.ambient.value = settings.hudAmbient;

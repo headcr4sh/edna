@@ -23,6 +23,7 @@ final class OrreryRings {
     double progress,
     Offset? diagramCenter, {
     this.light,
+    bool canvasShadows = true,
   }) {
     final depth = view.depth(position);
     final focal = view.size.height * view.focalLength / 2;
@@ -52,7 +53,7 @@ final class OrreryRings {
     final length = facing.length;
     x = facing.x;
     y = facing.y;
-    if (light case final illumination? when radius > 0) {
+    if (light case final illumination? when radius > 0 && canvasShadows) {
       for (final sun in illumination.sources) {
         _addShadow(
           Offset(sun.dot(x), sun.dot(y)),
@@ -325,18 +326,24 @@ final class OrreryRings {
       } else if (!selected) {
         continue;
       }
+      final stroke = outlineStyle(selected, over);
       final pen = Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = selected || over ? 1.5 : 1.2
+        ..strokeWidth = stroke.width
         ..colorFilter = selected || over ? null : filter
-        ..color = selected
-            ? EdnaTheme.orange.withValues(alpha: opacity)
-            : over
-            ? const Color(0xFFFFFFFF).withValues(alpha: opacity)
-            : _beltColor.withValues(alpha: .67 * opacity);
+        ..color = stroke.color;
       _outline(canvas, ring, front, pen);
     }
   }
+
+  ({Color color, double width}) outlineStyle(bool selected, bool hovered) => (
+    width: selected || hovered ? 1.5 : 1.2,
+    color: selected
+        ? EdnaTheme.orange.withValues(alpha: opacity)
+        : hovered
+        ? const Color(0xFFFFFFFF).withValues(alpha: opacity)
+        : _beltColor.withValues(alpha: .67 * opacity),
+  );
 
   static const _beltColor = Color(0xFFB75628);
 

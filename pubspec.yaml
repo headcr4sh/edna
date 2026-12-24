@@ -50,6 +50,8 @@ dependencies:
   url_launcher: ^6.3.3
   dbus: ^0.8.1
   path_provider: ^2.1.6
+  vector_math: ^2.2.0
+
 dev_dependencies:
   fake_async: ^1.3.0
   file: ^7.0.0
@@ -63,6 +65,7 @@ flutter:
   uses-material-design: true
   shaders:
   - assets/body.frag
+  - assets/map_aa.frag
   - assets/terminator.frag
   - path: assets/overlay/visor.frag
     platforms: [linux, windows]
@@ -96,11 +99,28 @@ flutter:
   - assets/journal-importer.json
   - path: assets/galaxy/
     platforms: [web]
+  - path: assets/mesh.vert
+    platforms: [web]
+  - path: assets/globe.frag
+    platforms: [web]
+  - path: assets/track.frag
+    platforms: [web]
+  - path: assets/band.frag
+    platforms: [web]
+  - path: assets/sprite.frag
+    platforms: [web]
+  - path: assets/surface.glsl
+    platforms: [web]
+  - path: assets/scene_inputs.glsl
+    platforms: [web]
   - assets/galaxy/nebulae/
   - assets/galaxy/overview/
   - assets/galaxy/places/
   - assets/galaxy/regions/
-  # Compiled by hook/build.dart when building the native app.
+  # Compiled by hook/build.dart. WebGL uses the GLSL sources directly.
+  # ignore: asset_does_not_exist
+  - path: build/shaderbundles/orrery.shaderbundle
+    platforms: [linux, windows, macos, ios, android]
   # ignore: asset_does_not_exist
   - path: build/shaderbundles/galaxy.shaderbundle
     platforms: [linux, windows, macos, ios, android]
