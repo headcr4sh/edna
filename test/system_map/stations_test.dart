@@ -1624,7 +1624,6 @@ void main() {
       tester.getCenter(find.byKey(const ValueKey('orbit-body-planet-1'))),
     );
     final markers = find.byType(FacilityMarker);
-    expect(markers, findsNothing);
     await tester.tap(find.byTooltip('View from above'));
     await tester.pumpAndSettle();
     final canvas = find.byWidgetPredicate(
@@ -1633,6 +1632,16 @@ void main() {
     OrreryScene scene() =>
         tester.widget<CustomPaint>(canvas).painter! as OrreryScene;
     final center = tester.getTopLeft(canvas) + scene().view.center;
+    final radius = scene().view.size.shortestSide / 4;
+    final glyph = find.descendant(
+      of: find.byKey(const ValueKey('orbit-station-2')),
+      matching: find.byType(StationGlyph),
+    );
+    double glyphWidth() =>
+        (tester.getTopRight(glyph) - tester.getTopLeft(glyph)).distance;
+    expect(glyphWidth(), closeTo(radius * .7 * .33, .01));
+    await doubleClick(center);
+    expect(markers, findsNothing);
     await doubleClick(center);
     expect(
       tester.widgetList<FacilityMarker>(markers).map((w) => w.marketId),
@@ -1653,6 +1662,14 @@ void main() {
     final camera = tester
         .widget<GalaxyNavigation>(find.byType(GalaxyNavigation))
         .camera;
+    final closeUpWidth = glyphWidth();
+    camera.zoom(1.5, scene().view.size);
+    await tester.pumpAndSettle();
+    expect(glyphWidth(), lessThan(closeUpWidth));
+    camera.zoom(1 / 1.5, scene().view.size);
+    await tester.pumpAndSettle();
+    expect(glyphWidth(), closeTo(closeUpWidth, .01));
+
     // Edge-on, one station is behind the planet. The foreground one
     // follows the same plane and remains interactive.
     camera.rotate(0, -math.pi / 2);
@@ -1661,6 +1678,16 @@ void main() {
     for (var i = 0; i < 2; i++) {
       expect(tester.getCenter(markers.at(i)).dy, closeTo(center.dy, .01));
     }
+    // At this tilt the upper left of the far marker has emerged, but
+    // the centre is still behind the planet.
+    camera.rotate(0, .62);
+    await tester.pumpAndSettle();
+    final slot = scene().facilityMarkers.singleWhere((m) => m.clip != null);
+    final visible = slot.rect.topLeft + slot.rect.size.center(Offset.zero) * .5;
+    expect(scene().overFacility(visible), isTrue);
+    expect(scene().pick(visible), isNull);
+    expect(scene().overFacility(slot.rect.center), isFalse);
+    expect(scene().pick(slot.rect.center)?.node.body.id, 1);
     camera.lookDown(animate: false);
     await tester.pumpAndSettle();
     final starport = find.byKey(const ValueKey('orbit-station-2'));

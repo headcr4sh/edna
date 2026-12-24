@@ -5,6 +5,7 @@ import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/system_map/body_surface.dart';
 import 'package:edna/system_map/kepler_orbit.dart';
 import 'package:edna/system_map/system_body.dart';
+import 'package:flutter/widgets.dart' show Matrix4;
 
 /// The perspective silhouette of a spherical body, in logical pixels.
 /// The old overview symbol is the minimum size, even for an unknown radius.
@@ -81,6 +82,22 @@ final class OrreryDisc {
       width: 2 * extentX * scale,
       height: 2 * extentY * scale,
     ).intersect(Offset.zero & size);
+  }
+
+  /// Projected limb in the local coordinates of a foreground widget.
+  Path silhouette(Offset origin) {
+    final oval = Path()
+      ..addOval(
+        Rect.fromCenter(
+          center: Offset.zero,
+          width: 2 * outerRadius,
+          height: 2 * radius,
+        ),
+      );
+    final offset = center - origin;
+    final transform = Matrix4.translationValues(offset.dx, offset.dy, 0)
+      ..rotateZ(_axis.direction);
+    return oval.transform(transform.storage);
   }
 
   /// Grow the diagram's circular symbol into its projected silhouette.

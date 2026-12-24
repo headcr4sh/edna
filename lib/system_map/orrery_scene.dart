@@ -37,6 +37,7 @@ typedef OrreryFacility = ({
   Rect rect,
   double opacity,
   Matrix4? tilt,
+  Path? clip,
 });
 
 /// Measurements in the diagram's viewport after panning and zooming.
@@ -330,6 +331,7 @@ final class OrreryScene extends CustomPainter {
           rect: Rect.fromCenter(center: point, width: side, height: side),
           opacity: orbitOpacity * zoom * fade * (dim ? .2 : 1),
           tilt: tilt,
+          clip: null,
         );
       }
     }
@@ -342,21 +344,27 @@ final class OrreryScene extends CustomPainter {
         s.disc.distanceTo(point) <= s.disc.radius,
   );
 
-  bool overFacility(Offset point) =>
-      facilityMarkers.any((slot) => slot.rect.contains(point));
+  bool overFacility(Offset point) => facilityMarkers.any(
+    (slot) =>
+        slot.rect.contains(point) &&
+        (slot.clip?.contains(point - slot.rect.topLeft) ?? true),
+  );
 
   // Stations have a parent, but no measured orbit. Use a single schematic
   // equatorial track, independent of the system fit and the planet's moons.
   void _placeFacilities(_Symbol host, List<FacilityMarker> markers) {
     const factor = 1.7;
-    const side = FacilityMarker.extent;
     final disc = host.disc;
     final clearance = disc.radius * (factor - 1);
     if (clearance <= FacilityMarker.iconSize) return;
-    // Fade in over another half slot once the icon fits beside the body.
+    // Scale the glyph with orbital altitude, keeping room for its brackets.
+    final side =
+        clearance * .33 * FacilityMarker.extent / FacilityMarker.iconSize;
+    // Keep the visibility threshold independent of the changing icon size.
     final opacity =
         orbitOpacity *
-        ((clearance - FacilityMarker.iconSize) / (side / 2)).clamp(0.0, 1.0);
+        ((clearance - FacilityMarker.iconSize) / (FacilityMarker.extent / 2))
+            .clamp(0.0, 1.0);
     final node = host.node;
     final center = positions[node]!;
     final radius = node.body.physicalRadiusKm;
@@ -366,7 +374,7 @@ final class OrreryScene extends CustomPainter {
     final eye = (view.frustum.eye - center) * (1 / radius);
 
     // At the horizon the sight line from the eye to a station is tangent
-    // to the unit sphere. Clip the track and its markers at the same limb.
+    // to the unit sphere. Only the track has zero width at the limb.
     final horizon =
         1 - math.sqrt(math.max(0, eye.dot(eye) - 1) * (factor * factor - 1));
     final (:x, :y, :length) = axes.facing(eye);
@@ -383,22 +391,42 @@ final class OrreryScene extends CustomPainter {
 
     final ordered = FacilityMarker.orbitOrder(markers, node.body.id);
     final phase = rotationAngle(node.body.rotationPeriodDays, time);
+    markersLoop:
     for (final (i, marker) in ordered.indexed) {
       final angle = phase + 2 * math.pi * i / ordered.length;
       final direction = axes.p * math.cos(angle) + axes.q * math.sin(angle);
-      if (eye.dot(direction) * factor < horizon) continue;
       final position = center + direction * orbit;
       final point = _screen(position);
-      if (point == null || !view.size.contains(point)) continue;
+      if (point == null || !point.isFinite) continue;
       final rect = Rect.fromCenter(center: point, width: side, height: side);
+      if (!rect.overlaps(Offset.zero & view.size)) continue;
+      // On the unit sphere the tangent points satisfy eye · point = 1.
+      // A sprite behind that plane can straddle the limb on either side
+      // of the instant when its centre disappears.
+      final behindLimb = eye.dot(direction) * factor < 1;
+      final depth = view.depth(position);
+      Path? clip;
+      for (final other in _symbols) {
+        if (other.node == node ? !behindLimb : other.depth >= depth) continue;
+        final limb = other.disc;
+        if (limb.distanceTo(point) > limb.radius + side * math.sqrt1_2) {
+          continue;
+        }
+        clip = Path.combine(
+          PathOperation.difference,
+          clip ?? (Path()..addRect(Offset.zero & rect.size)),
+          limb.silhouette(rect.topLeft),
+        );
+        if (clip.getBounds().isEmpty) continue markersLoop;
+      }
       if (_orbitalMarkers.any((slot) => slot.rect.overlaps(rect))) continue;
-      if (_obscured(node, point, view.depth(position))) continue;
       final dim = dimmedAreas.any((area) => area.contains(point));
       _orbitalMarkers.add((
         marker: marker,
         rect: rect,
         opacity: dim ? opacity * .2 : opacity,
         tilt: null,
+        clip: clip,
       ));
     }
   }

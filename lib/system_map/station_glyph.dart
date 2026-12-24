@@ -31,7 +31,7 @@ class StationGlyph extends StatelessWidget {
     if (type == 'Installation') {
       return CustomPaint(
         size: Size.square(size),
-        painter: _InstallationPainter(color),
+        painter: _InstallationPainter(color, IconTheme.of(context).shadows),
       );
     }
     final icon = switch (type) {
@@ -71,11 +71,22 @@ class StationGlyph extends StatelessWidget {
 /// The orbital installation in the navigation panel has four identical
 /// solar arrays around a hollow diamond.
 class _InstallationPainter extends CustomPainter {
-  const _InstallationPainter(this.color);
+  const _InstallationPainter(this.color, this.shadows);
+  final List<Shadow>? shadows;
   final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
+    for (final shadow in shadows ?? const <Shadow>[]) {
+      canvas.save();
+      canvas.translate(shadow.offset.dx, shadow.offset.dy);
+      _draw(canvas, size, shadow.color);
+      canvas.restore();
+    }
+    _draw(canvas, size, color);
+  }
+
+  void _draw(Canvas canvas, Size size, Color color) {
     final scale = size.shortestSide / 40;
     canvas.save();
     canvas.translate(size.width / 2, size.height / 2);
@@ -97,7 +108,7 @@ class _InstallationPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_InstallationPainter oldDelegate) =>
-      oldDelegate.color != color;
+      oldDelegate.color != color || oldDelegate.shadows != shadows;
 }
 
 /// The catalogue and its diagram share the system key, even without an address.
@@ -202,6 +213,30 @@ class FacilityMarker extends StatefulWidget {
 
   @override
   State<FacilityMarker> createState() => _FacilityMarkerState();
+
+  /// Four sharp offsets trace the glyph while leaving its openings clear.
+  Widget inOrbit(double side) {
+    final pixel = extent / side;
+    return FittedBox(
+      child: SizedBox.square(
+        dimension: extent,
+        child: IconTheme.merge(
+          data: IconThemeData(
+            shadows: [
+              for (final offset in [
+                Offset(pixel, 0),
+                Offset(-pixel, 0),
+                Offset(0, pixel),
+                Offset(0, -pixel),
+              ])
+                Shadow(offset: offset, color: Colors.black),
+            ],
+          ),
+          child: this,
+        ),
+      ),
+    );
+  }
 
   Widget _surfaceSymbol() {
     final port = _planetaryPort;

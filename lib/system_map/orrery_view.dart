@@ -21,10 +21,11 @@ import 'package:material_ui/material_ui.dart';
 
 /// Each double click is a new camera request, even for the same body.
 final class OrreryFocus {
-  OrreryFocus(this.body, {this.belt});
+  OrreryFocus(this.body, {this.belt, this.closeUp = false});
 
   final SystemBody body;
   final BodyRing? belt;
+  final bool closeUp;
 }
 
 /// Interactive view of measured orbits, with a clock independent of gameplay.
@@ -168,10 +169,19 @@ class _OrreryViewState extends State<OrreryView>
       // The mounted camera notifies its navigation widget when a flight starts.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || request != widget.focusRequest) return;
-        if (_model.match(request.body) case final node?) {
-          _fit(node, belt: request.belt, toggleZoom: widget.progress == 1);
-        }
+        _focusRequest(request);
       });
+    }
+  }
+
+  void _focusRequest(OrreryFocus request) {
+    if (_model.match(request.body) case final node?) {
+      _fit(
+        node,
+        belt: request.belt,
+        closeUp: request.closeUp,
+        toggleZoom: !request.closeUp,
+      );
     }
   }
 
@@ -199,6 +209,7 @@ class _OrreryViewState extends State<OrreryView>
     bool animate = true,
     bool ownOrbit = false,
     bool toggleZoom = false,
+    bool closeUp = false,
     BodyRing? belt,
   }) {
     final old = _anchor;
@@ -243,10 +254,9 @@ class _OrreryViewState extends State<OrreryView>
         ? math.max(radius, km ?? 0.0)
         : math.max(1, km ?? 100000) * 5.0;
     double? diameter;
-    if (toggleZoom &&
+    if ((closeUp || (toggleZoom && old == anchor)) &&
         belt == null &&
         target == anchor &&
-        old == anchor &&
         km != null &&
         km.isFinite &&
         km > 0) {
@@ -256,7 +266,7 @@ class _OrreryViewState extends State<OrreryView>
         _size,
         padding: widget.padding,
       );
-      if ((_camera.distance / orbit.distance - 1).abs() < 1e-6) {
+      if (closeUp || (_camera.distance / orbit.distance - 1).abs() < 1e-6) {
         fitRadius = km;
         diameter = _size.shortestSide / 2;
       }
@@ -308,9 +318,7 @@ class _OrreryViewState extends State<OrreryView>
       if (_size.isEmpty) {
         _size = size;
         _fit(null, animate: false);
-        if (_model.match(widget.focusRequest?.body) case final node?) {
-          _fit(node, belt: widget.focusRequest?.belt);
-        }
+        if (widget.focusRequest case final request?) _focusRequest(request);
       } else if (_size != size || paddingChanged) {
         _size = size;
         _scheduleFit();
@@ -446,7 +454,8 @@ class _OrreryViewState extends State<OrreryView>
     if (!scene.hasSurfaceMarkers && scene.facilityMarkers.isEmpty) return null;
     Widget markers() => Stack(
       children: [
-        for (final (:marker, :rect, :opacity, :tilt) in scene.facilityMarkers)
+        for (final (:marker, :rect, :opacity, :tilt, :clip)
+            in scene.facilityMarkers)
           Positioned.fromRect(
             key: ValueKey(('orrery', marker.marketId)),
             rect: rect,
@@ -459,12 +468,11 @@ class _OrreryViewState extends State<OrreryView>
                       transformHitTests: false,
                       child: marker,
                     )
-                  : DecoratedBox(
-                      decoration: const BoxDecoration(
-                        color: systemMapBackground,
-                        shape: BoxShape.circle,
-                      ),
-                      child: marker,
+                  : clip == null
+                  ? marker.inOrbit(rect.width)
+                  : ClipPath(
+                      clipper: _StationClip(clip),
+                      child: marker.inOrbit(rect.width),
                     ),
             ),
           ),
@@ -621,4 +629,15 @@ class _OrreryViewState extends State<OrreryView>
       },
     );
   }
+}
+
+class _StationClip extends CustomClipper<Path> {
+  const _StationClip(this.path);
+  final Path path;
+
+  @override
+  Path getClip(Size size) => path;
+
+  @override
+  bool shouldReclip(_StationClip oldClipper) => path != oldClipper.path;
 }
