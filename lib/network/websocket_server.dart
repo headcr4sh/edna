@@ -112,6 +112,10 @@ class WebsocketServer {
 
   void _track(final WebSocket socket, final String fingerprint) {
     _clients.add(socket);
+    _gameStateTimer ??= Timer.periodic(
+      const Duration(seconds: 5),
+      (final _) => _broadcastGameState(),
+    );
     // Let catalogue imports skip collecting cell IDs when no local map
     // or remote client is listening.
     _galaxyCellSubscription ??= GalaxyCellChanges.local.stream.listen(
@@ -124,6 +128,9 @@ class WebsocketServer {
   void _untrack(final WebSocket socket) {
     final known = _clients.remove(socket);
     if (_clients.isEmpty) {
+      _gameStateTimer?.cancel();
+      _gameStateTimer = null;
+      _lastGameState = null;
       unawaited(_galaxyCellSubscription?.cancel());
       _galaxyCellSubscription = null;
     }
@@ -367,11 +374,6 @@ class WebsocketServer {
     );
     ServerStatus.instance.refresh();
     PlayerJournal().addListener(_broadcastGameState);
-    _gameStateTimer = Timer.periodic(
-      const Duration(seconds: 5),
-      (final _) => _broadcastGameState(),
-    );
-    _broadcastGameState();
 
     EdnaTrust().addListener(_onTrustChanged);
 
@@ -520,7 +522,9 @@ class WebsocketServer {
       socket,
       DeviceNameMessage(_lastDeviceName!, os: ednaOperatingSystem()).encode(),
     );
-    _sendTo(socket, currentGameState().encode());
+    final state = currentGameState().encode();
+    if (_clients.length == 1) _lastGameState = state;
+    _sendTo(socket, state);
     final authState = _lastAuthState;
     if (authState != null) {
       _sendTo(socket, authState.encode());
@@ -1059,9 +1063,9 @@ class WebsocketServer {
   /// Sends the current game state to every client, unless it is what they
   /// already have.
   void _broadcastGameState() {
-    if (!isRunning) {
-      return;
-    }
+    // The full visit history alone can be several MB. Avoid building it
+    // on every journal notification when nobody is listening.
+    if (!isRunning || _clients.isEmpty) return;
     final message = currentGameState().encode();
     if (message == _lastGameState) {
       return;

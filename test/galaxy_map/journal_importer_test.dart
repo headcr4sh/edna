@@ -583,6 +583,47 @@ void main() {
     },
   );
 
+  test('a fresh importer restores FSS types before the saved offset', () async {
+    final file = log(first);
+    String signal(String name) => _line(
+      '10:00:02Z',
+      'FSSSignalDiscovered',
+      ',"SystemAddress":$_kuang,"SignalName":"$name","SignalType":"Installation"',
+    );
+    String drop(String name, int market) => _line(
+      '10:00:03Z',
+      'SupercruiseDestinationDrop',
+      ',"Type":"$name","MarketID":$market',
+    );
+    String exit(int id) => _line(
+      '10:00:04Z',
+      'SupercruiseExit',
+      ',"SystemAddress":$_kuang,"BodyID":$id,"BodyType":"Planet"',
+    );
+    file.writeAsStringSync(
+      _commander('10:00:00Z') +
+          _jump('10:00:01Z') +
+          signal('Blake Beacon') +
+          signal('Tietjen Beacon') +
+          drop('Blake Beacon', 41) +
+          exit(2) +
+          drop('Tietjen Beacon', 42),
+    );
+    await visited.importJournals(journal);
+    await visited.close();
+    visited = VisitedSystems(file: () => File('${dir.path}/galaxy.db'));
+    file.writeAsStringSync(exit(8), mode: FileMode.append);
+    await visited.importJournals(journal, activeFile: file.path);
+    final stations = (await visited.scans(_kuang, null)).stations;
+    expect(
+      {for (final s in stations) s.name: (s.stationType, s.parentId)},
+      {
+        'Blake Beacon': ('Installation', 2),
+        'Tietjen Beacon': ('Installation', 8),
+      },
+    );
+  });
+
   test('a marketless observation cannot update even a unique name', () async {
     log(first).writeAsStringSync(
       _commander('10:00:00Z') +
@@ -840,9 +881,9 @@ void main() {
     expect(await visited.lastFullRead(), isNotNull);
   }, skip: Platform.isWindows ? 'chmod' : null);
 
-  test('the app is version 5 of the importer', () async {
+  test('the app is version 6 of the importer', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    expect(await loadJournalImporterVersion(), 5);
+    expect(await loadJournalImporterVersion(), 6);
   });
 
   test(

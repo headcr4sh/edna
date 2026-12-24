@@ -18,6 +18,7 @@ const galaxyPrograms = {
   'Regions': Program('Regions', _corner, instances: [('segment', 4)]),
   'Stars': Program(
     'Stars',
+    batchInstances: true,
     blend: Compositing.screen,
     _corner,
     instances: [('positionTime', 4), ('starColor', 4)],

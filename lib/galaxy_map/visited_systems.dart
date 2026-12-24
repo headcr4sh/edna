@@ -146,6 +146,7 @@ class VisitedSystems {
   /// nothing is read again.
   int importerVersion = 0;
   final _stationTypes = <(int, String), String?>{};
+  (String, int)? _stationCursor;
 
   /// Counts the imports which kept Resource Extraction Sites, see
   /// [resSightings].
@@ -358,6 +359,40 @@ class VisitedSystems {
     return added;
   }
 
+  // The startup worker and live importer share a database cursor but no
+  // memory. Recover just the visit's type hints up to that exact cursor.
+  // Never apply old transactions or borrow hints from later events.
+  Future<void> _restoreStationTypes(
+    List<JournalLogFileName> journals,
+    JournalLogFileName cursor,
+    int offset,
+  ) async {
+    _stationTypes.clear();
+    JournalLogFileName? previous;
+    var remote = false;
+    for (final part in journals) {
+      if (part.isNewerThan(cursor)) break;
+      if (part.started != cursor.started) continue;
+      if (!_continuesSession(previous, part)) {
+        _stationTypes.clear();
+        remote = false;
+      }
+      final read = await _readJournal(
+        part.file,
+        from: 0,
+        until: part.compareTo(cursor) == 0 ? offset : null,
+        fid: null,
+        telepresence: remote,
+        fleets: {},
+        stationTypes: _stationTypes,
+        stationContextOnly: true,
+      );
+      previous = read == null ? null : part;
+      remote = read?.telepresence ?? false;
+    }
+    if (!_continuesSession(previous, cursor)) _stationTypes.clear();
+  }
+
   Future<int> _queued(final Future<int> Function() run) async {
     // A second caller must read the cursor after the first committed it.
     var pending = _importing;
@@ -443,8 +478,11 @@ class VisitedSystems {
       final active = activeFile == null
           ? null
           : JournalLogFileName.of(File(activeFile));
+      final restoreTypes =
+          cursor != null && _stationCursor != (cursor.toString(), offset);
       final journals =
           cursor != null &&
+              (!restoreTypes || cursor.part == 1) &&
               active != null &&
               active.file.parent.path == directory.path &&
               active.compareTo(cursor) == 0
@@ -516,7 +554,12 @@ class VisitedSystems {
           report(0);
         }
         final sameSession = _continuesSession(previous, file);
-        if (!sameSession) _stationTypes.clear();
+        _stationCursor = null;
+        if (!sameSession) {
+          _stationTypes.clear();
+        } else if (index == 0 && restoreTypes) {
+          await _restoreStationTypes(journals, cursor, offset);
+        }
         final read = await _readJournal(
           file.file,
           stationTypes: _stationTypes,
@@ -647,6 +690,7 @@ class VisitedSystems {
           cellChanges.publishScans(scans);
           if (read.res.isNotEmpty) resKept = true;
         }
+        _stationCursor = (file.toString(), read.end);
         previous = file;
         fid = read.fid;
         scanAddress = read.scanAddress;
@@ -1914,6 +1958,13 @@ final _fleetEvents = {
   ...JournalTelepresence.events,
 };
 final _fleetLine = _eventPattern(_fleetEvents);
+final _stationContextLine = _eventPattern({
+  ...JournalTelepresence.events,
+  ..._arrivals,
+  'Commander',
+  'StartJump',
+  'FSSSignalDiscovered',
+});
 
 /// The events which tell of Resource Extraction Sites, see
 /// [ResSightingTracker]. Only the RES symbols below need decoding here.
@@ -2022,6 +2073,7 @@ _readJournal(
   Map<String, ColonisationTracker>? colonies,
   _CarrierMarketReads? marketReads,
   bool fleetOnly = false,
+  bool stationContextOnly = false,
   int? scanAddress,
   ResKind? resDrop,
   String? stationDrop,
@@ -2043,7 +2095,11 @@ _readJournal(
   final colonyUpdates = <String>{};
   final claims = <(String, ColonyClaimChange)>[];
   final friends = <Map<String, dynamic>>[];
-  final relevant = fleetOnly ? _fleetLine : _journalLine;
+  final relevant = stationContextOnly
+      ? _stationContextLine
+      : fleetOnly
+      ? _fleetLine
+      : _journalLine;
   try {
     final last = knownEnd ?? await file.length();
     final limit = until == null ? last : math.min(last, until);
@@ -2066,6 +2122,10 @@ _readJournal(
           res.dropped = null;
           stations.clearDrop();
           stationTypes?.clear();
+        }
+        if (stationContextOnly) {
+          if (!remote) stations.apply(json, null);
+          return;
         }
         // A RES belongs to the galaxy, not to whoever's ship saw it: unlike
         // travel and scans, it is kept in multicrew too. Each event names

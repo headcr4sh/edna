@@ -1,6 +1,11 @@
 {
-  "version": 5,
+  "version": 6,
   "history": [
+    {
+      "version": 6,
+      "date": "2026-12-24",
+      "reason": "Recover missing station types after resuming partway through a visit"
+    },
     {
       "version": 5,
       "date": "2026-12-23",

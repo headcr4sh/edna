@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' hide TextStyle;
 
 import 'package:edna/galaxy_map/view/camera.dart';
+import 'package:edna/system_map/body_glyph.dart';
 import 'package:edna/system_map/body_surface.dart';
 import 'package:edna/system_map/kepler_orbit.dart';
 import 'package:edna/system_map/orrery_disc.dart';
@@ -11,6 +12,7 @@ import 'package:edna/system_map/station_glyph.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/system_map/system_station.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter/painting.dart' show TextStyle;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -34,6 +36,159 @@ ViewProjection _view(double km) => OrbitCamera(
 ).view(_size);
 
 void main() {
+  testWidgets('no coordinate grid on non-landable worlds', (_) async {
+    final node = OrreryModel(
+      const SystemMap(name: 'Test', bodies: [_planet]),
+    ).primary!;
+    final pointer = ValueNotifier<Offset?>(_size.center(Offset.zero));
+    addTearDown(pointer.dispose);
+    final scene = OrreryScene(
+      _view(24000),
+      'Test',
+      {node: orbitOrigin},
+      null,
+      pointer.value,
+    );
+    expect(scene.hovered?.node, node);
+    expect(scene.coordinates(pointer), isNull);
+  });
+
+  testWidgets('the grid snaps to the settlement across its hit area', (
+    _,
+  ) async {
+    const body = SystemBody(
+      id: 1,
+      name: 'Test 1',
+      kind: BodyKind.planet,
+      radiusKm: 6000,
+      landable: true,
+    );
+    final node = OrreryModel(
+      const SystemMap(name: 'Test', bodies: [body]),
+    ).primary!;
+    final view = _view(24000);
+    final eye = view.frustum.eye;
+    final axes = node.equator;
+    final now = DateTime.utc(2026, 12, 24);
+    final lon =
+        math.atan2(eye.dot(axes.p), -eye.dot(axes.q)) -
+        rotationAngle(null, now);
+    final marker = FacilityMarker(
+      station: SystemStation.fromJson({
+        'name': 'Dock',
+        'market_id': 17,
+        'parent_body_id': 1,
+        'latitude': 5,
+        'longitude': lon * 180 / math.pi,
+      }),
+      onTap: null,
+      onHover: null,
+      selected: false,
+      hovered: false,
+    );
+    OrreryScene makeScene(Offset? cursor) => OrreryScene(
+      view,
+      'Test',
+      {node: orbitOrigin},
+      null,
+      cursor,
+      time: now,
+      surfaceFacilities: {
+        1: [marker],
+      },
+    );
+    final center = makeScene(null).facilityMarkers.single.rect.center;
+    final pointer = ValueNotifier<Offset?>(center + const Offset(5, 3));
+    addTearDown(pointer.dispose);
+    final scene = makeScene(pointer.value);
+    expect(scene.hovered, isNull);
+    final painter = scene.coordinates(pointer)!;
+    List<Rect> draw() {
+      final canvas = TestRecordingCanvas();
+      painter.paint(canvas, _size);
+      expect(
+        canvas.invocations.where(
+          (call) => call.invocation.memberName == #drawParagraph,
+        ),
+        hasLength(5),
+      );
+      return [
+        for (final call in canvas.invocations)
+          if (call.invocation.memberName == #drawPath)
+            (call.invocation.positionalArguments.first as Path).getBounds(),
+      ];
+    }
+
+    final first = draw();
+    expect(first, hasLength(4));
+    pointer.value = center - const Offset(3, 5);
+    expect(draw(), first);
+  });
+
+  testWidgets('hover coordinates follow the rotating tilted globe', (_) async {
+    const body = SystemBody(
+      id: 1,
+      name: 'Test 1',
+      kind: BodyKind.planet,
+      radiusKm: 6000,
+      rotationPeriodDays: 1,
+      axialTilt: 24,
+      landable: true,
+    );
+    final node = OrreryModel(
+      const SystemMap(name: 'Test', bodies: [body]),
+    ).primary!;
+    final view = _view(24000);
+    final clock = ValueNotifier(DateTime.utc(2026, 12, 24));
+    addTearDown(clock.dispose);
+    final eye = view.frustum.eye;
+    final axes = node.equator;
+    final lat = math.asin(eye.dot(axes.normal) / 24000) + .2;
+    final lon = math.atan2(eye.dot(axes.p), -eye.dot(axes.q)) + .25;
+    final pt = view.project(axes.surfaceNormal(lat, lon) * 6000)!;
+    final scene = OrreryScene(
+      view,
+      'Test',
+      {node: orbitOrigin},
+      null,
+      pt,
+      time: clock.value,
+      surfaceClock: clock,
+    );
+    for (final hour in [0, 6]) {
+      clock.value = DateTime.utc(2026, 12, 24, hour);
+      final hit = scene.surfaceCoordinates(node, pt)!;
+      expect(hit.latitude, closeTo(lat, 1e-8));
+      expect(
+        hit.longitude,
+        closeTo(
+          (lon - rotationAngle(1, clock.value) + math.pi) % (2 * math.pi) -
+              math.pi,
+          1e-8,
+        ),
+      );
+    }
+    expect(scene.surfaceCoordinates(node, Offset.zero), isNull);
+    final pointer = ValueNotifier<Offset?>(pt);
+    addTearDown(pointer.dispose);
+    final painter = scene.coordinates(pointer)!;
+    final canvas = TestRecordingCanvas();
+    painter.paint(canvas, _size);
+    final lines = canvas.invocations
+        .where((call) => call.invocation.memberName == #drawPath)
+        .map((call) => call.invocation.positionalArguments.first as Path);
+    expect(lines, hasLength(4)); // two curves, each with a dark outline
+    for (final line in lines) {
+      expect(line.getBounds().inflate(1).contains(pt), isTrue);
+    }
+    expect(
+      canvas.invocations.where(
+        (call) => call.invocation.memberName == #drawParagraph,
+      ),
+      hasLength(4),
+    );
+  });
+
   testWidgets(
     'a station moves and scales even while orbital lines are hidden',
     (_) async {
@@ -310,7 +465,12 @@ void main() {
 
   testWidgets(
     'close-ups use circular paths for the surface and air with four corner brackets',
-    (_) async {
+    (tester) async {
+      await tester.runAsync(() async {
+        atmosphereProgram.value = await FragmentProgram.fromAsset(
+          'assets/atmosphere.frag',
+        );
+      });
       const body = SystemBody(
         id: 13,
         name: 'Test A 9',
@@ -353,12 +513,13 @@ void main() {
           (highlight.positionalArguments[1] as Paint).color.toARGB32(),
           selected ? EdnaTheme.orange.toARGB32() : 0xFFFFFFFF,
         );
-        for (final r in [radius, radius + 7]) {
+        for (final r in [radius, radius + BodyGlyph.hazeExtent(radius)]) {
           final outline = paths.singleWhere(
             (p) => (p.getBounds().width - 2 * r).abs() < .01,
           );
           final bounds = outline.getBounds();
-          expect(outline.contains(bounds.center), isTrue);
+          expect(outline.contains(bounds.center), r == radius);
+          expect(outline.contains(bounds.centerRight.translate(-1, 0)), isTrue);
           expect(outline.contains(bounds.topLeft.translate(4, 4)), isFalse);
         }
       }

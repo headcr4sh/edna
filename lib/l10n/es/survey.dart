@@ -76,6 +76,7 @@ const Map<String, String> esSurvey = {
   'Ringed ammonia world': 'Mundo de amoníaco con anillos',
   'Nested moon': 'Luna de otra luna',
   '{minutes} min {seconds} s': '{minutes} min {seconds} s',
+  'Installations to visit': 'Instalaciones por visitar',
   'Interesting signals': 'Señales interesantes',
   'Notable stellar phenomena': 'Fenómenos estelares notables',
   'Guardian Beacon': 'Baliza guardiana',

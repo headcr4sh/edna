@@ -78,6 +78,7 @@ const Map<String, String> deSurvey = {
   'Ringed ammonia world': 'Ammoniakwelt mit Ringen',
   'Nested moon': 'Mond eines Mondes',
   '{minutes} min {seconds} s': '{minutes} min {seconds} s',
+  'Installations to visit': 'Zu besuchende Anlagen',
   'Interesting signals': 'Interessante Signale',
   'Notable stellar phenomena': 'Bemerkenswerte Sternphänomene',
   'Guardian Beacon': 'Wächter-Signalbake',

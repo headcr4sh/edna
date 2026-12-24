@@ -64,6 +64,7 @@ flutter:
   generate: true
   uses-material-design: true
   shaders:
+  - assets/atmosphere.frag
   - assets/body.frag
   - assets/map_aa.frag
   - assets/terminator.frag

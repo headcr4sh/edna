@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show FrameTiming, FramePhase;
 import 'dart:math' as math;
 
 import 'package:edna/galaxy_map/view/camera.dart';
@@ -102,9 +103,15 @@ class _OrreryViewState extends State<OrreryView>
   EdgeInsets? _padding;
   GalaxyCameraPose? _overview;
   bool _fitPending = false;
-  Offset? _pointer;
+  final _pointer = ValueNotifier<Offset?>(null);
 
   DateTime _time = DateTime.now().toUtc();
+  // Moving the camera changes the projection, not the Kepler solution.
+  // Never mutate positions already held by a previous frame.
+  (OrreryNode?, DateTime)? _positionKey;
+  Map<OrreryNode, OrbitPoint> _positions = const {};
+  List<Widget>? _bodyItems;
+
   DateTime? _start;
   int _speed = 1;
   late final Ticker _ticker;
@@ -158,6 +165,7 @@ class _OrreryViewState extends State<OrreryView>
   void dispose() {
     _surfaceTimer?.cancel();
 
+    _pointer.dispose();
     _surfaceClock.dispose();
     _clock.cancel();
     _ticker.dispose();
@@ -170,6 +178,7 @@ class _OrreryViewState extends State<OrreryView>
     super.didUpdateWidget(oldWidget);
     if (!listEquals(widget.map.bodies, oldWidget.map.bodies)) {
       _model = OrreryModel(widget.map);
+      _bodyItems = null;
       _target = _model.match(_target?.body);
       _scheduleFit();
     }
@@ -338,18 +347,23 @@ class _OrreryViewState extends State<OrreryView>
           ? km * 1.25
           : null;
       final frame = anchor?.frame;
-      final positions = frame?.positions(_time) ?? {};
-      if (anchor != null && anchor != frame) {
-        final center = positions[anchor]!;
-        positions.updateAll((_, p) => p - center);
+      final key = (anchor, _time);
+      if (key != _positionKey) {
+        _positions = frame?.positions(_time) ?? const {};
+        if (anchor != null && anchor != frame) {
+          final center = _positions[anchor]!;
+          _positions.updateAll((_, p) => p - center);
+        }
+        _positionKey = key;
       }
+      final positions = _positions;
       final selection = BodyDetailsOverlay.selectionOf(context);
       final scene = OrreryScene(
         _camera.view(size),
         widget.map.name,
         positions,
         _model.match(selection?.body),
-        _pointer,
+        _pointer.value,
         renderer: widget.progress == 1 ? widget.renderer : null,
         pixelRatio: View.of(context).devicePixelRatio,
         time: _time,
@@ -380,7 +394,7 @@ class _OrreryViewState extends State<OrreryView>
       );
       final partial = _model.bodies.any((n) => !positions.containsKey(n));
       final local = frame?.parent != null || _model.roots.length > 1;
-      final empty =
+      final noOrbits =
           (frame == null || frame.span == 0) &&
           !scene.hasSurfaceMarkers &&
           scene.facilityMarkers.isEmpty;
@@ -408,7 +422,7 @@ class _OrreryViewState extends State<OrreryView>
                   onChanged: _cameraChanged,
                   onHome: () => _focusOn(null),
                   onHover: (point) {
-                    _pointer = point;
+                    _pointer.value = point;
                     final hit = point == null ? null : scene.pick(point);
                     hoverBody(hit?.ring == null ? hit?.node.body : null);
                     if (scene.hovered != hit) setState(() {});
@@ -419,18 +433,44 @@ class _OrreryViewState extends State<OrreryView>
                       _select(scene.pick(point), center);
                     }
                   },
-                  child: CustomPaint(painter: scene, child: _facilities(scene)),
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                      painter: scene,
+                      child: _facilities(scene),
+                    ),
+                  ),
                 ),
-                if (empty)
-                  IgnorePointer(
-                    child: Opacity(
-                      opacity: t,
-                      child: Center(
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 116),
-                          child: Text(
-                            tr('Scan bodies to reveal their orbits.'),
-                            textAlign: TextAlign.center,
+                if (scene.coordinates(_pointer) case final coordinates?)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: RepaintBoundary(
+                        child: CustomPaint(painter: coordinates),
+                      ),
+                    ),
+                  ),
+                if (const bool.fromEnvironment('EDNA_ORRERY_FPS'))
+                  const Positioned(
+                    top: 12,
+                    left: 12,
+                    child: IgnorePointer(child: _FrameStats()),
+                  ),
+                if (partial)
+                  Positioned(
+                    top: widget.padding.top,
+                    left: 12,
+                    right: 12,
+                    child: IgnorePointer(
+                      child: Opacity(
+                        opacity: t,
+                        child: Text(
+                          noOrbits
+                              ? tr('Scan bodies to reveal their orbits.')
+                              : tr('Orbit data incomplete'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            shadows: [
+                              Shadow(color: Colors.black, blurRadius: 4),
+                            ],
                           ),
                         ),
                       ),
@@ -446,7 +486,7 @@ class _OrreryViewState extends State<OrreryView>
             onFit: () => _focusOn(null),
             extraTools: widget.extraTools,
             progress: t,
-            clock: _clockControls(partial, local),
+            clock: _clockControls(local),
             orbitTools: [
               IconButton(
                 icon: const Icon(Icons.layers_outlined),
@@ -539,7 +579,7 @@ class _OrreryViewState extends State<OrreryView>
             ? controller.close
             : controller.open,
       ),
-      menuChildren: [
+      menuChildren: _bodyItems ??= [
         for (final node in _model.bodies)
           Opacity(
             opacity: node.body.edsmOnly ? edsmPreviewOpacity : 1,
@@ -571,18 +611,13 @@ class _OrreryViewState extends State<OrreryView>
     );
   }
 
-  Widget _clockControls(bool partial, bool local) {
+  Widget _clockControls(bool local) {
     final speeds = {
       1: tr('Real time'),
       3600: tr('1 hour per second'),
       86400: tr('1 day per second'),
       2592000: tr('30 days per second'),
     };
-    final status = local
-        ? tr('Local view')
-        : partial
-        ? tr('Orbit data incomplete')
-        : null;
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -642,10 +677,13 @@ class _OrreryViewState extends State<OrreryView>
                     fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
-              if (width >= 520 && status != null)
+              if (width >= 520 && local)
                 Padding(
                   padding: const EdgeInsets.only(left: 14),
-                  child: Text(status, style: TextStyle(color: EdnaTheme.warn)),
+                  child: Text(
+                    tr('Local view'),
+                    style: TextStyle(color: EdnaTheme.warn),
+                  ),
                 ),
             ],
           ),
@@ -688,4 +726,54 @@ class _PickBox extends RenderProxyBox {
       super.hitTest(result, position: position);
   @override
   void paint(PaintingContext context, Offset offset) {}
+}
+
+// Include frames that update only the cursor layer. No continuous ticker.
+class _FrameStats extends StatefulWidget {
+  const _FrameStats();
+
+  @override
+  State<_FrameStats> createState() => _FrameStatsState();
+}
+
+class _FrameStatsState extends State<_FrameStats> {
+  int? _start;
+  int _frames = 0, _build = 0, _raster = 0;
+  String _stats = '';
+
+  @override
+  void initState() {
+    super.initState();
+    SchedulerBinding.instance.addTimingsCallback(_sample);
+  }
+
+  @override
+  void dispose() {
+    SchedulerBinding.instance.removeTimingsCallback(_sample);
+    super.dispose();
+  }
+
+  void _sample(List<FrameTiming> timings) {
+    for (final timing in timings) {
+      final now = timing.timestampInMicroseconds(FramePhase.vsyncStart);
+      final elapsed = now - (_start ??= now);
+      _build = math.max(_build, timing.buildDuration.inMicroseconds);
+      _raster = math.max(_raster, timing.rasterDuration.inMicroseconds);
+      if (elapsed >= 1000000) {
+        final fps = (_frames * 1000000 / elapsed).round();
+        final stats =
+            '$fps FPS  ·  max UI ${(_build / 1000).toStringAsFixed(1)} ms  ·  max raster ${(_raster / 1000).toStringAsFixed(1)} ms';
+        if (_stats != stats) setState(() => _stats = stats);
+        _start = now;
+        _frames = _build = _raster = 0;
+      }
+      _frames++;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Text(
+    _stats,
+    style: const TextStyle(color: Colors.white, backgroundColor: Colors.black),
+  );
 }

@@ -76,6 +76,7 @@ const Map<String, String> frSurvey = {
   'Ringed ammonia world': 'Monde d’ammoniac à anneaux',
   'Nested moon': 'Lune d’une autre lune',
   '{minutes} min {seconds} s': '{minutes} min {seconds} s',
+  'Installations to visit': 'Installations à visiter',
   'Interesting signals': 'Signaux intéressants',
   'Notable stellar phenomena': 'Phénomènes stellaires remarquables',
   'Guardian Beacon': 'Balise gardienne',

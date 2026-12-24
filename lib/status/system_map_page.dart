@@ -364,9 +364,8 @@ class SystemMapView extends StatelessWidget {
           EdnaAppSettings().pilotActivity == PilotActivity.colonisation;
       final colonies = SessionStorage().colonisation;
       return SurveyView(
-        colonyOwned: colonising
-            ? colonies.ownedSystems.contains(map.addressKey)
-            : null,
+        colonising: colonising,
+        colonyOwned: colonies.ownedSystems.contains(map.addressKey),
         sites: [
           if (colonising)
             for (final site in colonies.depots)

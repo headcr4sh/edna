@@ -34,6 +34,7 @@ void main() {
     daylight -= globe.plasma.w * (1.0-smoothstep(-.10,.10,dot(n,globe.suns[i].xyz)));
   }
   vec3 colour = surfaceColour(normal,z,daylight);
+  if (globe.down.w > 0.0) colour = airlight(colour,z,daylight);
   if (globe.pose.x > 0.0 && z*z < 2.0*globe.pose.x) colour=vec3(.255,.275,.29);
   frag_color = vec4(mix(vec3(.020,.035,.051),colour,globe.tint.a),1.0);
 }

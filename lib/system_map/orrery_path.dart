@@ -6,7 +6,17 @@ import 'package:edna/system_map/kepler_orbit.dart';
 
 /// The visible arcs of a projected orbit, shared by painting and picking.
 final class OrreryPath {
-  final path = Path();
+  // Picking needs only control points, not a native canvas path.
+  late final Path path = _buildPath();
+  Path _buildPath() {
+    final path = Path();
+    for (final (start, c, end, w) in _arcs) {
+      path.moveTo(start.dx, start.dy);
+      path.conicTo(c.dx, c.dy, end.dx, end.dy, w);
+    }
+    return path;
+  }
+
   final _arcs = <(Offset, Offset, Offset, double)>[];
 
   OrreryPath(ViewProjection view, OrbitPoint focus, KeplerOrbit orbit)
@@ -25,6 +35,7 @@ final class OrreryPath {
     OrbitPoint x,
     OrbitPoint y, {
     double? start,
+    double? end,
     Offset offset = Offset.zero,
   }) {
     final bounds = (Offset.zero & view.size).inflate(8).shift(-offset);
@@ -47,8 +58,6 @@ final class OrreryPath {
         if (!bounds.overlaps(box)) return;
         if (box.longestSide < view.size.longestSide * 2) {
           final w = weight * dc / math.sqrt(da * db);
-          path.moveTo(start.dx, start.dy);
-          path.conicTo(c.dx, c.dy, end.dx, end.dy, w);
           _arcs.add((start, c, end, w));
           return;
         }
@@ -59,7 +68,20 @@ final class OrreryPath {
       arc(mid + half / 2, half / 2, middle, b);
     }
 
-    if (start != null) {
+    if (start != null && end != null) {
+      // A surface grid line is bounded by the horizon and the poles.
+      if (end <= start) return;
+      final count = ((end - start) / (math.pi / 2)).ceil();
+      final half = (end - start) / (2 * count);
+      OrbitPoint point(double t) => center + x * math.cos(t) + y * math.sin(t);
+      var a = point(start);
+      for (var i = 0; i < count; i++) {
+        final t = start + i * 2 * half;
+        final b = point(t + 2 * half);
+        arc(t + half, half, a, b);
+        a = b;
+      }
+    } else if (start != null) {
       final half = (math.pi / 2 - start) / 2;
       final side = x * math.cos(start), up = center + y * math.sin(start);
       arc(start + half, half, up + side, center + y);

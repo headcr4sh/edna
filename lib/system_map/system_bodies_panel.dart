@@ -29,6 +29,7 @@ class SystemBodiesPanel extends StatefulWidget {
     this.carriers = const [],
     this.sites = const [],
     this.manageColony = false,
+    this.editClassification = false,
     this.surveyBodies = const [],
     this.showSurveyProgress = false,
     this.bodyRequest,
@@ -53,6 +54,7 @@ class SystemBodiesPanel extends StatefulWidget {
   final List<SurveySystemSignal> carriers;
   final List<ConstructionDepot> sites;
   final bool manageColony;
+  final bool editClassification;
   final Iterable<SurveyBody> surveyBodies;
   final bool showSurveyProgress;
   final BodyRequest? bodyRequest;
@@ -236,6 +238,7 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
           request: widget.bodyRequest,
           sites: widget.sites,
           manageColony: widget.manageColony,
+          editClassification: widget.editClassification,
           builder: (details, selected, selectStation, siteId, selectSite) {
             final facilities = <int, List<FacilityMarker>>{};
             // Even an unlocated facility adds the settlement bars to the

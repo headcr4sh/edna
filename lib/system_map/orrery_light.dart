@@ -60,6 +60,25 @@ final class OrreryLight {
     ..color = Color.fromRGBO(0, 0, 0, _darkness)
     ..blendMode = sources.length > 1 ? BlendMode.plus : BlendMode.srcOver;
 
+  // At the tangent point the normal has a constant component towards
+  // the eye. Project each sun once rather than per pixel of the halo.
+  Iterable<OrbitPoint> get limbLights sync* {
+    final eye = view.frustum.eye - position;
+    final distance = math.sqrt(eye.dot(eye));
+    if (!distance.isFinite || distance <= radius) return;
+    final towardEye = eye * (1 / distance);
+    final (:right, :down) = discAxes(view, towardEye);
+    final k = radius / distance;
+    final scale = math.sqrt(1 - k * k);
+    for (final sun in sources.take(32)) {
+      yield (
+        x: sun.dot(right) * scale,
+        y: sun.dot(down) * scale,
+        z: sun.dot(towardEye) * k,
+      );
+    }
+  }
+
   void paintSurface(Canvas canvas, Offset center, double r) {
     final eye = view.frustum.eye - position;
     final distance = math.sqrt(eye.dot(eye));

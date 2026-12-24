@@ -57,6 +57,7 @@ class FacilityEditButton extends StatelessWidget {
     super.key,
     required this.bodies,
     required this.manageColony,
+    this.editClassification = false,
     this.station,
     this.stations = const [],
     this.site,
@@ -64,6 +65,7 @@ class FacilityEditButton extends StatelessWidget {
 
   final List<SystemBody> bodies;
   final bool manageColony;
+  final bool editClassification;
   final SystemStation? station;
   final List<SystemStation> stations;
   final ConstructionDepot? site;
@@ -78,6 +80,7 @@ class FacilityEditButton extends StatelessWidget {
   Future<void> _edit(BuildContext context) async {
     final s = station;
     final d = site;
+    final classify = manageColony || editClassification;
     var type = facilityType(s?.resolvedType ?? d?.plan.type);
     var subtype = s?.subtype ?? d?.plan.subtype;
     var layout = s?.layout ?? d?.plan.layout;
@@ -117,7 +120,7 @@ class FacilityEditButton extends StatelessWidget {
                   : (v) => update(() => change(v == '' ? null : v)),
             ),
           );
-          final variants = manageColony ? facilityLayouts[type] : null;
+          final variants = classify ? facilityLayouts[type] : null;
           final subtypes = variants != null && !variants.containsKey('')
               ? variants.keys
               : null;
@@ -228,9 +231,8 @@ class FacilityEditButton extends StatelessWidget {
             ).toJson()
           : {
               'parentId': parent,
+              if (classify) ...{'subtype': subtype, 'layout': layout},
               if (manageColony) ...{
-                'subtype': subtype,
-                'layout': layout,
                 'primary': primary,
                 if (!primary) 'linkReceiver': ?receiver,
               },

@@ -1,3 +1,4 @@
+import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/l10n/tr.dart';
 
 /// A point of interest reported by the FSS for the system as a whole.
@@ -34,12 +35,20 @@ final class SurveySystemSignal {
       kind == SystemSignalKind.fleetCarrier ||
       kind == SystemSignalKind.squadronCarrier;
 
-  bool listedInPanel(Set<String> stationNames) =>
-      isCarrier ||
-      ((kind == SystemSignalKind.station ||
-              kind == SystemSignalKind.installation) &&
-          (stationNames.contains(id.toLowerCase()) ||
-              (name != null && stationNames.contains(name!.toLowerCase()))));
+  bool get isFacility =>
+      kind == SystemSignalKind.station || kind == SystemSignalKind.installation;
+
+  bool listedInPanel(Set<String> stationNames) {
+    if (isCarrier) return true;
+    if (!isFacility) return false;
+    // The FSS can still broadcast a depot's old name after completion.
+    bool known(String label) =>
+        stationNames.contains(label.toLowerCase()) ||
+        stationNames.contains(
+          ConstructionDepot.stripSitePrefix(label).toLowerCase(),
+        );
+    return known(id) || (name != null && known(name!));
+  }
 
   /// The journal's display name, if different from the category itself.
   final String? name;

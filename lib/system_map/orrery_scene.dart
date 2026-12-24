@@ -6,6 +6,7 @@ import 'dart:ui' show lerpDouble;
 import 'package:edna/app_settings.dart';
 import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/galaxy_map/view/grid.dart';
+import 'package:edna/l10n/tr.dart';
 import 'package:edna/render/map_gpu.dart';
 import 'package:edna/system_map/body_glyph.dart';
 import 'package:edna/system_map/body_markers.dart';
@@ -23,6 +24,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:vector_math/vector_math.dart' as vm;
 
+part 'orrery_coordinates.dart';
 part 'orrery_renderer.dart';
 
 typedef OrreryHit = ({OrreryNode node, bool orbit, BodyRing? ring});
@@ -135,6 +137,7 @@ final class OrreryScene extends CustomPainter {
   }) : super(
          repaint: Listenable.merge([
            bodyProgram,
+           atmosphereProgram,
            terminatorProgram,
            surfaceClock,
          ]),
@@ -163,7 +166,7 @@ final class OrreryScene extends CustomPainter {
       for (final child in node.children) {
         final orbit = child.orbit;
         if (orbit == null) continue;
-        if (orbitOpacity > 0) _paths[child] = OrreryPath(view, position, orbit);
+        if (orbitOpacity > 0) _orbits.add(child);
         if (!orbit.timed && child.visible) _pathLabel(child, position, orbit);
       }
       if (node.isBarycentre && unresolved) minimum[node] = limit;
@@ -301,6 +304,10 @@ final class OrreryScene extends CustomPainter {
   final _symbols = <_Symbol>[];
   final _ringsOnly = <OrreryRings>[];
   final _unresolved = <OrreryNode>{};
+  final _orbits = <OrreryNode>[];
+  // GPU tracks only need the projected canvas path for picking.
+  OrreryPath _path(OrreryNode node) =>
+      _paths[node] ??= OrreryPath(view, positions[node.parent]!, node.orbit!);
   final _paths = <OrreryNode, OrreryPath>{};
   final _pathLabels = <OrreryNode, Rect>{};
   final _captions = <_Caption>[];
@@ -318,10 +325,7 @@ final class OrreryScene extends CustomPainter {
       final host = entry.key;
       final disc = host.disc;
       final pose = _surfaceView(host.node, disc);
-      final turn = rotationAngle(
-        host.node.body.rotationPeriodDays,
-        surfaceClock?.value ?? time,
-      );
+      final turn = _rotation(host.node);
       final zoom = ((disc.radius - _surfaceThreshold) / 32).clamp(0.0, 1.0);
       const rad = math.pi / 180;
       for (final marker in entry.value) {
@@ -392,9 +396,14 @@ final class OrreryScene extends CustomPainter {
         s.disc.distanceTo(point) <= s.disc.radius,
   );
 
-  bool overFacility(Offset point) => facilityMarkers.any(
-    (slot) => slot.rect.contains(point) && hitsFacility(slot, point),
-  );
+  OrreryFacility? _facilityAt(Offset point) {
+    for (final slot in facilityMarkers) {
+      if (slot.rect.contains(point) && hitsFacility(slot, point)) return slot;
+    }
+    return null;
+  }
+
+  bool overFacility(Offset point) => _facilityAt(point) != null;
 
   /// Pick along the pointer ray up to the billboard plane. Reading the
   /// GPU depth buffer back for pointer moves would stall rendering.
@@ -411,10 +420,7 @@ final class OrreryScene extends CustomPainter {
     );
   }
 
-  /// Whether the ray from the eye to a marker reaches its plane before
-  /// intersecting a sphere. Ground decals are tangent to their own host.
-  bool visibleTo(Offset point, double depth, {int? host}) {
-    if (depth <= 0) return false;
+  OrbitPoint _ray(Offset point) {
     final m = view.matrix;
     final x =
         (point.dx - view.center.dx) /
@@ -422,11 +428,18 @@ final class OrreryScene extends CustomPainter {
         view.size.aspectRatio /
         view.focalLength;
     final y = (view.center.dy - point.dy) / _focalPixels / view.focalLength;
-    final ray = (
+    return (
       x: m[3] + m[0] * x + m[1] * y,
       y: m[7] + m[5] * y,
       z: m[11] + m[8] * x + m[9] * y,
     );
+  }
+
+  /// Whether the ray from the eye to a marker reaches its plane before
+  /// intersecting a sphere. Ground decals are tangent to their own host.
+  bool visibleTo(Offset point, double depth, {int? host}) {
+    if (depth <= 0) return false;
+    final ray = _ray(point);
     for (final symbol in _symbols) {
       if (host != null && symbol.node.body.id == host) continue;
       final center = positions[symbol.node]! - view.frustum.eye;
@@ -607,11 +620,11 @@ final class OrreryScene extends CustomPainter {
         return (node: entry.key, orbit: true, ring: null);
       }
     }
-    for (final entry in _paths.entries) {
-      final distance = entry.value.distanceTo(pointer, 5);
+    for (final node in _orbits) {
+      final distance = _path(node).distanceTo(pointer, 5);
       if (distance < nearest) {
         nearest = distance;
-        result = (node: entry.key, orbit: true, ring: null);
+        result = (node: node, orbit: true, ring: null);
       }
     }
     return result;
@@ -623,11 +636,12 @@ final class OrreryScene extends CustomPainter {
     canvas.clipRect(Offset.zero & size);
     _grid(canvas);
     if (dimmedAreas.isNotEmpty) canvas.saveLayer(Offset.zero & size, Paint());
-    for (final entry in _paths.entries) {
-      if (!_active(entry.key)) _drawPath(canvas, entry.key, entry.value.path);
-    }
-    for (final entry in _paths.entries) {
-      if (_active(entry.key)) _drawPath(canvas, entry.key, entry.value.path);
+    for (final active in [false, true]) {
+      for (final node in _orbits) {
+        if (!_meshOrbit(node) && _active(node) == active) {
+          _drawPath(canvas, node, _path(node).path);
+        }
+      }
     }
     if (flightRoute.length > 1 && orbitOpacity > 0) _drawRoute(canvas);
     if (renderer == null) {
@@ -643,6 +657,7 @@ final class OrreryScene extends CustomPainter {
       }
     }
     for (final s in _symbols) {
+      _axis(canvas, s);
       _drawBody(canvas, s);
       if (_facilityTracks[s.node] case final track?) {
         canvas.drawPath(
@@ -738,7 +753,6 @@ final class OrreryScene extends CustomPainter {
       node.orbit!.a < view.distance * 8;
 
   void _drawPath(Canvas canvas, OrreryNode node, Path path) {
-    if (_meshOrbit(node)) return;
     final pen = _orbitPen(node);
     if (node.orbit!.timed) {
       canvas.drawPath(path, pen);
@@ -751,6 +765,102 @@ final class OrreryScene extends CustomPainter {
       }
       canvas.drawPath(dashed, pen);
     }
+  }
+
+  double _rotation(OrreryNode node) =>
+      rotationAngle(node.body.rotationPeriodDays, surfaceClock?.value ?? time);
+
+  CustomPainter? coordinates(ValueNotifier<Offset?> pointer) {
+    final hit = hovered;
+    if (progress != 1) return null;
+    // Facility icons own their hit area, so pick() returns no body there.
+    // Keep listening across moves between icons even if the body hit stays null.
+    if (hit == null) {
+      return hasSurfaceMarkers ? _Coordinates(this, null, pointer) : null;
+    }
+    if (hit.orbit ||
+        hit.ring != null ||
+        hit.node.body.kind != BodyKind.planet ||
+        hit.node.body.landable != true) {
+      return null;
+    }
+    for (final host in _symbols) {
+      if (host.node == hit.node && !host.disc.enlarged) {
+        return _Coordinates(this, host, pointer);
+      }
+    }
+    return null;
+  }
+
+  /// Invert the projection used by surface markers. Angles are in radians.
+  ({double latitude, double longitude})? surfaceCoordinates(
+    OrreryNode node,
+    Offset cursor,
+  ) {
+    final host = _symbols.where((s) => s.node == node).firstOrNull;
+    if (host == null ||
+        host.disc.enlarged ||
+        host.disc.distanceTo(cursor) > host.disc.radius) {
+      return null;
+    }
+    if (renderer == null) {
+      // Invert the apparent disc projection used by the canvas shader.
+      final pose = _surfaceView(node, host.disc);
+      final local = host.disc.localPoint(cursor) / host.disc.radius;
+      final z = math.sqrt(math.max(0, 1 - local.distanceSquared));
+      final k = pose.perspective;
+      final xy = local * (math.sqrt(1 - k * k) / (1 + k * z));
+      final towardEye = (z + k) / (1 + k * z);
+      final east = Offset.fromDirection(pose.roll);
+      final x = xy.dx * east.dx + xy.dy * east.dy;
+      final up = xy.dx * east.dy - xy.dy * east.dx;
+      final c = math.cos(pose.latitude), s = math.sin(pose.latitude);
+      final depth = towardEye * c - up * s;
+      final longitude = math.atan2(x, depth) + pose.longitude - _rotation(node);
+      return (
+        latitude: math.asin((up * c + towardEye * s).clamp(-1, 1)),
+        longitude: (longitude + math.pi) % (2 * math.pi) - math.pi,
+      );
+    }
+    final axes = node.equator;
+    final ray = _ray(cursor);
+    final center = positions[node]! - view.frustum.eye;
+    // Closest approach first to avoid subtracting two squared orbital distances.
+    final offset = ray * (center.dot(ray) / ray.dot(ray)) - center;
+    final radius = _radius(host);
+    final squared = radius * radius - offset.dot(offset);
+    if (squared < 0) return null;
+    final normal =
+        (offset - ray * math.sqrt(squared / ray.dot(ray))) * (1 / radius);
+    final longitude =
+        math.atan2(normal.dot(axes.p), -normal.dot(axes.q)) - _rotation(node);
+    return (
+      latitude: math.asin(normal.dot(axes.normal).clamp(-1, 1)),
+      longitude: (longitude + math.pi) % (2 * math.pi) - math.pi,
+    );
+  }
+
+  void _axis(Canvas canvas, _Symbol symbol) {
+    final node = symbol.node;
+    if (node.body.kind != BodyKind.planet ||
+        symbol.disc.enlarged ||
+        symbol.disc.radius <= 16 ||
+        orbitOpacity <= 0) {
+      return;
+    }
+    final center = positions[node]!;
+    final pole = node.equator.normal * (_radius(symbol) * 1.45);
+    final segment = view.projectSegment(center - pole, center + pole);
+    if (segment == null) return;
+    final alpha =
+        ((symbol.disc.radius - 16) / 20).clamp(0.0, 1.0) * orbitOpacity;
+    canvas.drawLine(
+      segment.$1,
+      segment.$2,
+      Paint()
+        ..strokeWidth = 1.4
+        ..color = const Color(0xFF409CFF).withValues(alpha: .9 * alpha),
+    );
   }
 
   SurfaceView _surfaceView(OrreryNode node, OrreryDisc disc) {
@@ -788,6 +898,37 @@ final class OrreryScene extends CustomPainter {
     final body = node.body;
     final fading = _unresolved.contains(node);
     final filter = bodyColorFilter(body, diagram[body]?.dimmed == true);
+    final schematic = 1.0 - (rings?.opacity ?? 0.0);
+    // The GPU already owns the globe, its tint and any resolved rings.
+    // Avoid a separate offscreen layer for each EDSM preview.
+    final gpu = renderer;
+    if (gpu != null &&
+        body.kind == BodyKind.planet &&
+        (schematic == 0 || body.rings.isEmpty)) {
+      if (!body.hasSurfaceAtmosphere) return;
+      if (disc.radius <= BodyGlyph.smallGlobeRadius &&
+          (filter == null || body.edsmOnly)) {
+        final sky = gpu._sky ??= OrreryRenderer._makeSky();
+        if (!disc.enlarged) {
+          canvas.save();
+          disc.transform(canvas);
+        }
+        canvas.drawImageRect(
+          sky,
+          const Rect.fromLTWH(0, 0, 128, 128),
+          Rect.fromCircle(
+            center: disc.enlarged ? disc.center : Offset.zero,
+            radius: disc.radius * BodyGlyph.atmosphereScale,
+          ),
+          Paint()
+            ..color = Colors.white.withValues(
+              alpha: body.edsmOnly ? edsmPreviewOpacity : 1,
+            ),
+        );
+        if (!disc.enlarged) canvas.restore();
+        return;
+      }
+    }
     final highlighted = _highlighted(node);
     if (renderer == null) {
       rings?.paint(
@@ -801,7 +942,6 @@ final class OrreryScene extends CustomPainter {
     // The projected centre can be millions of pixels off screen even when
     // the coarse circular visibility test passes. Check the actual ellipse
     // separately from the rings, which can remain visible on their own.
-    final schematic = 1.0 - (rings?.opacity ?? 0.0);
     final visible = disc.visibleBounds(
       view.size,
       margin: BodyGlyph.projectedMargin(
@@ -851,6 +991,7 @@ final class OrreryScene extends CustomPainter {
           ? DateTime.now()
           : null,
       shade: light?.paintSurface,
+      limbLights: body.hasSurfaceAtmosphere ? light?.limbLights : null,
     );
     canvas.restore();
     if (renderer != null) return;
@@ -936,7 +1077,7 @@ final class OrreryScene extends CustomPainter {
     final text = _text(node, _selectedBody(node));
     _pathLabels[node] = (start.translate(0, -text.height / 2) & text.size)
         .inflate(3);
-    text.dispose();
+    if (renderer == null) text.dispose();
   }
 
   TextPainter _text(OrreryNode node, bool active, [double opacity = 1]) {
@@ -964,23 +1105,28 @@ final class OrreryScene extends CustomPainter {
     } else if (origin?.dimmed == true && !active) {
       color = Color.lerp(color, Colors.black, .4)!;
     }
-    return TextPainter(
-      text: TextSpan(
-        text: label,
-        style: style.copyWith(
-          fontSize: lerpDouble(
-            style.fontSize,
-            active ? EdnaTheme.fontBody : EdnaTheme.fontSmall,
-            progress,
-          ),
-          fontWeight: active ? FontWeight.bold : null,
-          color: color.withValues(alpha: color.a * opacity),
-        ),
+    final textStyle = style.copyWith(
+      fontSize: lerpDouble(
+        style.fontSize,
+        active ? EdnaTheme.fontBody : EdnaTheme.fontSmall,
+        progress,
       ),
+      fontWeight: active ? FontWeight.bold : null,
+      color: color.withValues(alpha: color.a * opacity),
+    );
+    final width = math.max(1.0, view.size.width - 12);
+    TextPainter create() => TextPainter(
+      text: TextSpan(text: label, style: textStyle),
       textDirection: TextDirection.ltr,
       maxLines: 1,
       ellipsis: '…',
-    )..layout(maxWidth: math.max(1, view.size.width - 12));
+    )..layout(maxWidth: width);
+    final cache = renderer?._labels;
+    if (cache == null) return create();
+    final key = (label, textStyle, width);
+    final text = cache.remove(key) ?? create();
+    cache[key] = text;
+    return text;
   }
 
   // Keep the text clear of the moving disc along a quarter ellipse.
@@ -1031,7 +1177,7 @@ final class OrreryScene extends CustomPainter {
           : _labelPosition(disc, diagram[node.body], text.size);
       final box = topLeft & text.size;
       if (!(Offset.zero & size).overlaps(box)) {
-        text.dispose();
+        if (renderer == null) text.dispose();
         continue;
       }
       // Text is painted on the canvas after the GPU pass. Clip only where
@@ -1049,22 +1195,21 @@ final class OrreryScene extends CustomPainter {
         if (clip.getBounds().isEmpty) break;
       }
       if (clip != null && clip.getBounds().isEmpty) {
-        text.dispose();
+        if (renderer == null) text.dispose();
         continue;
       }
       if (!active) {
         var overlap = 0.0;
         for (final label in labels) {
+          if (!box.overlaps(label.box)) continue;
           final shared = box.intersect(label.box);
-          if (!shared.isEmpty) {
-            overlap = math.max(
-              overlap,
-              shared.width * shared.height / (box.width * box.height),
-            );
-          }
+          overlap = math.max(
+            overlap,
+            shared.width * shared.height / (box.width * box.height),
+          );
         }
         if (overlap > 0) {
-          text.dispose();
+          if (renderer == null) text.dispose();
           text = _text(
             node,
             false,
@@ -1081,14 +1226,17 @@ final class OrreryScene extends CustomPainter {
       }
       label.text.paint(canvas, label.box.topLeft);
       if (label.clip != null) canvas.restore();
-      label.text.dispose();
+      if (renderer == null) label.text.dispose();
     }
+    renderer?._trimLabels(256);
   }
 
   Offset? _screen(OrbitPoint p) =>
       view.project(p, clipViewport: false, clipDepth: false);
 
-  void _grid(Canvas canvas) {
+  late final _gridPaths = _projectGrid();
+
+  (Path, Path) _projectGrid() {
     final grid = GalaxyGrid(view);
     final radius = grid.radius;
     final major = Path(), minor = Path();
@@ -1110,6 +1258,11 @@ final class OrreryScene extends CustomPainter {
       line(path, (x: x, y: cy, z: cz - radius), (x: x, y: cy, z: cz + radius));
       line(path, (x: cx - radius, y: cy, z: z), (x: cx + radius, y: cy, z: z));
     }
+    return (major, minor);
+  }
+
+  void _grid(Canvas canvas) {
+    final (major, minor) = _gridPaths;
     final horizon = (view.elevation.abs() / .15).clamp(0, 1);
     for (final path in [major, minor]) {
       final opacity = (path == major ? .4 : .19) * horizon * progress;

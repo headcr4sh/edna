@@ -16,6 +16,7 @@ uniform float activityPhase;
 uniform float stellarDetail;
 uniform float lavaExposure;
 uniform float lavaPass;
+uniform float atmosphere;
 out vec4 frag_color;
 
 #include "surface.glsl"
@@ -27,5 +28,7 @@ void main() {
   // cap ends before the equator. Rotate into the body's fixed 3D frame.
   float k = perspectiveRatio;
   vec3 normal = vec3(xy * sqrt(1.0-k*k),z+k)/(1.0+k*z);
-  frag_color = vec4(surfaceColour(normal,z,1.0),1.0);
+  vec3 colour = surfaceColour(normal,z,1.0);
+  if (atmosphere > 0.0 && lavaPass != 2.0) colour = airlight(colour,z,1.0);
+  frag_color = vec4(colour,1.0);
 }

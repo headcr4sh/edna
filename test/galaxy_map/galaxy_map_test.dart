@@ -1293,6 +1293,7 @@ void main() {
 
   test('star controls update GPU uniforms without repacking cells', () {
     final cell = packStars(const [GalaxySystem(name: 'A', x: 1, y: 2, z: 3)]);
+    final second = packStars(const [GalaxySystem(name: 'B', x: 4, y: 5, z: 6)]);
     final options = const GalaxyMapOptions()
         .withValue(MapOption.starNear, 2)
         .withValue(MapOption.starFar, 125)
@@ -1308,15 +1309,20 @@ void main() {
       grid: GalaxyGrid(view),
       dpr: 2,
       seconds: 1,
-      systems: [cell],
+      systems: [cell, second],
     );
-    late List<double> starUniforms;
+    final cells = [cell, second];
+    final blocks = <List<double>>[];
     frame.draw((layer, vertices, count, uniforms) {
       if (layer != GalaxyLayer.systems) return;
-      expect(vertices, same(cell));
+      expect(vertices, same(cells[blocks.length]));
       expect(count, 1);
-      starUniforms = uniforms;
+      blocks.add(uniforms);
     });
+    // Only the instance buffer changes between star draws.
+    expect(blocks, hasLength(2));
+    final starUniforms = blocks.first;
+    expect(blocks.last, same(starUniforms));
     expect(starUniforms.sublist(25, 27), [2, 125]);
     expect(starUniforms.sublist(28), [7, 1.5, 3, -2]);
   });

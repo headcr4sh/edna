@@ -25,12 +25,18 @@ final class Program {
     this.blend = Compositing.alpha,
     this.depth = DepthTest.off,
     this.lines = false,
+    this.cullBackFaces = false,
+    this.batchInstances = false,
   });
   final String name;
   final List<Attribute> attributes;
   final List<Attribute> instances;
   final String? fragmentBlock, sampler, vertex;
-  final bool pointsOnWeb, lines;
+  final bool pointsOnWeb, lines, cullBackFaces;
+
+  /// Consecutive draws only change the instance buffer. The base mesh,
+  /// uniforms and render state stay fixed for the entire batch.
+  final bool batchInstances;
   final Compositing blend;
   final DepthTest depth;
 }

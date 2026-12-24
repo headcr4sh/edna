@@ -145,8 +145,11 @@ final class ConstructionDepot {
     caseSensitive: false,
   );
 
+  static String stripSitePrefix(String name) =>
+      name.replaceFirst(_prefix, '').trim();
+
   String? get siteName {
-    final name = station?.replaceFirst(_prefix, '').trim();
+    final name = station == null ? null : stripSitePrefix(station!);
     return name == null || name.isEmpty ? null : name;
   }
 

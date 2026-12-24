@@ -1799,20 +1799,16 @@ void main() {
         return canvas.invocations.map((record) => record.invocation);
       }
 
-      List<double> circleRadii(final int id) => [
+      List<double> circles(int id) => [
         for (final call in draw(id))
           if (call.memberName == #drawCircle)
             call.positionalArguments[1] as double,
       ];
-
-      expect(circleRadii(2), hasLength(1));
-      expect(circleRadii(3), hasLength(1));
-      expect(circleRadii(4), hasLength(1));
-      expect(circleRadii(5), hasLength(1));
-      final radii = circleRadii(1);
-      expect(radii, hasLength(2));
-      expect(radii.first, greaterThan(radii.last));
-      final atmosphereRadius = radii.first;
+      for (final id in [2, 3, 4, 5]) {
+        expect(circles(id), hasLength(1));
+      }
+      final [atmosphereRadius, disc] = circles(1);
+      expect(atmosphereRadius, closeTo(disc * BodyGlyph.atmosphereScale, .01));
       // The same reference radius applies with or without a visible atmosphere
       // and regardless of the landing arc.
       for (final id in [1, 2, 5]) {
@@ -1833,7 +1829,12 @@ void main() {
       }
       for (final id in [1, 5]) {
         final calls = draw(id);
-        final arc = calls.singleWhere((call) => call.memberName == #drawPath);
+        final arc = calls.singleWhere(
+          (call) =>
+              call.memberName == #drawPath &&
+              (call.positionalArguments.first as Path).fillType !=
+                  PathFillType.evenOdd,
+        );
         final path = arc.positionalArguments.first as Path;
         final paint = arc.positionalArguments.last as Paint;
         expect(paint.color.toARGB32(), 0xFF3BA7C5);

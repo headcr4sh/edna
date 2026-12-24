@@ -158,11 +158,13 @@ class BodyDetailsOverlay extends StatefulWidget {
     required this.surveyBodies,
     this.sites = const [],
     this.manageColony = false,
+    this.editClassification = false,
     this.request,
   });
 
   final List<ConstructionDepot> sites;
   final bool manageColony;
+  final bool editClassification;
   static const panelWidth = 440.0;
   final Widget Function(
     Widget panel,
@@ -423,6 +425,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
       return _BodyCard(
         manageColony: widget.manageColony,
         bodies: widget.map.bodies,
+        editClassification: widget.editClassification,
         name: station.name,
         warnings: stationWarnings(
           station,
@@ -659,6 +662,7 @@ class _BodyCard extends StatefulWidget {
     this.stations = const [],
     this.warnings = const [],
     this.manageColony = false,
+    this.editClassification = false,
     required this.name,
     this.survey,
     required this.onClose,
@@ -675,6 +679,7 @@ class _BodyCard extends StatefulWidget {
   final List<SystemStation> stations;
   final List<String> warnings;
   final bool manageColony;
+  final bool editClassification;
   final String name;
   final SurveyBody? survey;
   final BodyRing? ring;
@@ -795,6 +800,7 @@ class _BodyCardState extends State<_BodyCard> {
                     widget.bodies,
                     widget.stations,
                     widget.manageColony,
+                    widget.editClassification,
                   )
                 else if (widget.ring case final ring?) ...[
                   _Facts(
@@ -1165,6 +1171,7 @@ List<Widget> _stationFacts(
   List<SystemBody> bodies,
   List<SystemStation> stations,
   bool manageColony,
+  bool editClassification,
 ) {
   String label(String text) => tr(
     _propertyName(
@@ -1259,6 +1266,7 @@ List<Widget> _stationFacts(
             station: s,
             stations: stations,
             manageColony: manageColony,
+            editClassification: editClassification,
           ),
           TextButton.icon(
             onPressed: () => _editStation(context, s, delete: false),

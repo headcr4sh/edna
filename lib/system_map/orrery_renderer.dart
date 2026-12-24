@@ -4,6 +4,7 @@ const _vertex = [('vertex', 4)];
 const _globe = Program(
   'Globe',
   _vertex,
+  cullBackFaces: true,
   vertex: 'Mesh',
   depth: DepthTest.write,
   blend: Compositing.opaque,
@@ -65,6 +66,7 @@ final class OrreryRenderer {
   static Future<void> prepareDevice(OrreryAA aa) async {
     // The animated transition also uses the canvas shaders.
     bodyProgram;
+    atmosphereProgram;
     terminatorProgram;
     await MapGpu.prepare('orrery', _programs, msaa: _msaa(aa));
   }
@@ -109,13 +111,39 @@ final class OrreryRenderer {
   final _spheres = <int, Float32List>{};
   final _circles = <int, Float32List>{};
   final _textures = <Object, Pixels?>{};
+  // Keep shaped text across camera moves. Evict after painting so pending
+  // labels never reference a disposed paragraph, even in very large systems.
+  final _labels = <(String, TextStyle, double), TextPainter>{};
+  void _trimLabels(int limit) {
+    while (_labels.length > limit) {
+      _labels.remove(_labels.keys.first)!.dispose();
+    }
+  }
+
+  // Share one small, scale-independent halo across all distant planets.
+  ui.Image? _sky;
+  static ui.Image _makeSky() {
+    final recorder = ui.PictureRecorder();
+    BodyGlyph.paintSky(
+      Canvas(recorder),
+      const Offset(64, 64),
+      64 / BodyGlyph.atmosphereScale,
+    );
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(128, 128);
+    picture.dispose();
+    return image;
+  }
+
   bool _disposed = false;
 
   void dispose() {
     _disposed = true;
     _gpu.dispose();
     _aa?.dispose();
+    _sky?.dispose();
     _textures.clear();
+    _trimLabels(0);
   }
 
   void _paint(
@@ -151,7 +179,14 @@ final class OrreryRenderer {
     image.dispose();
   }
 
-  static void _mesh(
+  // Both backends copy uniforms during submit. Geometry is retained, but
+  // these staging buffers can be reused for every draw on this device.
+  final _transform = Float32List(24);
+  final _globeData = Float32List(156);
+  final _bandData = Float32List(140);
+  final _trackData = Float32List(8);
+
+  void _mesh(
     Submit submit,
     Program program,
     Float32List vertices,
@@ -160,7 +195,7 @@ final class OrreryRenderer {
     Float32List data, {
     Pixels? texture,
   }) {
-    final block = Float32List(24)
+    final block = _transform
       ..setAll(0, model.storage)
       ..setAll(16, lens);
     if (program == _track) block[22] = data[5];
@@ -284,7 +319,8 @@ final class OrreryRenderer {
     final color = surface.color;
 
     final count = math.min(lights, 32);
-    final data = Float32List(156)
+    final data = _globeData
+      ..fillRange(16, 28, 0)
       ..setAll(0, [
         color.r,
         color.g,
@@ -310,6 +346,7 @@ final class OrreryRenderer {
         count == 0 ? 0 : .7 / count,
       ]);
 
+    data[23] = body.hasSurfaceAtmosphere ? 1 : 0;
     return data;
   }
 
@@ -392,7 +429,7 @@ final class OrreryRenderer {
     final markers = frame.facilityMarkers.toList(growable: false);
     double near = .08;
     for (final symbol in frame._symbols) {
-      final distance = -point(frame.positions[symbol.node]!).z;
+      final distance = symbol.depth / unit;
       near = math.min(
         near,
         math.max(1e-6, (distance - frame._radius(symbol) / unit) * .25),
@@ -418,7 +455,8 @@ final class OrreryRenderer {
           (plasma?.microsecondsSinceEpoch ?? 0) %
           Duration.microsecondsPerMinute *
           (2 * math.pi / Duration.microsecondsPerMinute);
-      for (final symbol in frame._symbols) {
+      // Draw opaque globes near to far so depth rejection skips hidden terrain.
+      for (final symbol in frame._symbols.reversed) {
         final node = symbol.node;
         final body = node.body;
         final disc = symbol.disc;
@@ -438,7 +476,9 @@ final class OrreryRenderer {
         final count = math.min(suns.length, 32);
         void direction(int i, OrbitPoint p) {
           final v = rotate(p);
-          data.setAll(i, [v.x, v.y, v.z]);
+          data[i] = v.x;
+          data[i + 1] = v.y;
+          data[i + 2] = v.z;
         }
 
         // Project the normal directly into the rotating body frame.
@@ -517,16 +557,13 @@ final class OrreryRenderer {
           circle,
           model,
           lens,
-          Float32List.fromList([
-            color.r,
-            color.g,
-            color.b,
-            color.a,
-            width,
-            width + 2,
-            0,
-            0,
-          ]),
+          _trackData
+            ..[0] = color.r
+            ..[1] = color.g
+            ..[2] = color.b
+            ..[3] = color.a
+            ..[4] = width
+            ..[5] = width + 2,
         );
       }
 
@@ -569,7 +606,7 @@ final class OrreryRenderer {
               ? const Color(0xffb75628)
               : BodyGlyph.ringColour(ring);
           final ratio = (body.physicalRadiusKm ?? 0) / outer;
-          final data = Float32List(140)
+          final data = _bandData
             ..setAll(0, [
               colour.r,
               colour.g,
@@ -603,7 +640,7 @@ final class OrreryRenderer {
           }
         }
       }
-      for (final node in frame._paths.keys) {
+      for (final node in frame._orbits) {
         if (!frame._meshOrbit(node)) continue;
         final focus = frame.positions[node.parent];
         if (focus == null) continue;

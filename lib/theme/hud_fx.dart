@@ -76,7 +76,7 @@ abstract final class HudFx {
   }
 }
 
-/// Ticks at most [fps] times a second while [HudFx.enabled], so that the
+/// Ticks at most [fps] times a second while [HudFx.animateAmbient], so that the
 /// ambient light of the backdrop costs little: it changes slowly, 60 frames a
 /// second would not look any different.
 class _AmbientClock extends ChangeNotifier {
@@ -153,7 +153,7 @@ class _HudBackdropState extends State<HudBackdrop>
 
   void _update() {
     if (!mounted) return;
-    _clock.running = HudFx.animate(context);
+    _clock.running = HudFx.animateAmbient(context);
     // The scan lines and the sweeping band come and go with [HudFx.ambient].
     setState(() {});
   }

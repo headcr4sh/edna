@@ -82,6 +82,99 @@ Widget _panel({
 );
 
 void main() {
+  testWidgets('Colonisation lists only unrecorded live facilities', (
+    tester,
+  ) async {
+    mockPreferences();
+    final settings = await EdnaAppSettings().initialize();
+    final old = settings.pilotActivity;
+    addTearDown(() => settings.pilotActivity = old);
+    settings.pilotActivity = PilotActivity.colonisation;
+    final session = SessionStorage();
+    final previous = session.colonisation;
+    addTearDown(() => session.publishColonisation(previous));
+    session.publishColonisation(
+      ColonisationState(
+        depots: [
+          ConstructionDepot(
+            marketId: 55,
+            updated: DateTime.utc(2026),
+            system: 'Test',
+            station: 'Orbital Construction Site: Relay One',
+          ),
+        ],
+      ),
+    );
+    const survey = SystemSurvey(
+      system: 'Test',
+      systemSignals: [
+        SurveySystemSignal(
+          id: 'Orbital Construction Site: Relay One',
+          kind: SystemSignalKind.installation,
+        ),
+        SurveySystemSignal(id: 'Tower', kind: SystemSignalKind.installation),
+        SurveySystemSignal(id: 'Beacon', kind: SystemSignalKind.installation),
+        SurveySystemSignal(id: 'Port', kind: SystemSignalKind.station),
+        SurveySystemSignal(
+          id: 'Planetary Construction Site: Delta',
+          kind: SystemSignalKind.installation,
+        ),
+        SurveySystemSignal(id: 'Orion', kind: SystemSignalKind.megaship),
+        SurveySystemSignal(id: 'Tour', kind: SystemSignalKind.touristBeacon),
+        SurveySystemSignal(id: 'ABC-123', kind: SystemSignalKind.fleetCarrier),
+      ],
+    );
+    Future<void> show({bool recorded = false, bool live = true}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: EdnaTheme.darkTheme,
+          home: Scaffold(
+            body: SystemMapView(
+              map: SystemMap(
+                name: 'Test',
+                bodies: const [_star],
+                stations: [
+                  _stations.first,
+                  if (recorded) ...[
+                    _station(7, 'Beacon', {'station_type': 'Installation'}),
+                    _station(8, 'Port', {'station_type': 'Orbis'}),
+                    _station(9, 'Delta', {'station_type': 'Installation'}),
+                  ],
+                ],
+              ),
+              survey: survey,
+              catalogueOnly: !live,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await show();
+    final panel = find.byKey(const ValueKey('survey-system-signals'));
+    expect(find.text('INSTALLATIONS TO VISIT'), findsOneWidget);
+    for (final signal in survey.systemSignals) {
+      expect(
+        find.descendant(
+          of: panel,
+          matching: find.byKey(ValueKey((signal.kind, signal.id))),
+        ),
+        [
+              'Beacon',
+              'Port',
+              'Planetary Construction Site: Delta',
+            ].contains(signal.id)
+            ? findsOneWidget
+            : findsNothing,
+      );
+    }
+    await show(recorded: true);
+    expect(panel, findsNothing);
+    await show(live: false);
+    expect(panel, findsNothing);
+  });
+
   testWidgets('claim control and owner fields follow activity and system', (
     tester,
   ) async {
@@ -213,6 +306,23 @@ void main() {
     expect(find.byIcon(Icons.warning_amber), findsNothing);
     expect(find.text('Primary port'), findsNothing);
     expect(find.text('Plutus'), findsNothing);
+    for (final activity in [
+      PilotActivity.cruising,
+      PilotActivity.exploration,
+    ]) {
+      settings.pilotActivity = activity;
+      await tester.pump();
+      await tester.tap(find.text('Edit'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Subtype'), findsOneWidget);
+      expect(find.text('Layout'), findsOneWidget);
+      expect(find.text('Primary port'), findsNothing);
+      expect(find.text('Link receiver'), findsNothing);
+      await tester.tap(find.text('Cancel'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+    }
     settings.pilotActivity = PilotActivity.colonisation;
     await tester.pumpAndSettle();
     await tap(flag);
@@ -1381,6 +1491,20 @@ void main() {
     await tap('Delete');
     expect(edits.last, {'marketId': 4, 'delete': true});
     await tester.pumpWidget(const SizedBox());
+  });
+
+  test('hide stale construction signals only for matching stations', () {
+    for (final prefix in ['Planetary', 'Orbital']) {
+      final tracker = SurveySignalTracker();
+      tracker.discover({
+        'SignalName': '$prefix Construction Site: Ian Bell Institute',
+        'SignalType': 'Installation',
+      });
+      final signal = tracker.destinations.single;
+      expect(signal.listedInPanel({'ian bell institute'}), isTrue);
+      expect(signal.listedInPanel({'ian bell'}), isFalse);
+      expect(tracker.count, 1);
+    }
   });
 
   test('squadron tags require a pipe in the displayed name', () {

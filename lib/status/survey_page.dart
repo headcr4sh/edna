@@ -83,7 +83,8 @@ class SurveyView extends StatefulWidget {
     this.live = true,
     this.exploration = true,
     this.sites = const [],
-    this.colonyOwned,
+    this.colonising = false,
+    this.colonyOwned = false,
   });
 
   final SystemSurvey survey;
@@ -97,8 +98,8 @@ class SurveyView extends StatefulWidget {
   final bool exploration;
   final List<ConstructionDepot> sites;
 
-  /// Null outside the Colonisation activity.
-  final bool? colonyOwned;
+  final bool colonising;
+  final bool colonyOwned;
 
   @override
   State<SurveyView> createState() => _SurveyViewState();
@@ -201,6 +202,30 @@ class _SurveyViewState extends State<SurveyView> {
         ? survey.systemSignals
         : const <SurveySystemSignal>[];
     final carriers = liveSignals.where((signal) => signal.isCarrier).toList();
+    Widget? signalPanel(Key systemKey) {
+      if (liveSignals.isEmpty) return null;
+      final known = {
+        if (map != null)
+          for (final station in map.stations) station.name.toLowerCase(),
+        for (final site in widget.sites)
+          if (site.siteName case final name?) name.toLowerCase(),
+      };
+      final signals = [
+        for (final signal in liveSignals)
+          if ((!widget.colonising || signal.isFacility) &&
+              !signal.listedInPanel(known))
+            signal,
+      ];
+      if (signals.isEmpty) return null;
+      return _SystemSignals(
+        systemKey: systemKey,
+        signals: signals,
+        title: widget.colonising
+            ? tr('Installations to visit')
+            : tr('Interesting signals'),
+      );
+    }
+
     if (!widget.exploration && map != null) {
       _clearRoute();
       final address = map.addressKey;
@@ -212,7 +237,11 @@ class _SurveyViewState extends State<SurveyView> {
         bodyRequest: widget.bodyRequest,
         carriers: carriers,
         sites: widget.sites,
-        manageColony: widget.colonyOwned == true,
+        manageColony: widget.colonising && widget.colonyOwned,
+        editClassification: widget.colonyOwned,
+        bottomRight: widget.colonising
+            ? signalPanel(ValueKey(address ?? map.name))
+            : null,
         surveyBodies: [
           for (final body in survey.bodies)
             body.predictedSpecies.isEmpty
@@ -221,17 +250,19 @@ class _SurveyViewState extends State<SurveyView> {
         ],
         extraTools: [
           ...systemTools,
-          if (widget.colonyOwned case final owned?)
+          if (widget.colonising)
             IconButton(
               key: const ValueKey('system-claim'),
-              tooltip: owned ? tr('Unclaim system') : tr('Claim system'),
-              icon: Icon(owned ? Icons.flag : Icons.flag_outlined),
-              color: owned ? Colors.white : null,
+              tooltip: widget.colonyOwned
+                  ? tr('Unclaim system')
+                  : tr('Claim system'),
+              icon: Icon(widget.colonyOwned ? Icons.flag : Icons.flag_outlined),
+              color: widget.colonyOwned ? Colors.white : null,
               onPressed:
                   address == null ||
                       SessionStorage().cmdr?.fid?.isNotEmpty != true
                   ? null
-                  : () => _setClaim(address, !owned),
+                  : () => _setClaim(address, !widget.colonyOwned),
             ),
         ],
       );
@@ -317,13 +348,6 @@ class _SurveyViewState extends State<SurveyView> {
       reported,
     );
     final bioTargets = s.bioTargets;
-    final stationNames = {
-      if (map != null)
-        for (final station in map.stations) station.name.toLowerCase(),
-    };
-    final signals = liveSignals
-        .where((signal) => !signal.listedInPanel(stationNames))
-        .toList();
     final systemKey = ValueKey(s.address ?? s.system);
     final awaitingHonk = !s.honked && !fssDone;
     final progress = awaitingHonk
@@ -350,6 +374,7 @@ class _SurveyViewState extends State<SurveyView> {
         allBodiesFound: mapComplete,
       ),
       status: widget.status,
+      editClassification: widget.colonyOwned,
       flightRoute: _stops,
       carriers: carriers,
       topCenter: widget.search,
@@ -431,9 +456,7 @@ class _SurveyViewState extends State<SurveyView> {
                   ),
               ],
             ),
-      bottomRight: signals.isEmpty
-          ? null
-          : _SystemSignals(systemKey: systemKey, signals: signals),
+      bottomRight: signalPanel(systemKey),
     );
   }
 }
@@ -895,7 +918,13 @@ class _RingPainter extends CustomPainter {
 // --- Bodies ---
 
 class _SystemSignals extends StatelessWidget {
-  const _SystemSignals({required this.systemKey, required this.signals});
+  const _SystemSignals({
+    required this.systemKey,
+    required this.signals,
+    required this.title,
+  });
+
+  final String title;
 
   final Key systemKey;
 
@@ -915,7 +944,7 @@ class _SystemSignals extends StatelessWidget {
       });
     return _Targets(
       key: const ValueKey('survey-system-signals'),
-      title: tr('Interesting signals'),
+      title: title,
       systemKey: systemKey,
       rows: [
         for (final signal in ordered)

@@ -5,6 +5,7 @@ import 'package:edna/system_map/system_body.dart';
 import 'package:flutter/foundation.dart';
 
 // Load on first use and repaint when ready.
+final atmosphereProgram = _loadProgram('assets/atmosphere.frag');
 final bodyProgram = _loadProgram('assets/body.frag');
 final terminatorProgram = _loadProgram('assets/terminator.frag');
 
@@ -34,6 +35,8 @@ enum SurfaceKind {
   vapour,
 }
 
+final _surfaces = Expando<BodySurface>();
+
 /// Illustrative palettes based on System Map observations. Neither journal
 /// scans nor EDSM describe the actual surface pattern.
 typedef BodySurface = ({
@@ -44,6 +47,13 @@ typedef BodySurface = ({
 });
 
 BodySurface bodySurface(BodyKind kind, String? subType, SystemBody? body) {
+  if (body != null && kind == body.kind && subType == body.subType) {
+    return _surfaces[body] ??= _classify(kind, subType, body);
+  }
+  return _classify(kind, subType, body);
+}
+
+BodySurface _classify(BodyKind kind, String? subType, SystemBody? body) {
   final type = (subType ?? '').toLowerCase();
   // Stable across processes and across EDSM and journal observations.
   var hash = 0;

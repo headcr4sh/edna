@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:edna/system_map/body_surface.dart';
+import 'package:edna/system_map/kepler_orbit.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -136,6 +137,7 @@ class BodyGlyph extends StatelessWidget {
     SurfaceView surfaceView = diagramSurface,
     DateTime? time,
     DateTime? activityTime,
+    Iterable<OrbitPoint>? limbLights,
     void Function(Canvas, Offset, double)? shade,
   }) {
     canvas.save();
@@ -144,8 +146,9 @@ class BodyGlyph extends StatelessWidget {
       body.kind,
       body.subType,
       body.hasSurfaceAtmosphere,
-      body.landable == true,
+      false, // The landing arc belongs to the diagram only.
       schematicRings > 0 ? body.rings : const [],
+      limbLights: limbLights,
       body: body,
       diagram: diagram,
       projected: true,
@@ -167,6 +170,38 @@ class BodyGlyph extends StatelessWidget {
   static double _starGlowExtent(double radius, {required bool projected}) =>
       projected ? math.min(96.0, radius * 1.8) : radius * 1.8;
 
+  static double hazeExtent(double radius) =>
+      math.min(64.0, math.min(radius * .43, 8 + radius * .12));
+
+  // Diagram symbols and distant planets share the same radius ratio.
+  // One gradient works at any map scale, without per-star draw calls.
+  static const smallGlobeRadius = 24.0;
+  static const atmosphereScale = 1.43;
+  static const _sky = RadialGradient(
+    colors: [
+      Color(0xF5AFEAFF),
+      Color(0xDF51C4FF),
+      Color(0xA32A9BE6),
+      Color(0x501767BE),
+      Color(0x00144494),
+    ],
+    stops: [.699, .734, .813, .911, 1],
+  );
+
+  static void paintSky(Canvas canvas, Offset center, double radius) {
+    final outer = radius * atmosphereScale;
+    canvas.drawCircle(
+      center,
+      (radius + outer) / 2,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = outer - radius
+        ..shader = _sky.createShader(
+          Rect.fromCircle(center: center, radius: outer),
+        ),
+    );
+  }
+
   /// Extra space for the projected glyph. Measured rings have their own
   /// projection and can still be visible when the entire glyph is off screen.
   static double projectedMargin(
@@ -174,8 +209,9 @@ class BodyGlyph extends StatelessWidget {
     double radius, {
     required bool schematicRings,
   }) {
-    // At most seven pixels for the atmosphere and four for the brackets.
-    var margin = 11.0;
+    var margin = body.hasSurfaceAtmosphere
+        ? math.max(11.0, hazeExtent(radius))
+        : 11.0;
     if (body.kind == BodyKind.star) {
       margin = _starGlowExtent(radius, projected: true);
     }
@@ -201,7 +237,7 @@ class BodyGlyph extends StatelessWidget {
   }
 
   static double _atmosphereRadius(final double size) =>
-      discRadius(BodyKind.planet, size) * 1.43;
+      discRadius(BodyKind.planet, size) * atmosphereScale;
 
   /// Planet frames and labels always use the atmosphere radius, even on
   /// airless worlds. Only the layout needs the actual outline and landing arc.
@@ -293,13 +329,17 @@ class _GlyphPainter extends CustomPainter {
     this.time,
     this.activityTime,
     this.shade,
+    this.limbLights,
   }) : super(
-         repaint: clock == null
-             ? bodyProgram
-             : Listenable.merge([bodyProgram, clock]),
+         repaint: Listenable.merge([
+           bodyProgram,
+           if (projected && hasAtmosphere) atmosphereProgram,
+           clock,
+         ]),
        );
 
   final double diagram;
+  final Iterable<OrbitPoint>? limbLights;
   final bool projected;
   final bool decorationsOnly;
   final double ringOpacity;
@@ -363,20 +403,24 @@ class _GlyphPainter extends CustomPainter {
             ],
           ).createShader(Rect.fromCircle(center: c, radius: outer)),
       );
-    } else if (hasAtmosphere) {
+    } else if (hasAtmosphere && !projected) {
+      // The schematic uses a broad, evenly lit blue rim at every zoom.
+      // The globe itself covers the centre, or is clipped out above.
       circle(
         halo,
         Paint()
           ..shader = const RadialGradient(
             colors: [
-              Color(0x552380B1),
-              Color(0x60308FB9),
-              Color(0xAA2797C9),
-              Color(0x30338EB6),
+              Color(0xB63CB4F0),
+              Color(0x992180B9),
+              Color(0xCC2B9DD4),
+              Color(0x40338EB6),
             ],
-            stops: [0, 0.72, 0.92, 1],
+            stops: [.699, .78, .92, 1],
           ).createShader(Rect.fromCircle(center: c, radius: halo)),
       );
+    } else if (hasAtmosphere) {
+      _drawAtmosphere(canvas, c, r, BodyGlyph.hazeExtent(r));
     }
     Rect ellipse(double r) => Rect.fromCenter(
       center: Offset.zero,
@@ -440,7 +484,8 @@ class _GlyphPainter extends CustomPainter {
           )
           ..setFloat(15, stellarDetail(clock?.radius ?? r))
           ..setFloat(16, surface.lavaExposure)
-          ..setFloat(17, splitLava ? 1 : 0);
+          ..setFloat(17, splitLava ? 1 : 0)
+          ..setFloat(18, hasAtmosphere ? 1 : 0);
         circle(r, Paint()..shader = shader);
       } else if (starColour != null) {
         circle(r, Paint()..color = color);
@@ -480,6 +525,41 @@ class _GlyphPainter extends CustomPainter {
     if (landable && starColour == null) {
       _drawLandingArc(canvas, c, halo + _landingGap);
     }
+  }
+
+  void _drawAtmosphere(Canvas canvas, Offset c, double r, double extent) {
+    if (extent <= 0) return;
+    if (r <= BodyGlyph.smallGlobeRadius) {
+      BodyGlyph.paintSky(canvas, c, r);
+      return;
+    }
+    final shader = atmosphereProgram.value?.fragmentShader();
+    if (shader == null) return;
+    // Restrict shading to the annulus even when the planet fills the viewport.
+    final shell = BodyGlyph.discPath(c, r + extent)
+      ..fillType = PathFillType.evenOdd
+      ..addPath(BodyGlyph.discPath(c, r * .995), Offset.zero);
+    final lights = limbLights?.toList(growable: false);
+    final count = math.max(1, lights?.length ?? 0);
+    shader
+      ..setFloat(0, c.dx)
+      ..setFloat(1, c.dy)
+      ..setFloat(2, r)
+      ..setFloat(3, extent)
+      ..setFloat(7, 1 / count);
+    final paint = Paint()..shader = shader;
+    if (count > 1) paint.blendMode = BlendMode.plus;
+    for (int i = 0; i < count; i++) {
+      final sun = lights == null || lights.isEmpty
+          ? (x: 0.0, y: 0.0, z: 1.0)
+          : lights[i];
+      shader
+        ..setFloat(4, sun.x)
+        ..setFloat(5, sun.y)
+        ..setFloat(6, sun.z);
+      canvas.drawPath(shell, paint);
+    }
+    shader.dispose();
   }
 
   void _drawLandingArc(

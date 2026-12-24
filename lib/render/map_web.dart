@@ -195,6 +195,8 @@ class _Device implements MapGpu {
     );
     final used = <Float32List>{};
     final images = <Uint8List>{};
+    Program? previous;
+    int enabled = 0;
     draw((
       p,
       vertices,
@@ -207,32 +209,46 @@ class _Device implements MapGpu {
     }) {
       if (count == 0) return;
       final Program(:blend, :depth, :lines) = p;
-      gl.useProgram(_programs[p]);
-      _stream(0, frame);
-      if (fragment != null) _stream(1, fragment);
-      if (texture != null) {
-        images.add(texture.pixels);
-        _texture(texture);
+      final changed = previous != p;
+      final reuse = !changed && p.batchInstances;
+      previous = p;
+      if (changed) {
+        gl.useProgram(_programs[p]);
+        if (p.cullBackFaces) {
+          gl.enable(_GL.CULL_FACE);
+        } else {
+          gl.disable(_GL.CULL_FACE);
+        }
+      }
+      if (!reuse) {
+        _stream(0, frame);
+        if (fragment != null) _stream(1, fragment);
+        if (texture != null) {
+          images.add(texture.pixels);
+          _texture(texture);
+        }
       }
       if (stencil) gl.enable(_GL.STENCIL_TEST);
-      if (depth == DepthTest.off) {
-        gl.disable(_GL.DEPTH_TEST);
-      } else {
-        gl.enable(_GL.DEPTH_TEST);
-      }
-      gl.depthMask(depth == DepthTest.write);
-      if (blend == Compositing.opaque) {
-        gl.disable(_GL.BLEND);
-      } else {
-        gl.enable(_GL.BLEND);
-        gl.blendFuncSeparate(
-          blend == Compositing.straight ? _GL.SRC_ALPHA : _GL.ONE,
-          blend == Compositing.screen
-              ? _GL.ONE_MINUS_SRC_COLOR
-              : _GL.ONE_MINUS_SRC_ALPHA,
-          _GL.ONE,
-          _GL.ONE_MINUS_SRC_ALPHA,
-        );
+      if (changed) {
+        if (depth == DepthTest.off) {
+          gl.disable(_GL.DEPTH_TEST);
+        } else {
+          gl.enable(_GL.DEPTH_TEST);
+        }
+        gl.depthMask(depth == DepthTest.write);
+        if (blend == Compositing.opaque) {
+          gl.disable(_GL.BLEND);
+        } else {
+          gl.enable(_GL.BLEND);
+          gl.blendFuncSeparate(
+            blend == Compositing.straight ? _GL.SRC_ALPHA : _GL.ONE,
+            blend == Compositing.screen
+                ? _GL.ONE_MINUS_SRC_COLOR
+                : _GL.ONE_MINUS_SRC_ALPHA,
+            _GL.ONE,
+            _GL.ONE_MINUS_SRC_ALPHA,
+          );
+        }
       }
       int index = 0;
       void bind(Float32List data, List<Attribute> attrs, int divisor) {
@@ -241,18 +257,28 @@ class _Device implements MapGpu {
         final stride = attrs.fold<int>(0, (n, f) => n + 4 * f.$2);
         int offset = 0;
         for (final (_, size) in attrs) {
-          gl.enableVertexAttribArray(index);
+          if (index >= enabled) gl.enableVertexAttribArray(index);
           gl.vertexAttribPointer(index, size, _GL.FLOAT, false, stride, offset);
-          gl.vertexAttribDivisor(index++, divisor);
+          if (changed) gl.vertexAttribDivisor(index, divisor);
+          index++;
           offset += size * 4;
         }
       }
 
+      final slots =
+          (p.pointsOnWeb ? 0 : p.attributes.length) + p.instances.length;
+      while (enabled > slots) {
+        gl.disableVertexAttribArray(--enabled);
+      }
       if (p.pointsOnWeb) {
         bind(instances!, p.instances, 0);
         gl.drawArrays(_GL.POINTS, 0, count);
       } else {
-        bind(vertices, p.attributes, 0);
+        if (reuse) {
+          index = p.attributes.length;
+        } else {
+          bind(vertices, p.attributes, 0);
+        }
         if (instances != null) {
           bind(instances, p.instances, 1);
           gl.drawArraysInstanced(_GL.TRIANGLE_STRIP, 0, 4, count);
@@ -260,11 +286,12 @@ class _Device implements MapGpu {
           gl.drawArrays(lines ? _GL.LINES : _GL.TRIANGLE_STRIP, 0, count);
         }
       }
-      for (int i = 0; i < index; i++) {
-        gl.disableVertexAttribArray(i);
-      }
+      enabled = index;
       if (stencil) gl.disable(_GL.STENCIL_TEST);
     });
+    while (enabled > 0) {
+      gl.disableVertexAttribArray(--enabled);
+    }
     _buffers.removeWhere((data, b) {
       if (used.contains(data)) return false;
       gl.deleteBuffer(b);

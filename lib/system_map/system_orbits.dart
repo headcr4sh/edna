@@ -586,13 +586,17 @@ class _SystemOrbitsState extends State<SystemOrbits>
                               !widget.orrery &&
                               t == 0)
                             IgnorePointer(
-                              child: CustomPaint(
-                                painter: _DiagramMeshes(
-                                  gpu,
-                                  layout,
-                                  pose,
-                                  MediaQuery.devicePixelRatioOf(context),
-                                  Map.of(_clocks),
+                              // Surface clocks must not repaint the grid,
+                              // labels, station widgets or selection markers.
+                              child: RepaintBoundary(
+                                child: CustomPaint(
+                                  painter: _DiagramMeshes(
+                                    gpu,
+                                    layout,
+                                    pose,
+                                    MediaQuery.devicePixelRatioOf(context),
+                                    Map.of(_clocks),
+                                  ),
                                 ),
                               ),
                             ),
@@ -1540,7 +1544,11 @@ class _DiagramMeshes extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_DiagramMeshes old) => true;
+  bool shouldRepaint(_DiagramMeshes old) =>
+      renderer != old.renderer ||
+      layout != old.layout ||
+      pose != old.pose ||
+      ratio != old.ratio;
 }
 
 class _OrbitLines extends CustomPainter {

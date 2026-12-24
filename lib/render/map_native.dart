@@ -223,6 +223,8 @@ class _Device implements MapGpu {
         ),
       );
       _uniforms.reset();
+      Program? previous;
+      bool? previousStencil;
 
       draw((
         program,
@@ -237,15 +239,43 @@ class _Device implements MapGpu {
         if (count == 0) return;
         final Program(:blend, :depth, :lines) = program;
         final binding = _pipelines[program]!;
+        if (program.batchInstances && previous == program) {
+          pass.bindVertexBuffer(_buffer(instances!), slot: 1);
+          pass.draw(4, instanceCount: count);
+          return;
+        }
         pass.clearBindings();
-        pass.bindPipeline(binding.pipeline);
-        if (attach) {
+        // Rebinding the pipeline or its fixed state invalidates Impeller's
+        // cached pipeline descriptor. clearBindings only clears resources.
+        if (attach && stencil != previousStencil) {
           pass.setStencilConfig(stencil ? _firstStroke : _noStencil);
-          pass.setDepthWriteEnable(depth == DepthTest.write);
-          pass.setDepthCompareOperation(
-            depth == DepthTest.off
-                ? gpu.CompareFunction.always
-                : gpu.CompareFunction.greaterEqual,
+          previousStencil = stencil;
+        }
+        if (program != previous) {
+          pass.bindPipeline(binding.pipeline);
+          pass.setCullMode(
+            program.cullBackFaces ? gpu.CullMode.backFace : gpu.CullMode.none,
+          );
+          if (program.cullBackFaces) {
+            pass.setWindingOrder(gpu.WindingOrder.counterClockwise);
+          }
+          if (attach) {
+            pass.setDepthWriteEnable(depth == DepthTest.write);
+            pass.setDepthCompareOperation(
+              depth == DepthTest.off
+                  ? gpu.CompareFunction.always
+                  : gpu.CompareFunction.greaterEqual,
+            );
+          }
+          previous = program;
+          pass.setColorBlendEnable(blend != Compositing.opaque);
+          pass.setColorBlendEquation(switch (blend) {
+            Compositing.straight => _straight,
+            Compositing.screen => _screen,
+            _ => _alpha,
+          });
+          pass.setPrimitiveType(
+            lines ? gpu.PrimitiveType.line : gpu.PrimitiveType.triangleStrip,
           );
         }
         pass.bindUniform(
@@ -267,15 +297,6 @@ class _Device implements MapGpu {
           )..overwrite(ByteData.sublistView(texture.pixels)));
           pass.bindTexture(binding.texture!, image, sampler: _sampler);
         }
-        pass.setColorBlendEnable(blend != Compositing.opaque);
-        pass.setColorBlendEquation(switch (blend) {
-          Compositing.straight => _straight,
-          Compositing.screen => _screen,
-          _ => _alpha,
-        });
-        pass.setPrimitiveType(
-          lines ? gpu.PrimitiveType.line : gpu.PrimitiveType.triangleStrip,
-        );
         pass.bindVertexBuffer(_buffer(vertices));
         if (instances != null) {
           pass.bindVertexBuffer(_buffer(instances), slot: 1);

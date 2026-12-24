@@ -7,6 +7,7 @@ import 'package:edna/system_map/body_surface.dart';
 import 'package:edna/system_map/kepler_orbit.dart';
 import 'package:edna/system_map/orrery_light.dart';
 import 'package:edna/system_map/system_body.dart';
+import 'package:flutter/widgets.dart' show CustomPaint;
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -161,6 +162,84 @@ void main() {
       image.dispose();
       picture.dispose();
       camera.dispose();
+    });
+  });
+
+  testWidgets(
+    'Orrery haze fades with altitude and light, without a landing arc',
+    (tester) async {
+      await tester.runAsync(() async {
+        atmosphereProgram.value = await ui.FragmentProgram.fromAsset(
+          'assets/atmosphere.frag',
+        );
+        const body = SystemBody(
+          id: 1,
+          name: 'Example 1',
+          kind: BodyKind.planet,
+          landable: true,
+          atmosphere: 'Thin methane',
+        );
+        final recorder = ui.PictureRecorder();
+        BodyGlyph.paintAt(
+          ui.Canvas(recorder),
+          const ui.Offset(128, 128),
+          body,
+          100 / BodyGlyph.discRadius(body.kind, 1),
+          decorationsOnly: true,
+          limbLights: const [(x: 1.0, y: 0.0, z: 0.0)],
+        );
+        final picture = recorder.endRecording();
+        final image = await picture.toImage(256, 256);
+        final pixels = await image.toByteData();
+        int alpha(int x, int y) => pixels!.getUint8((y * 256 + x) * 4 + 3);
+        expect(alpha(228, 128), greaterThan(alpha(27, 128)));
+        expect(alpha(228, 128), greaterThan(alpha(232, 128)));
+        expect(alpha(232, 128), greaterThan(0));
+        expect(alpha(249, 128), 0);
+        // The former landing arc crossed the left limb at radius 108.
+        expect(alpha(19, 128), lessThan(40));
+        image.dispose();
+        picture.dispose();
+      });
+    },
+  );
+
+  testWidgets('diagram keeps the landing arc outside the atmospheric limb', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const BodyGlyph(
+        kind: BodyKind.planet,
+        landable: true,
+        hasAtmosphere: true,
+        size: 200,
+        mesh: true,
+      ),
+    );
+    final painter = tester
+        .widget<CustomPaint>(find.byType(CustomPaint))
+        .painter!;
+    await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      painter.paint(
+        ui.Canvas(recorder)..translate(10, 10),
+        const ui.Size.square(200),
+      );
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(220, 220);
+      final pixels = await image.toByteData();
+      int alpha(int x) => pixels!.getUint8((110 * 220 + x) * 4 + 3);
+      // The entire annulus should stay visibly blue, up to its outer rim.
+      for (final x in [180, 186, 196, 200]) {
+        final i = (110 * 220 + x) * 4;
+        expect(alpha(x), greaterThan(140));
+        expect(pixels!.getUint8(i + 2), greaterThan(pixels.getUint8(i) + 60));
+      }
+      expect(alpha(200), greaterThan(alpha(186)));
+      expect(alpha(110), 0);
+      expect(alpha(11), greaterThan(100));
+      image.dispose();
+      picture.dispose();
     });
   });
 

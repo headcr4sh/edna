@@ -147,11 +147,29 @@ void main() {
 
       await show([_star]);
       await tap(find.byTooltip('Orrery'));
-      expect(find.text('Scan bodies to reveal their orbits.'), findsOneWidget);
+      final hint = find.text('Scan bodies to reveal their orbits.');
+      expect(hint, findsNothing);
+      await show([
+        _star,
+        const SystemBody(
+          name: 'Test 3',
+          kind: BodyKind.planet,
+          id: 3,
+          parents: [BodyParent('Star', 0)],
+        ),
+      ]);
+      expect(hint, findsOneWidget);
+      expect(tester.getCenter(hint).dy, lessThan(150));
       await show([_star, _satellite(dated: false)]);
+      final incomplete = find.text('Orbit data incomplete');
+      expect(incomplete, findsOneWidget);
+      expect(hint, findsNothing);
+      expect(tester.getCenter(incomplete).dy, lessThan(150));
       expect(scene().positions, hasLength(1));
       expect(scene().view.distance, greaterThan(1e8));
       await show([_star, _satellite(), _satellite(moon: true)]);
+      expect(hint, findsNothing);
+      expect(incomplete, findsNothing);
       expect(scene().positions, hasLength(3));
       final distance = scene().view.distance;
       await tap(find.byTooltip('Focus on a body'));
@@ -165,9 +183,11 @@ void main() {
       expect(scene().view.distance, closeTo(distance, .002 * distance));
       await tap(find.byTooltip('View from above'));
       expect(scene().view.elevation, closeTo(math.pi / 2, 1e-8));
+      final stationary = scene();
       await tester.drag(find.byType(GalaxyNavigation), const Offset(24, -28));
       await tester.pumpAndSettle();
       expect(scene().view.elevation, lessThan(math.pi / 2));
+      expect(scene().positions, same(stationary.positions));
 
       await tap(find.byTooltip('Time scale'));
       expect(find.text('Paused'), findsNothing);

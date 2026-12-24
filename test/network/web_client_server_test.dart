@@ -5,9 +5,11 @@ import 'dart:io';
 import 'package:edna/data/remote_data.dart';
 import 'package:edna/network/external_access.dart';
 import 'package:edna/network/protocol.dart';
+import 'package:edna/network/state_sections.dart';
 import 'package:edna/network/trust.dart';
 import 'package:edna/network/web_client.dart';
 import 'package:edna/network/websocket_server.dart';
+import 'package:edna/theme/hud_colors.dart';
 import 'package:edna/web_client/web_connection.dart';
 import 'package:http/http.dart' as http_pkg;
 import 'package:http/io_client.dart';
@@ -154,6 +156,29 @@ void main() {
     headers: {'origin': withOrigin ?? origin},
     customClient: http,
   );
+
+  test('no game state is built without authenticated clients', () async {
+    final hud = HudColors();
+    final original = hud.scheme;
+    addTearDown(() => hud.scheme = original);
+    var builds = 0;
+    StateSections.instance.register(
+      StateSection(
+        name: 'broadcastProbe',
+        produce: () {
+          builds++;
+          return null;
+        },
+        apply: (_) {},
+      ),
+    );
+    final browser = await connect();
+    final closed = browser.drain<void>();
+    hud.scheme = HudScheme.values.firstWhere((s) => s != original);
+    expect(builds, 0);
+    await browser.close();
+    await closed;
+  });
 
   test('a paired browser gets the state, an unknown one is closed', () async {
     final session = server.startPairing();
