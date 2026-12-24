@@ -76,7 +76,7 @@ class BodyGlyph extends StatelessWidget {
   });
 
   final SystemBody? body;
-  final ValueNotifier<DateTime>? clock;
+  final SurfaceClock? clock;
   final BodyKind kind;
   final String? subType;
   final bool hasAtmosphere;
@@ -132,6 +132,7 @@ class BodyGlyph extends StatelessWidget {
     BodyRing? highlightedRing,
     SurfaceView surfaceView = diagramSurface,
     DateTime? time,
+    DateTime? activityTime,
     void Function(Canvas, Offset, double)? shade,
   }) {
     canvas.save();
@@ -149,6 +150,7 @@ class BodyGlyph extends StatelessWidget {
       highlightedRing: highlightedRing,
       surfaceView: surfaceView,
       time: time,
+      activityTime: activityTime,
       shade: shade,
     ).paint(canvas, Size.square(size));
     canvas.restore();
@@ -230,7 +232,7 @@ class BodyGlyph extends StatelessWidget {
           landable,
           rings,
           body: body,
-          clock: body?.rotationPeriodDays == null ? null : clock,
+          clock: clock,
           highlightedRing: highlightedRing,
           hasSurfaceFacilities: hasSurfaceFacilities,
         ),
@@ -283,6 +285,7 @@ class _GlyphPainter extends CustomPainter {
     this.highlightedRing,
     this.surfaceView = diagramSurface,
     this.time,
+    this.activityTime,
     this.shade,
   }) : super(
          repaint: clock == null
@@ -296,9 +299,10 @@ class _GlyphPainter extends CustomPainter {
   final BodyRing? highlightedRing;
   final SurfaceView surfaceView;
   final DateTime? time;
+  final DateTime? activityTime;
   final void Function(Canvas, Offset, double)? shade;
   final SystemBody? body;
-  final ValueNotifier<DateTime>? clock;
+  final SurfaceClock? clock;
   final BodyKind kind;
   final String? subType;
   final bool hasAtmosphere;
@@ -381,6 +385,10 @@ class _GlyphPainter extends CustomPainter {
     final shader = bodyProgram.value?.fragmentShader();
     if (shader != null) {
       final temperature = body?.temperatureK ?? 290;
+      final instant = time ?? clock?.value;
+      final plasma = surface.kind == SurfaceKind.star
+          ? activityTime ?? instant
+          : null;
       shader
         ..setFloat(0, c.dx)
         ..setFloat(1, c.dy)
@@ -397,9 +405,19 @@ class _GlyphPainter extends CustomPainter {
         ..setFloat(
           12,
           surfaceView.longitude -
-              rotationAngle(body?.rotationPeriodDays, time ?? clock?.value),
+              rotationAngle(body?.rotationPeriodDays, instant),
         )
-        ..setFloat(13, surfaceView.perspective);
+        ..setFloat(13, surfaceView.perspective)
+        // Integer harmonics in the shader join smoothly at each minute.
+        ..setFloat(
+          14,
+          plasma == null
+              ? 0
+              : (plasma.microsecondsSinceEpoch %
+                        Duration.microsecondsPerMinute) *
+                    (2 * math.pi / Duration.microsecondsPerMinute),
+        )
+        ..setFloat(15, stellarDetail(clock?.radius ?? r));
       circle(r, Paint()..shader = shader);
       shader.dispose();
     } else if (starColour != null) {

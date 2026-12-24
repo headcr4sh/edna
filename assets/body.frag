@@ -12,6 +12,8 @@ uniform float ice;
 uniform float latitude;
 uniform float longitude;
 uniform float perspectiveRatio;
+uniform float activityPhase;
+uniform float stellarDetail;
 out vec4 frag_color;
 
 // Interpolated lattice noise. Work in body coordinates so the pattern stays
@@ -35,6 +37,38 @@ float clouds(vec3 p) {
   return .52*noise(p)+.27*noise(p*2.13)+.14*noise(p*4.32)+.07*noise(p*9.1);
 }
 
+// Broad active regions stay attached to the rotating sphere. Two currents
+// distort the smaller cells locally, with the finest granules moving fastest.
+vec3 photosphere(vec3 uv, vec3 offset, float limb) {
+  float region = .73*noise(uv*13.0+offset)+.27*noise(uv*37.0-offset);
+  vec3 small = base;
+  if (stellarDetail < 1.0) {
+    float flecks = noise(uv*87.0+offset);
+    small *= .83+.22*region+.14*flecks;
+    small += .29*smoothstep(.70,.96,flecks+.36*(region-.5));
+    if (stellarDetail == 0.0) return small + .13*limb;
+  }
+  float t = activityPhase + seed;
+  vec3 drift = vec3(cos(t),sin(t),sin(2.0*t));
+  vec3 eddy = vec3(sin(5.0*t),cos(5.0*t),cos(3.0*t));
+  vec3 flow;
+  flow.x = noise(uv*28.0+offset+eddy);
+  flow.y = noise(uv*34.0-offset-drift+eddy.yzx);
+  flow.z = noise(uv*19.0+offset.yzx+drift.zxy-eddy.zxy);
+  flow -= .5;
+  float hot = smoothstep(.52,.92,region+.24*flow.z);
+  float cells = noise(uv*87.0+offset+3.8*flow);
+  float grain = noise(uv*570.0+offset+15.0*flow+.65*cells);
+  grain += .42*(noise(uv*362.0-offset-11.0*flow.zxy)-.5);
+  float bright = smoothstep(.18,.48,base.g);
+  float activity = smoothstep(.49,.93,grain+.44*(cells-.5));
+  vec3 flares = mix(vec3(.12,.03,.06),vec3(.31,.28,.37),bright);
+  vec3 color = base*(.93+.14*region+.16*(cells-.5)+.08*(grain-.5));
+  color += flares*hot*(.38+1.7*activity);
+  color += bright*vec3(.10,.19,.32)*smoothstep(.79,1.06,grain+.33*(cells-.5));
+  return mix(small,color,stellarDetail) + .13*limb;
+}
+
 void main() {
   vec2 xy = (FlutterFragCoord().xy-center)/radius;
   float z = sqrt(max(0.0,1.0-dot(xy,xy)));
@@ -56,14 +90,7 @@ void main() {
 
   // Surface indices correspond to SurfaceKind in body_surface.dart.
   if (surface < 0.5) {
-    float hot = clouds(p*4.0);
-    float cells = noise(p*75.0 + 3.0*hot);
-    float grain = noise(p*235.0);
-    float flare = smoothstep(.49,.78, hot + .22*(cells-.5)+.28*(grain-.5));
-    color *= .79+.33*hot+.12*cells+.09*(grain-.5);
-    float activeStar = smoothstep(.18,.48,base.g);
-    color += flare*mix(vec3(.12,.03,.06),vec3(.31,.28,.37),activeStar);
-    color += .54*activeStar*smoothstep(.72,.93,grain+.25*(cells-.5)) + .13*limb;
+    color = photosphere(uv,offset,limb);
   } else if (surface < 1.5) {
     color *= 1.0-.09*limb;
   } else if (surface < 2.5) {

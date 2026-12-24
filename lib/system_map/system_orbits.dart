@@ -101,7 +101,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
   late _Pose _from;
 
   // One timer for the diagram. Only invalidate the glyphs that moved.
-  final _clocks = <SystemBody, ValueNotifier<DateTime>>{};
+  final _clocks = <SystemBody, SurfaceClock>{};
   Timer? _timer;
   final _visible = <ValueNotifier<DateTime>, int>{};
 
@@ -138,7 +138,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
     _scheduleNextTick(now);
   }
 
-  void _scheduleRotation(_OrbitLayout layout, _Pose pose, Size size) {
+  void _scheduleSurfaces(_OrbitLayout layout, _Pose pose, Size size) {
     _visible.clear();
     if (widget.orrery || !TickerMode.valuesOf(context).enabled) {
       _timer?.cancel();
@@ -154,6 +154,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
           BodyGlyph.discRadius(body.kind, layout.tiles[entry.key]!.size) *
           pose.scale;
       if (!(Offset.zero & size).inflate(radius).contains(center)) continue;
+      clock.radius = radius;
       _visible[clock] = surfaceIntervalMs(body, radius);
     }
     _scheduleNextTick(DateTime.now());
@@ -295,18 +296,19 @@ class _SystemOrbitsState extends State<SystemOrbits>
               body.kind == BodyKind.barycentre || body.countsForDiscovery,
         )
         .toList();
-    final rotating = bodies
+    final animated = bodies
         .where(
           (b) =>
-              b.rotationPeriodDays?.isFinite == true &&
-              b.rotationPeriodDays != 0,
+              hasGranulation(b) ||
+              (b.rotationPeriodDays?.isFinite == true &&
+                  b.rotationPeriodDays != 0),
         )
         .toSet();
-    for (final body in _clocks.keys.toSet().difference(rotating)) {
+    for (final body in _clocks.keys.toSet().difference(animated)) {
       _clocks.remove(body)!.dispose();
     }
-    for (final body in rotating) {
-      _clocks.putIfAbsent(body, () => ValueNotifier(DateTime.now()));
+    for (final body in animated) {
+      _clocks.putIfAbsent(body, SurfaceClock.new);
     }
     final bodyCount = widget.bodyCount;
     final known = bodies.where((body) => body.countsForDiscovery).length;
@@ -490,7 +492,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
                     layout.bounds,
                     area,
                   );
-            _scheduleRotation(layout, pose, size);
+            _scheduleSurfaces(layout, pose, size);
             final phase = _reduceMotion
                 ? (widget.orrery ? 1.0 : 0.0)
                 : _transition.value;
@@ -1443,7 +1445,7 @@ class _OrbitLines extends CustomPainter {
 }
 
 class _OrbitBody extends StatelessWidget {
-  final ValueNotifier<DateTime>? clock;
+  final SurfaceClock? clock;
   const _OrbitBody({
     this.clock,
     super.key,

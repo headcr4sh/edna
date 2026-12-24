@@ -516,6 +516,10 @@ final class OrreryScene extends CustomPainter {
       highlightedRing: highlighted,
       surfaceView: _surfaceView(node, disc),
       time: surfaceClock?.value ?? time,
+      // Accelerate the orbits and spin, but keep the plasma from strobing.
+      activityTime: body.kind == BodyKind.star && surfaceClock == null
+          ? DateTime.now()
+          : null,
       shade: light?.paintSurface,
     );
     canvas.restore();

@@ -105,7 +105,25 @@ void main() {
     expect(rotationAngle(null, t), 0);
   });
 
-  testWidgets('the same stellar features return after a full turn', (
+  test('only resolved photospheres need updates without axial spin', () {
+    SystemBody star(String type) =>
+        SystemBody(id: 1, name: 'Test', kind: BodyKind.star, subType: type);
+
+    final sun = star('K (Yellow-Orange) Star');
+    expect(surfaceIntervalMs(sun, 20), 1000);
+    expect(surfaceIntervalMs(sun, 60), inInclusiveRange(17, 33));
+    expect(surfaceIntervalMs(sun, 200), 16);
+    for (final type in [
+      'Black Hole',
+      'Neutron Star',
+      'White Dwarf',
+      'T Star',
+    ]) {
+      expect(surfaceIntervalMs(star(type), 200), 1000);
+    }
+  });
+
+  testWidgets('stellar activity and axial rotation use independent clocks', (
     tester,
   ) async {
     await tester.runAsync(() async {
@@ -120,14 +138,16 @@ void main() {
         kind: BodyKind.star,
         subType: 'G (White-Yellow) Star',
       );
-      Future<List<int>> render(int hour) async {
+      final start = DateTime.utc(2026, 12, 24);
+      Future<List<int>> render(int hour, {int activityMs = 0}) async {
         final recorder = ui.PictureRecorder();
         BodyGlyph.paintAt(
           ui.Canvas(recorder),
           const ui.Offset(50, 50),
           sun,
           150,
-          time: DateTime.utc(2026, 12, 24, hour),
+          time: start.add(Duration(hours: hour)),
+          activityTime: start.add(Duration(milliseconds: activityMs)),
         );
         final picture = recorder.endRecording();
         final image = await picture.toImage(100, 100);
@@ -144,6 +164,8 @@ void main() {
       expect(first.toSet().length, greaterThan(10));
       expect(await render(6), isNot(equals(first)));
       expect(await render(24), equals(first));
+      expect(await render(0, activityMs: 500), isNot(equals(first)));
+      expect(await render(0, activityMs: 60000), equals(first));
     });
   });
 }

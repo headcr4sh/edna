@@ -71,7 +71,7 @@ BodySurface bodySurface(BodyKind kind, String? subType, SystemBody? body) {
       'a' => 0xdcdde3,
       'f' => 0xeee7d7,
       'g' => 0xfad394,
-      'k' => 0xfbc77b,
+      'k' => 0xfbc96f,
       'm' => 0xe78e5b,
       'l' => 0xa42047,
       't' when tauri => (temp ?? 0) > 7000 ? 0xd3d5db : 0xe9aa6a,
@@ -195,11 +195,32 @@ const diagramSurface = (
   perspective: 0.0,
 );
 
+bool hasGranulation(SystemBody body) =>
+    body.kind == BodyKind.star &&
+    bodySurface(body.kind, body.subType, body).kind == SurfaceKind.star;
+
+/// The diagram scales the cached glyph from outside its repaint boundary.
+/// Use its on-screen radius to fade out activity on tiny stars.
+class SurfaceClock extends ValueNotifier<DateTime> {
+  SurfaceClock() : super(DateTime.now());
+
+  double radius = 0;
+}
+
+double stellarDetail(double radius) => ((radius - 24) / 80).clamp(0.0, 1.0);
+
 /// Keep equatorial motion below 1/20 of a screen pixel per frame, up to
-/// about 60 Hz. The upper bound is the web timer limit in milliseconds.
+/// about 60 Hz. Granulation evolves independently of axial rotation.
 int surfaceIntervalMs(SystemBody body, double radius) {
   final days = body.rotationPeriodDays;
-  if (days == null || !days.isFinite || days == 0 || radius <= 0) return 1000;
-  final period = days.abs() * Duration.millisecondsPerDay;
-  return (period / (40 * math.pi * radius)).clamp(16, 0x7fffffff).floor();
+  var interval = 1000;
+  if (days != null && days.isFinite && days != 0 && radius > 0) {
+    final period = days.abs() * Duration.millisecondsPerDay;
+    interval = (period / (40 * math.pi * radius)).clamp(16, 0x7fffffff).floor();
+  }
+  final detail = stellarDetail(radius);
+  if (detail > 0 && hasGranulation(body)) {
+    return math.min(interval, (33 - 17 * detail).round());
+  }
+  return interval;
 }
