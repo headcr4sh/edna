@@ -30,11 +30,18 @@ enum SurfaceKind {
   ice,
   rockyIce,
   haze,
+  metal,
+  vapour,
 }
 
 /// Illustrative palettes based on System Map observations. Neither journal
 /// scans nor EDSM describe the actual surface pattern.
-typedef BodySurface = ({SurfaceKind kind, ui.Color color, double seed});
+typedef BodySurface = ({
+  SurfaceKind kind,
+  ui.Color color,
+  double seed,
+  double lavaExposure,
+});
 
 BodySurface bodySurface(BodyKind kind, String? subType, SystemBody? body) {
   final type = (subType ?? '').toLowerCase();
@@ -44,9 +51,10 @@ BodySurface bodySurface(BodyKind kind, String? subType, SystemBody? body) {
     hash = (hash * 31 + code) & 0x7fffffff;
   }
   final temp = body?.temperatureK;
-  BodySurface surface(SurfaceKind pattern, int rgb) => (
+  BodySurface surface(SurfaceKind pattern, int rgb, {double exposure = 0}) => (
     kind: pattern,
     color: ui.Color(0xff000000 | rgb),
+    lavaExposure: exposure,
     // Spread adjacent moon names across the noise lattice.
     seed: ((hash % 65521) * 40507 % 65521) / 1024,
   );
@@ -142,21 +150,58 @@ BodySurface bodySurface(BodyKind kind, String? subType, SystemBody? body) {
       [0xf6ede4, 0xe7e8e4, 0xfff9ed, 0xebecef, 0xeae4db][hash % 5],
     );
   }
-  // Thin atmospheres leave the underlying terrain clearly visible.
-  if (body != null &&
-      body.hasSurfaceAtmosphere &&
-      (body.pressureAtm ?? 1) >= .1) {
-    final atmosphere = (body.atmosphere ?? '').toLowerCase();
-    if ((temp ?? 0) >= 1400 && !atmosphere.contains('water')) {
-      return surface(SurfaceKind.lava, 0x29221e);
+  final rich = type.contains('metal rich') || type.contains('metal-rich');
+  final atmosphere = (body?.atmosphere ?? '').toLowerCase();
+  // Visual estimates from System Map comparisons. Even with trace pressure
+  // a scan can explicitly report no atmosphere. Landable metal-rich worlds
+  // can be hotter than the ones with the most exposed lava.
+  if ((rich || type.contains('high metal')) &&
+      body?.landable == false &&
+      (atmosphere == 'no atmosphere' || atmosphere == 'none') &&
+      (temp ?? 0) >= 1000) {
+    return surface(SurfaceKind.lava, 0x322627, exposure: 1);
+  }
+  if (body != null && body.hasSurfaceAtmosphere) {
+    final thick = (body.pressureAtm ?? 1) >= .1;
+    if (body.landable != true && temp != null && temp >= 1400) {
+      final gases = body.atmosphereComposition;
+      final steam = atmosphere.contains('water') || (gases['Water'] ?? 0) > 50;
+      final silicate =
+          atmosphere.contains('silicate') || (gases['Silicates'] ?? 0) > 50;
+      // Dense vapour can obscure the whole surface. Steam can also
+      // leave glowing patches visible on hotter worlds.
+      if (pressure >= 1e6 ||
+          (gases['Iron'] ?? 0) > 50 ||
+          atmosphere.contains('metallic')) {
+        return surface(SurfaceKind.vapour, rich ? 0x735259 : 0xad6d4c);
+      }
+      if (steam && temp < 1700) {
+        return surface(SurfaceKind.vapour, 0xa18e6d);
+      }
+      if (steam || silicate || thick) {
+        // Even similar silicate scans can show a pale or a dark crust.
+        // Vary the palette deterministically where scans can't tell.
+        if (steam) return surface(SurfaceKind.lava, 0x8e7970, exposure: .56);
+        const ash = [0x6a6275, 0x897971, 0x928578];
+        final palette = hash % (ash.length + 1);
+        if (rich && silicate && pressure < 1e5 && palette < ash.length) {
+          return surface(SurfaceKind.lava, ash[palette], exposure: .56);
+        }
+        return surface(SurfaceKind.lava, 0x252326, exposure: .36);
+      }
     }
-    if (atmosphere.contains('methane') || atmosphere.contains('ammonia')) {
-      return surface(SurfaceKind.cloud, [0x967f57, 0x866951][hash % 2]);
+    if (thick) {
+      if (atmosphere.contains('methane') || atmosphere.contains('ammonia')) {
+        return surface(SurfaceKind.cloud, [0x967f57, 0x866951][hash % 2]);
+      }
+      return surface(
+        SurfaceKind.cloud,
+        [0x77624f, 0x88879c, 0x645d5a, 0x94806b][hash % 4],
+      );
     }
-    return surface(
-      SurfaceKind.cloud,
-      [0x77624f, 0x88879c, 0x645d5a, 0x94806b][hash % 4],
-    );
+  }
+  if (rich) {
+    return surface(SurfaceKind.metal, [0x807979, 0x887879, 0x76707a][hash % 3]);
   }
   if (type.contains('rocky')) {
     return surface(

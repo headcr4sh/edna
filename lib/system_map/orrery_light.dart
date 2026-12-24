@@ -51,12 +51,10 @@ final class OrreryLight {
     );
   }
 
-  // Accumulate the missing fractions of daylight on transparent pixels.
-  // Two overlapping half-strength shadows then give one full night side.
+  // Each missing sun dims the surface by its share. Black preserves 30% of
+  // the original colour at full night without brightening dark materials.
   Paint shadowPaint() => Paint()
-    ..color = const Color(
-      0xFF2C3037,
-    ).withValues(alpha: .93 * fade / sources.length)
+    ..color = Color.fromRGBO(0, 0, 0, .7 * fade / sources.length)
     ..blendMode = sources.length > 1 ? BlendMode.plus : BlendMode.srcOver;
 
   void paintSurface(Canvas canvas, Offset center, double r) {

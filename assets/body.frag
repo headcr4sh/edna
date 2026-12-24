@@ -14,6 +14,8 @@ uniform float longitude;
 uniform float perspectiveRatio;
 uniform float activityPhase;
 uniform float stellarDetail;
+uniform float lavaExposure;
+uniform float lavaPass;
 out vec4 frag_color;
 
 // Interpolated lattice noise. Work in body coordinates so the pattern stays
@@ -69,6 +71,38 @@ vec3 photosphere(vec3 uv, vec3 offset, float limb) {
   return mix(small,color,stellarDetail) + .13*limb;
 }
 
+// Eroded margins around broad molten regions, with cooler fragments
+// floating on top. All scales rotate in the same frame as the crust.
+vec3 volcanicSurface(vec3 uv, vec3 offset, float z) {
+  float drift = noise(uv*3.0+offset);
+  vec3 p = uv*(5.6-1.6*lavaExposure) + offset + .72*(drift-.5);
+  float relief = clouds(p);
+  float rubble = noise(uv*54.0-offset);
+  float grit = noise(uv*143.0+offset);
+  float field = relief + .085*(rubble-.5) + .055*(grit-.5);
+  float edge = .745 - .175*lavaExposure;
+  vec3 color = vec3(0);
+  if (lavaPass < 1.5) {
+    float ash = clouds(uv*6.0-offset+1.6*relief);
+    vec3 crust = base*(.46+.86*ash+.18*drift+.05*(grit-.5));
+    crust += base*smoothstep(.57,.84,ash)*.30;
+    float rim = smoothstep(edge-.070,edge-.006,field);
+    color = mix(crust,vec3(.105,.068,.078),rim*(.78+.22*lavaExposure));
+    color *= 1.0-diagram*.25*(1.0-z);
+  }
+  // In the Orrery only the crust receives the day/night shadow.
+  if (lavaPass != 1.0) {
+    float melt = smoothstep(edge-.03,edge+.085,field);
+    float heat = field-edge + .13*(grit-.5) + .04*(rubble-.5);
+    vec3 fire = vec3(.25,.017,.008);
+    fire += vec3(.56,.09,.015)*smoothstep(.0,.17,heat);
+    fire += vec3(.18,.29,.042)*smoothstep(.13,.25,heat);
+    fire += vec3(.08,.46,.32)*smoothstep(.18,.29,heat);
+    color += melt*fire*(.51+.49*lavaExposure);
+  }
+  return color;
+}
+
 void main() {
   vec2 xy = (FlutterFragCoord().xy-center)/radius;
   float z = sqrt(max(0.0,1.0-dot(xy,xy)));
@@ -108,6 +142,18 @@ void main() {
     float frost = smoothstep(.98-ice,1.07-ice,abs(y)+.18*(land-.5));
     float cloud = smoothstep(.52,.78,clouds(p*9.0 + land)+.09*(noise(p*85.0)-.5));
     color = mix(color,vec3(.87,.91,.91),max(.76*frost,.88*cloud));
+  } else if (surface > 11.5) {
+    // Opaque vapour with diffuse swirls and small dark breaks.
+    float veil = clouds(uv*4.0+offset);
+    float gaps = clouds(uv*19.0-offset+veil);
+    color *= .81+.34*veil+.1*gaps;
+    color -= .16*smoothstep(.76,.87,gaps+.35*(veil-.5));
+  } else if (surface > 10.5) {
+    // Fine metallic grains with pale inclusions in cooler, solid areas.
+    float ore = clouds(uv*7.0+offset);
+    float flecks = noise(uv*78.0-offset);
+    color *= .57+.38*ore+.46*flecks;
+    color += vec3(.19,.21,.26)*smoothstep(.61,.85,ore+.16*(flecks-.5));
   } else if (surface > 9.5) {
     // Broad, diffuse cloud layers obscure terrain at high pressure.
     float haze = clouds(uv*vec3(4,9,4)+offset);
@@ -127,6 +173,9 @@ void main() {
       color = mix(color,vec3(.92,.91,.89),smoothstep(edge-.05,edge+.05,crust));
     }
     color *= .79+.16*terrain+.26*grain;
+  } else if (surface > 6.5) {
+    frag_color = vec4(clamp(volcanicSurface(uv,offset,z),0.0,1.0),1.0);
+    return;
   } else {
     float rock = clouds(p*5.0);
     float grain = clouds(p*37.0);
@@ -139,11 +188,9 @@ void main() {
       float rim = length(delta)/(.018+.21*h*h);
       color *= 1.0-.095*(1.0-smoothstep(.72,1.0,rim))
              +.16*smoothstep(.65,.95,rim)*(1.0-smoothstep(1.0,1.25,rim))*sign(delta.x);
-    } else if (surface < 6.5) {
+    } else {
       float vapor = clouds(uv*vec3(9,17,9)+offset+rock);
       color = mix(color,vec3(.92,.90,.86),.70*smoothstep(.56,.78,vapor+.33*(grain-.5)));
-    } else {
-      color += vec3(.88,.18,.015)*smoothstep(.68,.82,grain+.46*(rock-.5));
     }
   }
   // Keep the diagram concentric with the atmosphere. Directional lighting

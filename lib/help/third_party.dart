@@ -309,6 +309,12 @@ const List<ThirdPartyCredit> bundledAssets = [
         'https://elite-dangerous.fandom.com/wiki/Frame_Shift_Drive#Hyperspace_Fuel_Equation',
   ),
   ThirdPartyCredit(
+    name: 'Metal_rich.png',
+    author: 'CMDR Mandrac (Elite Dangerous, Frontier Developments plc)',
+    license: 'Website',
+    url: 'https://elite-dangerous.fandom.com/wiki/File:Metal_rich.png',
+  ),
+  ThirdPartyCredit(
     name: 'Exobiology habitat observations',
     author: 'Deep Space Network',
     license: 'Website',

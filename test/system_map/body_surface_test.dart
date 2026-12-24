@@ -1,8 +1,11 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/system_map/body_glyph.dart';
 import 'package:edna/system_map/body_surface.dart';
+import 'package:edna/system_map/kepler_orbit.dart';
+import 'package:edna/system_map/orrery_light.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -70,6 +73,114 @@ void main() {
       expect(color.g, greaterThan(color.b));
     }
     expect(surface('Ammonia world', pressure: 21).kind, SurfaceKind.haze);
+  });
+
+  test('exposed lava needs a confirmed non-landable, airless world', () {
+    final scan = SystemBody.fromScan({
+      'BodyName': 'Example 3',
+      'PlanetClass': 'Metal rich body',
+      'Landable': false,
+      'AtmosphereType': 'None',
+      'SurfacePressure': 1,
+      'SurfaceTemperature': 1201,
+    })!;
+    final catalogue = SystemBody.fromEdsm({
+      'name': scan.name,
+      'type': 'Planet',
+      'subType': 'Metal-rich body',
+      'isLandable': false,
+      'atmosphereType': 'No atmosphere',
+      'surfacePressure': .00001,
+      'surfaceTemperature': 1201,
+    })!;
+    final exposed = bodySurface(scan.kind, scan.subType, scan);
+    expect(exposed.kind, SurfaceKind.lava);
+    expect(exposed.lavaExposure, 1);
+    expect(bodySurface(catalogue.kind, catalogue.subType, catalogue), exposed);
+    expect(surface('Metal rich body', temp: 1201).kind, SurfaceKind.metal);
+  });
+
+  test('hot metal worlds range from solid ground to opaque vapour', () {
+    SurfaceKind texture(
+      String air,
+      double kelvin,
+      double atm, {
+      bool landable = false,
+    }) {
+      final body = SystemBody(
+        id: 1,
+        name: 'Example 1',
+        kind: BodyKind.planet,
+        subType: 'Metal rich body',
+        landable: landable,
+        atmosphere: air,
+        temperatureK: kelvin,
+        pressureAtm: atm,
+      );
+      return bodySurface(body.kind, body.subType, body).kind;
+    }
+
+    expect(texture('None', 1556, 0, landable: true), SurfaceKind.metal);
+    expect(texture('SilicateVapour', 1564, .018), SurfaceKind.lava);
+    expect(texture('Hot Silicate vapour', 1626, .0997), SurfaceKind.lava);
+    expect(texture('MetallicVapour', 5326, 4450000), SurfaceKind.vapour);
+    expect(texture('SilicateVapour', 6008, 5194000), SurfaceKind.vapour);
+    expect(texture('Water', 1583, 17000), SurfaceKind.vapour);
+    expect(texture('Water', 1884, 36256), SurfaceKind.lava);
+  });
+
+  testWidgets('Orrery night darkens even dark crust and keeps lava luminous', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      bodyProgram.value = await ui.FragmentProgram.fromAsset(
+        'assets/body.frag',
+      );
+      const body = SystemBody(
+        id: 3,
+        name: 'Example 3',
+        kind: BodyKind.planet,
+        subType: 'Metal-rich body',
+        landable: false,
+        atmosphere: 'No atmosphere',
+        temperatureK: 1201,
+      );
+      final camera = OrbitCamera(
+        galacticBounds: false,
+        pose: (focus: orbitOrigin, azimuth: 0, elevation: 0, distance: 100000),
+      );
+      final view = camera.view(const ui.Size(128, 128));
+      final night = OrreryLight.at(
+        body,
+        orbitOrigin,
+        [view.frustum.eye * -1],
+        view,
+        1,
+      )!;
+      final recorder = ui.PictureRecorder();
+      BodyGlyph.paintAt(
+        ui.Canvas(recorder),
+        const ui.Offset(64, 64),
+        body,
+        60 / BodyGlyph.discRadius(body.kind, 1),
+        shade: night.paintSurface,
+      );
+      camera.dispose();
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(128, 128);
+      final pixels = (await image.toByteData())!;
+      var fire = 0;
+      var dark = 0;
+      for (var i = 0; i < pixels.lengthInBytes; i += 4) {
+        final red = pixels.getUint8(i);
+        if (red > 160 && pixels.getUint8(i + 2) < 80) fire++;
+        if (red > 0 && red < 26 && pixels.getUint8(i + 3) == 255) dark++;
+      }
+      image.dispose();
+      picture.dispose();
+      expect(fire, greaterThan(100));
+      expect(dark, greaterThan(math.pi * 60 * 60 / 2));
+    });
   });
 
   test('visible spin adapts to zoom and caps fast gas giants at 16 ms', () {

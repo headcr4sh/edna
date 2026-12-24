@@ -3,6 +3,7 @@ import 'dart:ui' show PointerDeviceKind;
 
 import 'package:edna/galaxy_map/view/navigation.dart';
 import 'package:edna/system_map/kepler_orbit.dart';
+import 'package:edna/system_map/orrery_disc.dart';
 import 'package:edna/system_map/orrery_scene.dart';
 import 'package:edna/system_map/orrery_view.dart';
 import 'package:edna/system_map/system_body.dart';
@@ -188,6 +189,49 @@ void main() {
       expect(camera.pose.azimuth.abs(), closeTo(math.pi, 1e-10));
       expect(camera.elevation, .74);
       await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  for (final width in [800.0, 480.0]) {
+    testWidgets('double click toggles orbit and half-viewport disc at $width', (
+      tester,
+    ) async {
+      await show(tester, width: width, padding: const EdgeInsets.only(top: 80));
+      OrreryScene scene() =>
+          tester.widget<CustomPaint>(painting).painter! as OrreryScene;
+      final planet = scene().positions.keys.singleWhere((n) => n.body.id == 1);
+      OrreryDisc disc() => OrreryDisc.project(
+        scene().view,
+        scene().positions[planet]!,
+        planet.body,
+      )!;
+      Future<void> doubleClick() async {
+        final point = tester.getTopLeft(painting) + disc().center;
+        await tester.tapAt(point);
+        await tester.pump(const Duration(milliseconds: 80));
+        await tester.tapAt(point);
+        await tester.pumpAndSettle();
+        expect(scene().positions[planet], orbitOrigin);
+        expect(scene().selected, isNull);
+      }
+
+      await doubleClick();
+      final orbit = scene().view;
+      final diameter = orbit.size.shortestSide / 2;
+      expect(disc().radius * 2, lessThan(diameter));
+      await doubleClick();
+      expect(disc().center, orbit.center);
+      expect(disc().radius * 2, closeTo(diameter, .01));
+      await doubleClick();
+      expect(scene().view.distance, orbit.distance);
+
+      final camera = tester
+          .widget<GalaxyNavigation>(find.byType(GalaxyNavigation))
+          .camera;
+      camera.zoom(.8, orbit.size);
+      await tester.pump();
+      await doubleClick();
+      expect(scene().view.distance, orbit.distance);
     });
   }
 

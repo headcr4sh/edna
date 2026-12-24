@@ -383,6 +383,8 @@ class _GlyphPainter extends CustomPainter {
     _drawRings(canvas, c, bands, front: false);
     final color = surface.color;
     final shader = bodyProgram.value?.fragmentShader();
+    final splitLava =
+        shader != null && shade != null && surface.kind == SurfaceKind.lava;
     if (shader != null) {
       final temperature = body?.temperatureK ?? 290;
       final instant = time ?? clock?.value;
@@ -417,9 +419,10 @@ class _GlyphPainter extends CustomPainter {
                         Duration.microsecondsPerMinute) *
                     (2 * math.pi / Duration.microsecondsPerMinute),
         )
-        ..setFloat(15, stellarDetail(clock?.radius ?? r));
+        ..setFloat(15, stellarDetail(clock?.radius ?? r))
+        ..setFloat(16, surface.lavaExposure)
+        ..setFloat(17, splitLava ? 1 : 0);
       circle(r, Paint()..shader = shader);
-      shader.dispose();
     } else if (starColour != null) {
       circle(r, Paint()..color = color);
     } else {
@@ -442,6 +445,17 @@ class _GlyphPainter extends CustomPainter {
       );
     }
     if (starColour == null) shade?.call(canvas, c, r);
+    if (splitLava) {
+      // Add self-emission after shading the crust, before the near rings.
+      shader.setFloat(17, 2);
+      circle(
+        r,
+        Paint()
+          ..shader = shader
+          ..blendMode = BlendMode.plus,
+      );
+    }
+    shader?.dispose();
     _drawRings(canvas, c, bands, front: true);
     if (landable && starColour == null) {
       _drawLandingArc(canvas, c, halo + _landingGap);

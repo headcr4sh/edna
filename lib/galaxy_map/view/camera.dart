@@ -206,8 +206,23 @@ final class OrbitCamera extends ChangeNotifier {
     }
   }
 
-  /// Fit a sphere inside [padding] in logical pixels. If known, [extent]
-  /// gives tighter bounds along each side of the camera frustum.
+  /// Measure the same perspective fit as [fitSphere] without moving the camera.
+  ({Rect? area, double distance}) sphereFit(
+    double radius,
+    Size size, {
+    EdgeInsets? padding,
+    double? diameter,
+  }) {
+    var area = padding?.deflateRect(Offset.zero & size);
+    if (area != null && (area.width < 1 || area.height < 1)) area = null;
+    final pixels = diameter ?? area?.shortestSide ?? size.shortestSide * .82;
+    final scale = size.height * focalLength / pixels;
+    return (area: area, distance: radius * math.sqrt(1 + scale * scale));
+  }
+
+  /// Fit a sphere inside [padding] in logical pixels. An explicit [diameter]
+  /// changes the zoom while keeping the same centre between overlays.
+  /// If known, [extent] gives tighter bounds along each side of the frustum.
   void fitSphere(
     GalaxyPoint center,
     double radius,
@@ -216,17 +231,16 @@ final class OrbitCamera extends ChangeNotifier {
     required double elevation,
     required bool animate,
     EdgeInsets? padding,
+    double? diameter,
     double Function(GalaxyPoint direction)? extent,
   }) {
     if (size.isEmpty) return;
     final bounds = Offset.zero & size;
-    var area = padding?.deflateRect(bounds);
-    if (area != null && (area.width < 1 || area.height < 1)) area = null;
-    final diameter = area?.shortestSide ?? size.shortestSide * .82;
-    final focal = size.height * focalLength;
-    final scale = focal / diameter;
-    var distance = radius * math.sqrt(1 + scale * scale);
-    if (extent != null && area != null) {
+    final fit = sphereFit(radius, size, padding: padding, diameter: diameter);
+    final area = fit.area;
+    var distance = fit.distance;
+    if (diameter == null && extent != null && area != null) {
+      final focal = size.height * focalLength;
       // For each edge, solve |x| * focal / width <= depth + distance
       // (and similarly for y). Keep the pivot at the centre of the frame.
       final forward = _forwardAt(azimuth, elevation);

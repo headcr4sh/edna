@@ -276,8 +276,11 @@ void main() {
     const dark = (x: -2500.0, y: 0.0, z: -2500.0);
     const bright = (x: 2500.0, y: 0.0, z: 2500.0);
     const gap = (x: -27000.0, y: 0.0, z: 0.0);
-    expect(both(dark).r, inInclusiveRange(40, 60));
-    expect(both(dark).b, closeTo(both(dark).r, 12));
+    final night = both(dark);
+    final day = original(dark);
+    expect(night.r, closeTo(day.r * .3, 2));
+    expect(night.g, closeTo(day.g * .3, 2));
+    expect(night.b, closeTo(day.b * .3, 2));
     expect(both(bright), original(bright));
     expect(both(gap), original(gap));
   });

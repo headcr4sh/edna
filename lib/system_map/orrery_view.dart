@@ -164,7 +164,7 @@ class _OrreryViewState extends State<OrreryView>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || request != widget.focusRequest) return;
         if (_model.match(request.body) case final node?) {
-          _fit(node, belt: request.belt);
+          _fit(node, belt: request.belt, toggleZoom: widget.progress == 1);
         }
       });
     }
@@ -193,6 +193,7 @@ class _OrreryViewState extends State<OrreryView>
     OrreryNode? target, {
     bool animate = true,
     bool ownOrbit = false,
+    bool toggleZoom = false,
     BodyRing? belt,
   }) {
     final old = _anchor;
@@ -232,13 +233,35 @@ class _OrreryViewState extends State<OrreryView>
         azimuth = yaw + (math.sin(azimuth - yaw) < 0 ? -offset : offset);
       }
     }
+    final km = anchor?.body.physicalRadiusKm;
+    var fitRadius = radius > 0
+        ? math.max(radius, km ?? 0.0)
+        : math.max(1, km ?? 100000) * 5.0;
+    double? diameter;
+    if (toggleZoom &&
+        belt == null &&
+        target == anchor &&
+        old == anchor &&
+        km != null &&
+        km.isFinite &&
+        km > 0) {
+      // Check the actual zoom so a manual zoom always returns to orbit first.
+      final orbit = _camera.sphereFit(
+        fitRadius,
+        _size,
+        padding: widget.padding,
+      );
+      if ((_camera.distance / orbit.distance - 1).abs() < 1e-6) {
+        fitRadius = km;
+        diameter = _size.shortestSide / 2;
+      }
+    }
     _camera.fitSphere(
       orbitOrigin,
-      radius > 0
-          ? math.max(radius, anchor?.body.physicalRadiusKm ?? 0.0)
-          : math.max(1, anchor?.body.physicalRadiusKm ?? 100000) * 5.0,
+      fitRadius,
       _size,
       padding: widget.padding,
+      diameter: diameter,
       extent: radius > 0 && (target == null || ownOrbit)
           ? anchor?.extent
           : null,
@@ -249,18 +272,20 @@ class _OrreryViewState extends State<OrreryView>
     _overview = target == null ? _camera.targetPose : null;
   }
 
-  void _focusOn(OrreryNode? node, {bool ownOrbit = false, BodyRing? belt}) {
+  void _focusOn(OrreryNode? node) {
     BodyDetailsOverlay.cancelPreview(context);
-    _fit(node, ownOrbit: ownOrbit, belt: belt);
+    _fit(node);
   }
 
   void _select(OrreryHit? hit, bool center) {
     if (hit == null) {
       BodyDetailsOverlay.close(context);
     } else if (center) {
-      _focusOn(
+      BodyDetailsOverlay.cancelPreview(context);
+      _fit(
         hit.node,
         ownOrbit: hit.orbit,
+        toggleZoom: !hit.orbit && hit.ring == null,
         belt: hit.ring?.isBelt == true ? hit.ring : null,
       );
     } else {

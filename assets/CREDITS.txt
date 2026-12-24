@@ -237,6 +237,10 @@
   source: https://elite-dangerous.fandom.com/wiki/Elite_Dangerous_Wiki
   author: The contributors of the Elite Dangerous Wiki, Fandom
   license: CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/); not fetched or redistributed by E.D.N.A.
+- filename: body.frag (visual reference for exposed lava on metal-rich planets)
+  source: https://elite-dangerous.fandom.com/wiki/File:Metal_rich.png
+  author: CMDR Mandrac, Elite Dangerous by Frontier Developments plc
+  license: screenshot used for visual comparison only. E.D.N.A. generates its own textures procedurally.
 - filename: lib/station/landing_pad.dart (dockingWindow: the ten minutes to land after docking is granted, used by the X52 display and cockpit overlay)
   source: https://elite-dangerous.fandom.com/wiki/Docking
   author: Elite Dangerous Wiki contributors
