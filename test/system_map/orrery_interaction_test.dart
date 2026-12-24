@@ -186,7 +186,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(camera.view(size).center, const Offset(400, 240));
       expect(camera.distance, greaterThan(initial));
-      expect(camera.pose.azimuth.abs(), closeTo(math.pi, 1e-10));
+      // The -45° orbit's upward normal points towards the negative Z axis.
+      expect(camera.pose.azimuth, closeTo(0, 1e-10));
       expect(camera.elevation, .74);
       await tester.pumpWidget(const SizedBox());
     });

@@ -215,16 +215,20 @@ BodySurface bodySurface(BodyKind kind, String? subType, SystemBody? body) {
   );
 }
 
-/// Longitude zero is arbitrary. Keep the date arithmetic in double precision
-/// and send only the fractional rotation to the GPU.
+// Empirical rotation epoch, 1600-12-18 00:23:38 UTC, from seven worlds.
+// https://github.com/kayahr/elite-meridian
+const _rotationEpochSeconds = -11_645_681_782;
+
+/// Prime meridian in the equatorial frame, shared by textures and surface
+/// markers. A quarter turn from -q puts longitude zero along p at the epoch.
 double rotationAngle(double? days, DateTime? time) {
   if (days == null || !days.isFinite || days == 0 || time == null) return 0;
-  final period = days.abs() * Duration.microsecondsPerDay;
-  return (time.microsecondsSinceEpoch % period) /
-      period *
-      days.sign *
-      2 *
-      math.pi;
+  final period = days.abs() * Duration.secondsPerDay;
+  final elapsed =
+      time.microsecondsSinceEpoch / Duration.microsecondsPerSecond -
+      _rotationEpochSeconds;
+  final turns = (elapsed % period) / period;
+  return ((.25 + days.sign * turns) % 1) * 2 * math.pi;
 }
 
 typedef SurfaceView = ({

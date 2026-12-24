@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:edna/app_settings.dart';
 import 'package:edna/colonisation/colonisation_commands.dart';
@@ -8,6 +9,7 @@ import 'package:edna/commander/commander.dart';
 import 'package:edna/data/remote_data.dart';
 import 'package:edna/exploration/survey_system_signal.dart';
 import 'package:edna/exploration/survey_tracker.dart';
+import 'package:edna/galaxy_map/view/navigation.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:edna/pilot_activity.dart';
 import 'package:edna/status/session_storage.dart';
@@ -1565,6 +1567,211 @@ void main() {
     expect(find.text('Base'), findsOneWidget);
     await tester.pumpAndSettle();
   });
+
+  testWidgets('Orrery resolves one clickable orbit for orbital facilities', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 720));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final planet = SystemBody(
+      id: 1,
+      name: 'Test A 1',
+      kind: BodyKind.planet,
+      radiusKm: 6200,
+      parents: const [BodyParent('Star', 0)],
+      semiMajorAxisAu: 1,
+      orbitalInclination: 0,
+      argumentOfPeriapsis: 0,
+      ascendingNode: 0,
+      eccentricity: 0,
+      meanAnomaly: 0,
+      anomalyEpoch: DateTime.utc(2026),
+      orbitalPeriodDays: 365,
+    );
+    await tester.pumpWidget(
+      _panel(
+        bodies: [_star, planet],
+        stations: [
+          _stations.first, // Unknown parent.
+          for (final (id, type) in [
+            (2, 'Orbis'),
+            (3, 'Installation'),
+            (4, 'CraterPort'),
+          ])
+            _station(id, 'Port $id', {
+              'station_type': type,
+              'parent_body_id': 1,
+            }),
+        ],
+        sites: [
+          ConstructionDepot(
+            marketId: 5,
+            updated: DateTime.utc(2026),
+            plan: const FacilityData(type: 'Outpost', parentId: 1),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> doubleClick(Offset p) async {
+      await tester.tapAt(p);
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.tapAt(p);
+      await tester.pumpAndSettle();
+    }
+
+    await doubleClick(
+      tester.getCenter(find.byKey(const ValueKey('orbit-body-planet-1'))),
+    );
+    final markers = find.byType(FacilityMarker);
+    expect(markers, findsNothing);
+    await tester.tap(find.byTooltip('View from above'));
+    await tester.pumpAndSettle();
+    final canvas = find.byWidgetPredicate(
+      (w) => w is CustomPaint && w.painter is OrreryScene,
+    );
+    OrreryScene scene() =>
+        tester.widget<CustomPaint>(canvas).painter! as OrreryScene;
+    final center = tester.getTopLeft(canvas) + scene().view.center;
+    await doubleClick(center);
+    expect(
+      tester.widgetList<FacilityMarker>(markers).map((w) => w.marketId),
+      unorderedEquals([2, 3, 5]),
+    );
+    final offsets = [
+      for (var i = 0; i < 3; i++) tester.getCenter(markers.at(i)) - center,
+    ];
+    for (final p in offsets) {
+      expect(p.distance, closeTo(offsets.first.distance, .01));
+      expect(
+        p.distance,
+        greaterThan(scene().view.size.shortestSide / 4 + FacilityMarker.extent),
+      );
+    }
+    expect(offsets.reduce((a, b) => a + b).distance, lessThan(.01));
+
+    final camera = tester
+        .widget<GalaxyNavigation>(find.byType(GalaxyNavigation))
+        .camera;
+    // Edge-on, one station is behind the planet. The foreground one
+    // follows the same plane and remains interactive.
+    camera.rotate(0, -math.pi / 2);
+    await tester.pumpAndSettle();
+    expect(markers, findsNWidgets(2));
+    for (var i = 0; i < 2; i++) {
+      expect(tester.getCenter(markers.at(i)).dy, closeTo(center.dy, .01));
+    }
+    camera.lookDown(animate: false);
+    await tester.pumpAndSettle();
+    final starport = find.byKey(const ValueKey('orbit-station-2'));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: tester.getCenter(starport));
+    addTearDown(mouse.removePointer);
+    await tester.pumpAndSettle();
+    InstallationsPanel list() =>
+        tester.widget<InstallationsPanel>(find.byType(InstallationsPanel));
+    expect(list().hovered, 2);
+    await tester.tap(starport);
+    await tester.pumpAndSettle();
+    expect(list().selected?.marketId, 2);
+    expect(scene().selected, isNull);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    camera.zoom(10, scene().view.size);
+    await tester.pumpAndSettle();
+    expect(markers, findsNothing);
+    expect(list().hovered, isNull);
+  });
+
+  testWidgets(
+    'surface ports and settlements follow the visible rotating disc',
+    (tester) async {
+      const planet = SystemBody(
+        id: 1,
+        name: 'Test 1',
+        kind: BodyKind.planet,
+        radiusKm: 6000,
+        rotationPeriodDays: 1,
+        landable: true,
+      );
+      SystemStation ground(int id, int lat, int? lon) =>
+          _station(id, 'Base $id', {
+            'station_type': id == 1 ? 'CraterPort' : 'OnFootSettlement',
+            'parent_body_id': 1,
+            'latitude': lat,
+            'longitude': lon,
+            'pads_large': id == 2 ? 1 : 0,
+          });
+      await tester.pumpWidget(
+        _panel(
+          bodies: const [planet],
+          stations: [
+            ground(1, 0, 0),
+            ground(2, 20, -25),
+            ground(3, -20, 25),
+            ground(4, 0, 180),
+            ground(5, 0, null),
+            ground(6, 0, 80), // Beyond the tangent at four radii.
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(FacilityMarker), findsNothing);
+      await tester.tap(find.byIcon(Icons.blur_circular));
+      await tester.pumpAndSettle();
+      final canvas = find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.painter is OrreryScene,
+      );
+      OrreryScene scene() =>
+          tester.widget<CustomPaint>(canvas).painter! as OrreryScene;
+      final camera = tester
+          .widget<GalaxyNavigation>(find.byType(GalaxyNavigation))
+          .camera;
+      camera.rotate(-camera.pose.azimuth, -camera.elevation);
+      camera.zoom(24000 / camera.distance, scene().view.size);
+      await tester.pumpAndSettle();
+      final clock = scene().surfaceClock!;
+      // A one-day spin brings the prime meridian to the camera at this time.
+      final facingPrimeMeridian = DateTime.utc(2026, 1, 1, 18, 23, 38);
+      clock.value = facingPrimeMeridian;
+      await tester.pump();
+      Finder marker(int id) => find.byKey(ValueKey('surface-station-$id'));
+      StationGlyph glyph(int id) => tester.widget<StationGlyph>(
+        find.descendant(of: marker(id), matching: find.byType(StationGlyph)),
+      );
+      final center = tester.getTopLeft(canvas) + scene().view.center;
+      expect(find.byType(FacilityMarker), findsNWidgets(3));
+      expect((tester.getCenter(marker(1)) - center).distance, lessThan(.01));
+      expect(tester.getCenter(marker(2)).dx, lessThan(center.dx));
+      expect(tester.getCenter(marker(2)).dy, lessThan(center.dy));
+      expect(tester.getCenter(marker(3)).dx, greaterThan(center.dx));
+      expect(tester.getCenter(marker(3)).dy, greaterThan(center.dy));
+      expect(glyph(1).size, greaterThan(glyph(2).size));
+      expect(glyph(1).tint, EdnaTheme.orange);
+      for (final (id, icon) in [
+        (2, IcarusIcons.planetaryPort),
+        (3, IcarusIcons.settlement),
+      ]) {
+        expect(
+          find.descendant(of: marker(id), matching: find.byIcon(icon)),
+          findsOneWidget,
+        );
+        expect(glyph(id).tint, const Color(0xff74e4e6));
+      }
+      clock.value = facingPrimeMeridian.add(const Duration(hours: 12));
+      await tester.pump();
+      expect(find.byType(FacilityMarker), findsOneWidget);
+      expect((tester.getCenter(marker(4)) - center).distance, lessThan(.01));
+      await tester.tap(marker(4));
+      await tester.pump();
+      final list = tester.widget<InstallationsPanel>(
+        find.byType(InstallationsPanel),
+      );
+      expect(list.selected?.marketId, 4);
+      expect(scene().selected, isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets('a full height list occupies its own column in both map modes', (
     tester,

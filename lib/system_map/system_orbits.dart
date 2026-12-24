@@ -41,7 +41,7 @@ class SystemOrbits extends StatefulWidget {
     this.markers = const BodyMarkers(),
     this.facilities = const {},
     this.draggingFacility = false,
-    this.surfaceBodies = const {},
+    this.surfaceFacilities = const {},
     this.surfaceHighlights = const {},
     this.flightRoute = const [],
     this.address,
@@ -76,7 +76,7 @@ class SystemOrbits extends StatefulWidget {
   final Iterable<SystemBody> bodies;
   final Map<int, List<FacilityMarker>> facilities;
   final bool draggingFacility;
-  final Set<int> surfaceBodies;
+  final Map<int, List<FacilityMarker>> surfaceFacilities;
   final Map<int, Color> surfaceHighlights;
   final BodyMarkers markers;
   final List<SystemBody> flightRoute;
@@ -317,12 +317,13 @@ class _SystemOrbitsState extends State<SystemOrbits>
       system: widget.system,
       predictMissing: bodyCount == null || known < bodyCount,
     );
+    final surfaceBodies = widget.surfaceFacilities.keys.toSet();
     final original = _OrbitLayout(
       tree.roots,
       widget.system,
       context,
       widget.facilities,
-      widget.surfaceBodies,
+      surfaceBodies,
     );
     var layout = original;
     Offset? anchor;
@@ -341,7 +342,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
           widget.system,
           context,
           drag.previewOrbits(widget.facilities, parent),
-          widget.surfaceBodies,
+          surfaceBodies,
         );
       }
       for (final node in layout.cells.keys) {
@@ -558,6 +559,8 @@ class _SystemOrbitsState extends State<SystemOrbits>
             // Synthetic gaps and undated bodies stay on the fading diagram.
             return OrreryView(
               map: map,
+              facilities: widget.facilities,
+              surfaceFacilities: widget.surfaceFacilities,
               markers: widget.markers,
               flightRoute: widget.flightRoute,
               surfaceHighlights: widget.surfaceHighlights,

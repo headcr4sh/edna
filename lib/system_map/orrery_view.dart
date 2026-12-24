@@ -11,6 +11,7 @@ import 'package:edna/system_map/body_markers.dart';
 import 'package:edna/system_map/kepler_orbit.dart';
 import 'package:edna/system_map/orrery_model.dart';
 import 'package:edna/system_map/orrery_scene.dart';
+import 'package:edna/system_map/station_glyph.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/system_map/system_toolbar.dart';
 import 'package:edna/theme/edna_theme.dart';
@@ -31,6 +32,8 @@ class OrreryView extends StatefulWidget {
   const OrreryView({
     super.key,
     required this.map,
+    this.facilities = const {},
+    this.surfaceFacilities = const {},
     this.markers = const BodyMarkers(),
     this.flightRoute = const [],
     this.surfaceHighlights = const {},
@@ -50,6 +53,8 @@ class OrreryView extends StatefulWidget {
   static const defaultPadding = EdgeInsets.fromLTRB(32, 60, 32, 56);
 
   final SystemMap map;
+  final Map<int, List<FacilityMarker>> facilities;
+  final Map<int, List<FacilityMarker>> surfaceFacilities;
   final BodyMarkers markers;
   final List<SystemBody> flightRoute;
   final Map<int, Color> surfaceHighlights;
@@ -333,6 +338,8 @@ class _OrreryViewState extends State<OrreryView>
             ? _surfaceClock
             : null,
         markers: widget.markers,
+        facilities: widget.facilities,
+        surfaceFacilities: widget.surfaceFacilities,
         flightRoute: widget.flightRoute,
         surfaceHighlights: widget.surfaceHighlights,
         focused: _target,
@@ -353,7 +360,10 @@ class _OrreryViewState extends State<OrreryView>
       );
       final partial = _model.bodies.any((n) => !positions.containsKey(n));
       final local = frame?.parent != null || _model.roots.length > 1;
-      final empty = frame == null || frame.span == 0;
+      final empty =
+          (frame == null || frame.span == 0) &&
+          !scene.hasSurfaceMarkers &&
+          scene.facilityMarkers.isEmpty;
       final t = widget.progress;
       return Stack(
         fit: StackFit.expand,
@@ -381,9 +391,12 @@ class _OrreryViewState extends State<OrreryView>
                     if (scene.hovered != hit) setState(() {});
                   },
                   onClear: () => _select(null, false),
-                  onSelect: (point, center, _) =>
-                      _select(scene.pick(point), center),
-                  child: CustomPaint(painter: scene),
+                  onSelect: (point, center, _) {
+                    if (!scene.overFacility(point)) {
+                      _select(scene.pick(point), center);
+                    }
+                  },
+                  child: CustomPaint(painter: scene, child: _facilities(scene)),
                 ),
                 if (empty)
                   IgnorePointer(
@@ -426,6 +439,42 @@ class _OrreryViewState extends State<OrreryView>
       );
     },
   );
+
+  // Keep the markers inside the navigation surface so the wheel and drag
+  // gestures work over an icon too. The marker itself handles taps.
+  Widget? _facilities(OrreryScene scene) {
+    if (!scene.hasSurfaceMarkers && scene.facilityMarkers.isEmpty) return null;
+    Widget markers() => Stack(
+      children: [
+        for (final (:marker, :rect, :opacity, :tilt) in scene.facilityMarkers)
+          Positioned.fromRect(
+            key: ValueKey(('orrery', marker.marketId)),
+            rect: rect,
+            child: Opacity(
+              opacity: opacity,
+              child: tilt != null
+                  ? Transform(
+                      transform: tilt,
+                      alignment: Alignment.center,
+                      transformHitTests: false,
+                      child: marker,
+                    )
+                  : DecoratedBox(
+                      decoration: const BoxDecoration(
+                        color: systemMapBackground,
+                        shape: BoxShape.circle,
+                      ),
+                      child: marker,
+                    ),
+            ),
+          ),
+      ],
+    );
+    // Close-ups can repaint the rotating surface faster than orbital motion.
+    final clock = scene.surfaceClock;
+    if (!scene.hasSurfaceMarkers || clock == null) return markers();
+    return ListenableBuilder(listenable: clock, builder: (_, _) => markers());
+  }
 
   Widget _bodyPicker(double height) {
     const rowHeight = 38.0;

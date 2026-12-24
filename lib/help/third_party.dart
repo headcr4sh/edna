@@ -259,6 +259,12 @@ const List<ThirdPartyCredit> bundledAssets = [
         'https://forums.frontier.co.uk/threads/exploration-value-formulae.232000/',
   ),
   ThirdPartyCredit(
+    name: 'Elite Meridian – Planetary rotation',
+    author: 'CMDR Kayahr and Codex',
+    license: 'Community research, no licence stated',
+    url: 'https://github.com/kayahr/elite-meridian',
+  ),
+  ThirdPartyCredit(
     name: 'Elite Dangerous Astrometrics – Planets and Moons',
     author: 'CMDR Orvidius and EDAstro contributors',
     license: 'Website',

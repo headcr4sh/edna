@@ -48,10 +48,10 @@ final class OrreryRings {
     // intersection with the rings splits the visible front from the back.
     final eye = view.frustum.eye - position;
     final axes = node.equator;
-    final u = eye.dot(axes.p), v = eye.dot(axes.q);
-    final length = math.sqrt(u * u + v * v);
-    x = length == 0 ? axes.p : (axes.p * v - axes.q * u) * (1 / length);
-    y = length == 0 ? axes.q : (axes.p * u + axes.q * v) * (1 / length);
+    final facing = axes.facing(eye);
+    final length = facing.length;
+    x = facing.x;
+    y = facing.y;
     if (light case final illumination? when radius > 0) {
       for (final sun in illumination.sources) {
         _addShadow(

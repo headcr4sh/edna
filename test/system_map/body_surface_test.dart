@@ -208,12 +208,21 @@ void main() {
     expect(surfaceIntervalMs(giant, 20), 16);
   });
 
-  test('signed periods, unknown spin and full rotations', () {
-    final t = DateTime.utc(2026, 12, 24, 6);
-    expect(rotationAngle(1, t), closeTo(math.pi / 2, 1e-10));
-    expect(rotationAngle(-1, t), closeTo(-math.pi / 2, 1e-10));
+  test('the prime meridian starts along p and follows the signed period', () {
+    final epoch = DateTime.utc(1600, 12, 18, 0, 23, 38);
+    final t = epoch.add(const Duration(hours: 6));
+    expect(rotationAngle(1, epoch), closeTo(math.pi / 2, 1e-10));
+    expect(rotationAngle(1, t), closeTo(math.pi, 1e-10));
+    expect(rotationAngle(-1, t), closeTo(0, 1e-10));
+    expect(
+      rotationAngle(1, t.add(const Duration(days: 1))),
+      rotationAngle(1, t),
+    );
+    expect(rotationAngle(1, t.toLocal()), rotationAngle(1, t));
     expect(rotationAngle(0, t), 0);
     expect(rotationAngle(null, t), 0);
+    expect(rotationAngle(double.nan, t), 0);
+    expect(rotationAngle(1, null), 0);
   });
 
   test('only resolved photospheres need updates without axial spin', () {

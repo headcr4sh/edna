@@ -101,6 +101,10 @@
   source: https://forums.frontier.co.uk/threads/exploration-value-formulae.232000/
   author: MattG and contributors to the Exploration value formulae thread
   license: no licence stated. E.D.N.A. implements the formulas independently
+- filename: lib/system_map/body_surface.dart (planetary rotation epoch)
+  source: Elite Meridian, https://github.com/kayahr/elite-meridian
+  author: CMDR Kayahr and Codex
+  license: community research, independent implementation using local scan data
 - filename: lib/exploration/survey_curiosities.dart (unusual bodies, thresholds and ranking cutoffs, see doc/astronomical-curiosities.md)
   source: https://edastro.com/mapcharts/files.html and https://edastro.com/gec/view/295
   author: CMDR Orvidius, EDAstro and Galactic Exploration Catalog contributors

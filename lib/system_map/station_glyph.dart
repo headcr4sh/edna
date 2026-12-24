@@ -133,7 +133,7 @@ class FacilityDrag {
 
 /// Shared selection and hover with the catalogue. The broken rim marks a
 /// depot, independently of how much of its eventual layout is known.
-class FacilityMarker extends StatelessWidget {
+class FacilityMarker extends StatefulWidget {
   const FacilityMarker({
     super.key,
     this.station,
@@ -168,6 +168,8 @@ class FacilityMarker extends StatelessWidget {
   static const _frameRadius = (iconSize - 1) / 2;
   static const lineColor = Color(0xff898989);
 
+  bool get _planetaryPort => station?.group == StationGroup.ports;
+  double get surfaceExtent => _planetaryPort ? 32 : 24;
   bool get _outpost => station?.group == StationGroup.outposts;
   double get connectorRadius => _outpost ? _frameRadius : iconSize / 2 + 2;
 
@@ -199,12 +201,49 @@ class FacilityMarker extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  State<FacilityMarker> createState() => _FacilityMarkerState();
+
+  Widget _surfaceSymbol() {
+    final port = _planetaryPort;
+    final color = port ? EdnaTheme.orange : const Color(0xff74e4e6);
+    final rim = selected ? Colors.white : color;
+    return FittedBox(
+      child: SizedBox.square(
+        dimension: surfaceExtent,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            shape: port ? BoxShape.circle : BoxShape.rectangle,
+            border: port ? Border.all(color: rim, width: 1.4) : null,
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0xb3000000),
+                blurRadius: 6,
+                spreadRadius: 1.5,
+              ),
+            ],
+          ),
+          child: CustomPaint(
+            foregroundPainter: port ? null : BodyBrackets(rim),
+            child: Center(
+              child: StationGlyph(
+                station,
+                size: port ? 21 : iconSize,
+                tint: hovered || selected ? Colors.white : color,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _symbol() {
+    if (station?.surface == true && preview == null) return _surfaceSymbol();
     final color =
         preview ?? (hovered || selected ? Colors.white : StationGlyph.normal);
     final frame =
         iconSize + 2 * BodyBrackets.paddingFor(iconSize, clearance: true);
-    final symbol = CustomPaint(
+    return CustomPaint(
       painter: _MarkerRim(construction: site != null, outpost: _outpost),
       child: Center(
         child: SizedBox.square(
@@ -226,17 +265,43 @@ class FacilityMarker extends StatelessWidget {
         ),
       ),
     );
-    if (preview != null) return IgnorePointer(child: symbol);
+  }
+}
+
+class _FacilityMarkerState extends State<FacilityMarker> {
+  bool _inside = false;
+
+  void _hover(bool inside) {
+    _inside = inside;
+    widget.onHover!(inside);
+  }
+
+  @override
+  void dispose() {
+    // Zoom and occlusion can remove a marker without a mouse exit.
+    if (_inside) {
+      final callback = widget.onHover;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => callback?.call(false),
+      );
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final symbol = widget._symbol();
+    if (widget.preview != null) return IgnorePointer(child: symbol);
     return MouseRegion(
       cursor: SystemMouseCursors.click,
-      onEnter: (_) => onHover!(true),
-      onExit: (_) => onHover!(false),
+      onEnter: (_) => _hover(true),
+      onExit: (_) => _hover(false),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: onTap,
+        onTap: widget.onTap,
         child: Semantics(
-          label: station?.name ?? site?.siteName,
-          selected: selected,
+          label: widget.station?.name ?? widget.site?.siteName,
+          selected: widget.selected,
           button: true,
           child: symbol,
         ),

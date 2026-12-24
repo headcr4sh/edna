@@ -28,9 +28,24 @@ final class OrbitAxes {
 
   final OrbitPoint p, q, normal;
 
+  /// In-plane axes with +Y towards the observer, and the length of the
+  /// observer's offset projected into this plane.
+  ({OrbitPoint x, OrbitPoint y, double length}) facing(OrbitPoint eye) {
+    final u = eye.dot(p), v = eye.dot(q);
+    final length = math.sqrt(u * u + v * v);
+    return (
+      x: length == 0 ? p : (p * v - q * u) * (1 / length),
+      y: length == 0 ? q : (p * u + q * v) * (1 / length),
+      length: length,
+    );
+  }
+
   OrbitAxes tilt(double degrees) {
+    // In the X/Z orbital plane p × q points south. A positive rotation
+    // about p therefore tips q towards -normal, both for the journal's
+    // orbital inclination and for the axial tilt of the rotating surface.
     final c = math.cos(degrees * _rad), s = math.sin(degrees * _rad);
-    return OrbitAxes(p, q * c + normal * s, normal * c - q * s);
+    return OrbitAxes(p, q * c - normal * s, normal * c + q * s);
   }
 
   OrbitAxes _turnInPlane(double degrees) {

@@ -135,7 +135,7 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
     Widget layout(
       Widget details,
       Map<int, List<FacilityMarker>> facilities,
-      Set<int> surfaceBodies,
+      Map<int, List<FacilityMarker>> surfaceFacilities,
       Map<int, Color> surfaceHighlights,
     ) => _Overlays(
       toolbar: toolbar,
@@ -154,7 +154,7 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
                 bodies: map.bodies,
                 facilities: facilities,
                 draggingFacility: _dragging,
-                surfaceBodies: surfaceBodies,
+                surfaceFacilities: surfaceFacilities,
                 surfaceHighlights: surfaceHighlights,
                 markers: markers,
                 flightRoute: widget.flightRoute,
@@ -238,23 +238,37 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
           manageColony: widget.manageColony,
           builder: (details, selected, selectStation, siteId, selectSite) {
             final facilities = <int, List<FacilityMarker>>{};
-            final surfaceBodies = <int>{};
+            // Even an unlocated facility adds the settlement bars to the
+            // diagram's landing arc. Only known coordinates get a marker.
+            final surfaceFacilities = <int, List<FacilityMarker>>{};
             final surfaceHighlights = <int, Color>{};
             for (final station in map.stations) {
               final parent = station.parentId;
               if (parent == null) continue;
-              if (station.surface) {
-                surfaceBodies.add(parent);
+              final surface = station.surface;
+              final layer = surface ? surfaceFacilities : facilities;
+              final slots = layer[parent] ??= [];
+              if (surface) {
                 if (selected?.marketId == station.marketId) {
                   surfaceHighlights[parent] = Colors.white;
                 } else if (_hovered == station.marketId) {
                   surfaceHighlights[parent] ??= StationGlyph.normal;
                 }
-                continue;
+                final lat = station.latitude, lon = station.longitude;
+                if (lat == null ||
+                    !lat.isFinite ||
+                    lat.abs() > 90 ||
+                    lon == null ||
+                    !lon.isFinite ||
+                    lon.abs() > 180) {
+                  continue;
+                }
               }
-              (facilities[parent] ??= []).add(
+              slots.add(
                 FacilityMarker(
-                  key: ValueKey('orbit-station-${station.marketId}'),
+                  key: ValueKey(
+                    '${surface ? 'surface' : 'orbit'}-station-${station.marketId}',
+                  ),
                   station: station,
                   linkReceiver:
                       widget.manageColony &&
@@ -270,7 +284,7 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
               final parent = site.parentId;
               if (parent == null) continue;
               if (site.surface) {
-                surfaceBodies.add(parent);
+                surfaceFacilities[parent] ??= [];
                 continue;
               }
               (facilities[parent] ??= []).add(
@@ -292,7 +306,7 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
                     child: layout(
                       details,
                       facilities,
-                      surfaceBodies,
+                      surfaceFacilities,
                       surfaceHighlights,
                     ),
                   ),

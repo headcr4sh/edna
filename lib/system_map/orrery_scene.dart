@@ -12,6 +12,7 @@ import 'package:edna/system_map/orrery_light.dart';
 import 'package:edna/system_map/orrery_model.dart';
 import 'package:edna/system_map/orrery_path.dart';
 import 'package:edna/system_map/orrery_rings.dart';
+import 'package:edna/system_map/station_glyph.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:flutter/foundation.dart' show listEquals;
@@ -30,6 +31,12 @@ typedef _Caption = ({
   Offset start,
   double depth,
   OrreryDisc? disc,
+});
+typedef OrreryFacility = ({
+  FacilityMarker marker,
+  Rect rect,
+  double opacity,
+  Matrix4? tilt,
 });
 
 /// Measurements in the diagram's viewport after panning and zooming.
@@ -100,6 +107,8 @@ final class OrreryScene extends CustomPainter {
     this.time,
     this.surfaceClock,
     this.markers = const BodyMarkers(),
+    Map<int, List<FacilityMarker>> facilities = const {},
+    Map<int, List<FacilityMarker>> surfaceFacilities = const {},
     this.flightRoute = const [],
     this.surfaceHighlights = const {},
     this.focused,
@@ -218,6 +227,24 @@ final class OrreryScene extends CustomPainter {
       }
     }
     _symbols.sort((a, b) => b.depth.compareTo(a.depth));
+    if ((facilities.isNotEmpty || surfaceFacilities.isNotEmpty) &&
+        orbitOpacity > 0) {
+      for (final host in _symbols.reversed) {
+        if (host.disc.enlarged) continue;
+        final body = host.node.body;
+        final orbital = facilities[body.id];
+        if (orbital != null && orbital.isNotEmpty) {
+          _placeFacilities(host, orbital);
+        }
+        final ground = surfaceFacilities[body.id];
+        if (ground != null &&
+            ground.isNotEmpty &&
+            body.kind == BodyKind.planet &&
+            host.disc.radius > _surfaceThreshold) {
+          _surfaceHosts[host] = ground;
+        }
+      }
+    }
     hovered = pointer == null ? null : pick(pointer);
   }
 
@@ -255,6 +282,124 @@ final class OrreryScene extends CustomPainter {
   final _paths = <OrreryNode, OrreryPath>{};
   final _pathLabels = <OrreryNode, Rect>{};
   final _captions = <_Caption>[];
+  final _facilityTracks = <OrreryNode, ({Path path, double opacity})>{};
+  final _orbitalMarkers = <OrreryFacility>[];
+  // Wait until at least four settlement symbols fit across the disc.
+  static const _surfaceThreshold = 48.0;
+  final _surfaceHosts = <_Symbol, List<FacilityMarker>>{};
+  bool get hasSurfaceMarkers => _surfaceHosts.isNotEmpty;
+
+  Iterable<OrreryFacility> get facilityMarkers sync* {
+    yield* _orbitalMarkers;
+    for (final entry in _surfaceHosts.entries) {
+      final host = entry.key;
+      final disc = host.disc;
+      final pose = _surfaceView(host.node, disc);
+      final turn = rotationAngle(
+        host.node.body.rotationPeriodDays,
+        surfaceClock?.value ?? time,
+      );
+      final zoom = ((disc.radius - _surfaceThreshold) / 32).clamp(0.0, 1.0);
+      const rad = math.pi / 180;
+      for (final marker in entry.value) {
+        final station = marker.station!;
+        final spot = disc.surfacePoint(
+          pose,
+          station.latitude! * rad,
+          station.longitude! * rad + turn,
+        );
+        if (spot == null || spot.facing <= .12) continue;
+        final point = spot.point;
+        if (!view.size.contains(point) ||
+            _obscured(host.node, point, host.depth)) {
+          continue;
+        }
+        final side = marker.surfaceExtent * (disc.radius / 200).clamp(1.0, 3.5);
+        // A symbol lying on the ground foreshortens towards the limb.
+        final angle = (point - disc.center).direction;
+        final tilt = Matrix4.identity()
+          ..rotateZ(angle)
+          ..scaleByDouble(spot.facing, 1, 1, 1)
+          ..rotateZ(-angle);
+        final fade = ((spot.facing - .12) / .18).clamp(0.0, 1.0);
+        final dim = dimmedAreas.any((area) => area.contains(point));
+        yield (
+          marker: marker,
+          rect: Rect.fromCenter(center: point, width: side, height: side),
+          opacity: orbitOpacity * zoom * fade * (dim ? .2 : 1),
+          tilt: tilt,
+        );
+      }
+    }
+  }
+
+  bool _obscured(OrreryNode node, Offset point, double depth) => _symbols.any(
+    (s) =>
+        s.node != node &&
+        s.depth < depth &&
+        s.disc.distanceTo(point) <= s.disc.radius,
+  );
+
+  bool overFacility(Offset point) =>
+      facilityMarkers.any((slot) => slot.rect.contains(point));
+
+  // Stations have a parent, but no measured orbit. Use a single schematic
+  // equatorial track, independent of the system fit and the planet's moons.
+  void _placeFacilities(_Symbol host, List<FacilityMarker> markers) {
+    const factor = 1.7;
+    const side = FacilityMarker.extent;
+    final disc = host.disc;
+    final clearance = disc.radius * (factor - 1);
+    if (clearance <= FacilityMarker.iconSize) return;
+    // Fade in over another half slot once the icon fits beside the body.
+    final opacity =
+        orbitOpacity *
+        ((clearance - FacilityMarker.iconSize) / (side / 2)).clamp(0.0, 1.0);
+    final node = host.node;
+    final center = positions[node]!;
+    final radius = node.body.physicalRadiusKm;
+    if (radius == null || !radius.isFinite || radius <= 0) return;
+    final orbit = radius * factor;
+    final axes = node.equator;
+    final eye = (view.frustum.eye - center) * (1 / radius);
+
+    // At the horizon the sight line from the eye to a station is tangent
+    // to the unit sphere. Clip the track and its markers at the same limb.
+    final horizon =
+        1 - math.sqrt(math.max(0, eye.dot(eye) - 1) * (factor * factor - 1));
+    final (:x, :y, :length) = axes.facing(eye);
+    final reach = length * factor;
+    if (horizon >= reach) return;
+    final track = OrreryPath.ellipse(
+      view,
+      center,
+      x * orbit,
+      y * orbit,
+      start: horizon <= -reach ? null : math.asin(horizon / reach),
+    );
+    _facilityTracks[node] = (path: track.path, opacity: opacity);
+
+    final ordered = FacilityMarker.orbitOrder(markers, node.body.id);
+    final phase = rotationAngle(node.body.rotationPeriodDays, time);
+    for (final (i, marker) in ordered.indexed) {
+      final angle = phase + 2 * math.pi * i / ordered.length;
+      final direction = axes.p * math.cos(angle) + axes.q * math.sin(angle);
+      if (eye.dot(direction) * factor < horizon) continue;
+      final position = center + direction * orbit;
+      final point = _screen(position);
+      if (point == null || !view.size.contains(point)) continue;
+      final rect = Rect.fromCenter(center: point, width: side, height: side);
+      if (_orbitalMarkers.any((slot) => slot.rect.overlaps(rect))) continue;
+      if (_obscured(node, point, view.depth(position))) continue;
+      final dim = dimmedAreas.any((area) => area.contains(point));
+      _orbitalMarkers.add((
+        marker: marker,
+        rect: rect,
+        opacity: dim ? opacity * .2 : opacity,
+        tilt: null,
+      ));
+    }
+  }
 
   bool _selectedBody(OrreryNode node) =>
       selected == node && selectedRing == null;
@@ -270,6 +415,7 @@ final class OrreryScene extends CustomPainter {
       hovered?.node == node ? hovered?.ring : null;
 
   OrreryHit? pick(Offset pointer) {
+    if (overFacility(pointer)) return null;
     OrreryHit? result, belt;
     var nearest = double.infinity;
     // Reverse the paint order. A foreground arc can cross its own
@@ -348,6 +494,17 @@ final class OrreryScene extends CustomPainter {
     }
     for (final s in _symbols) {
       _drawBody(canvas, s);
+      if (_facilityTracks[s.node] case final track?) {
+        canvas.drawPath(
+          track.path,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1
+            ..color = const Color(
+              0xFF8AC9E1,
+            ).withValues(alpha: .55 * track.opacity),
+        );
+      }
     }
     _labels(canvas, size);
     if (!markers.isEmpty) {

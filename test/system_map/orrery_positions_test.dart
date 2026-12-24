@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:edna/system_map/body_surface.dart';
 import 'package:edna/system_map/kepler_orbit.dart';
 import 'package:edna/system_map/orrery_model.dart';
 import 'package:edna/system_map/system_body.dart';
@@ -17,6 +18,7 @@ SystemBody _scan(
   required (double, double, double) orientation,
   required (double, double) phase,
   double? tilt,
+  double? rotation,
 }) {
   final (axis, e) = shape;
   final (inclination, periapsis, node) = orientation;
@@ -37,6 +39,7 @@ SystemBody _scan(
     'MeanAnomaly': anomaly,
     'OrbitalPeriod': period,
     'AxialTilt': tilt,
+    'RotationPeriod': ?rotation,
   })!;
 }
 
@@ -49,6 +52,27 @@ void _check(String system, List<SystemBody> bodies, double distanceLs) {
       positions[model.match(bodies.last)]! -
       positions[model.match(bodies.first)]!;
   expect(math.sqrt(delta.dot(delta)) / 299792.458, closeTo(distanceLs, 0.001));
+}
+
+// Height of the arrival star above a surface observer's horizon, in degrees.
+double _starAltitude(
+  OrreryModel model,
+  SystemBody body,
+  DateTime time,
+  double latitude,
+  double longitude,
+) {
+  const rad = math.pi / 180;
+  final node = model.match(body)!;
+  final positions = model.primary!.positions(time);
+  final light = positions[model.primary]! - positions[node]!;
+  final axes = node.equator;
+  final angle = rotationAngle(body.rotationPeriodDays, time) + longitude * rad;
+  final radial = axes.p * math.sin(angle) - axes.q * math.cos(angle);
+  final up =
+      radial * math.cos(latitude * rad) +
+      axes.normal * math.sin(latitude * rad);
+  return math.asin(up.dot(light) / math.sqrt(light.dot(light))) / rad;
 }
 
 void main() {
@@ -132,7 +156,7 @@ void main() {
     const time = '2026-12-12T23:01:16Z';
     const system = 'Lyncis Sector KM-W c1-10';
     const sun = {'Star': 0};
-    _check(system, [
+    final bodies = [
       const SystemBody(id: 0, name: system, kind: BodyKind.star),
       _scan(
         5,
@@ -152,10 +176,69 @@ void main() {
           {'Planet': 5},
           sun,
         ],
+        tilt: 0.036265,
+        rotation: 13858069.089101,
         shape: (1536329209.804535, 0),
         orientation: (-38.919856, 275.468551, -93.592515),
         phase: (86.458714, 13329023.718834),
       ),
-    ], 1491.672674);
+    ];
+    _check(system, bodies, 1491.672674);
+
+    // Ian Bell Institute was sunlit. Four days later the terminator gave
+    // us a measurement of the point directly below the star.
+    final model = OrreryModel(SystemMap(name: system, bodies: bodies));
+    expect(
+      _starAltitude(
+        model,
+        bodies.last,
+        DateTime.utc(2026, 12, 20, 22, 25, 33),
+        79.635040,
+        -74.385559,
+      ),
+      greaterThan(0),
+    );
+    expect(
+      _starAltitude(
+        model,
+        bodies.last,
+        DateTime.utc(2026, 12, 24, 2, 38, 31),
+        18,
+        -80.1,
+      ),
+      closeTo(90, .5),
+    );
+  });
+
+  test('a fast rotator follows both measured subsolar points', () {
+    const system = 'Lyncis Sector WJ-R b4-1';
+    final planet = _scan(
+      6,
+      '2026-12-19T16:07:59Z',
+      planet: 'Icy body',
+      parents: [
+        {'Star': 0},
+      ],
+      tilt: .467255,
+      rotation: 51970.509553,
+      shape: (117087477445.60242, .000688),
+      orientation: (.001817, 98.684711, 38.053081),
+      phase: (67.077207, 41200067.400932),
+    );
+    final model = OrreryModel(
+      SystemMap(
+        name: system,
+        bodies: [
+          const SystemBody(id: 0, name: system, kind: BodyKind.star),
+          planet,
+        ],
+      ),
+    );
+    for (final (time, lat, lon) in [
+      (DateTime.utc(2026, 12, 24, 4, 53, 28), -25.222, -17.351),
+      (DateTime.utc(2026, 12, 24, 4, 58, 20), -25.228, -19.362),
+    ]) {
+      expect(_starAltitude(model, planet, time, lat, lon), closeTo(90, .5));
+    }
   });
 }

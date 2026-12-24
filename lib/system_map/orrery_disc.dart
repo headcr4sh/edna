@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:edna/galaxy_map/view/camera.dart';
+import 'package:edna/system_map/body_surface.dart';
 import 'package:edna/system_map/kepler_orbit.dart';
 import 'package:edna/system_map/system_body.dart';
 
@@ -112,6 +113,34 @@ final class OrreryDisc {
   }
 
   double distanceTo(Offset point) => localPoint(point).distance;
+
+  /// Invert the sphere sampling in body.frag, including the perspective
+  /// horizon and the off-axis stretch applied to the entire disc. Angles
+  /// are in radians, longitude measured eastwards from the rotating meridian.
+  ({Offset point, double facing})? surfacePoint(
+    SurfaceView view,
+    double latitude,
+    double longitude,
+  ) {
+    final delta = longitude - view.longitude;
+    final x = math.cos(latitude) * math.sin(delta);
+    final y = math.sin(latitude);
+    final depth = math.cos(latitude) * math.cos(delta);
+    final c = math.cos(view.latitude), s = math.sin(view.latitude);
+    final up = y * c - depth * s;
+    final towardEye = y * s + depth * c;
+    final k = view.perspective;
+    if (towardEye <= k) return null;
+    final east = Offset.fromDirection(view.roll);
+    final normal = east * x + Offset(east.dy, -east.dx) * up;
+    final w = 1 - k * towardEye;
+    final local = normal * (radius * math.sqrt(1 - k * k) / w);
+    final along = local.dx * _axis.dx + local.dy * _axis.dy;
+    return (
+      point: center + local + _axis * (along * (_stretch - 1)),
+      facing: (towardEye - k) / w,
+    );
+  }
 
   Offset localPoint(Offset point) {
     final delta = point - center;
