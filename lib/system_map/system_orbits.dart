@@ -1444,10 +1444,12 @@ class _OrbitLayout {
     final anchor = origin.translate(column.left, rowAbove);
     cells[node] = anchor;
     final bottom = anchor.dy + tile.below;
+    // A moon's satellites start beside the moon, even when a wider
+    // planet or a sibling's label determines the shared column width.
     final children = _placeGroup(
       satellites,
       horizontalOrbit
-          ? Offset(origin.dx + column.width, anchor.dy)
+          ? anchor.translate(tile.width - tile.left, 0)
           : Offset(origin.dx, bottom),
       orbitAxis,
       satelliteDepth,

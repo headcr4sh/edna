@@ -1138,6 +1138,57 @@ void main() {
     expect(find.byIcon(Icons.question_mark), findsNothing);
   });
 
+  testWidgets('a wide planet does not push a submoon away from its parent', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SystemOrbits(
+            system: 'Test',
+            bodies: [
+              const SystemBody(id: 0, name: 'Test', kind: BodyKind.star),
+              for (final id in [1, 2]) ...[
+                SystemBody(
+                  id: id,
+                  name: 'Test $id',
+                  kind: BodyKind.planet,
+                  radiusKm: id == 1 ? 68000 : 1700,
+                  parents: const [BodyParent('Star', 0)],
+                ),
+                SystemBody(
+                  id: id + 10,
+                  name: 'Test $id a',
+                  kind: BodyKind.planet,
+                  radiusKm: 900,
+                  parents: [BodyParent('Planet', id)],
+                ),
+                SystemBody(
+                  id: id + 20,
+                  name: 'Test $id a a',
+                  kind: BodyKind.planet,
+                  radiusKm: 500,
+                  parents: [BodyParent('Planet', id + 10)],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+    double x(int id) => tester
+        .getCenter(
+          find.descendant(
+            of: find.byKey(ValueKey('orbit-body-planet-$id')),
+            matching: find.byType(BodyGlyph),
+          ),
+        )
+        .dx;
+    expect(x(21), greaterThan(x(11)));
+    expect(x(21) - x(11), closeTo(x(22) - x(12), .001));
+    expect(x(21), lessThan(x(2)));
+  });
+
   testWidgets(
     'binary planets use a bracket and ordinary moons a straight line',
     (tester) async {
