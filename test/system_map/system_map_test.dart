@@ -1223,10 +1223,11 @@ void main() {
             plane.globalToLocal(tester.getTopLeft(text)) & tester.getSize(text);
         final ink = plane.globalToLocal(_labelInkTop(tester, text));
         final atmosphere = radius(above) * 1.43;
-        final padding = BodyBrackets.paddingFor(2 * atmosphere);
+        final padding =
+            BodyBrackets.paddingFor(2 * atmosphere, clearance: true) / 2;
         expect(
           ink.dy - center(above).dy,
-          closeTo(atmosphere + 2 * padding, 0.1),
+          closeTo(atmosphere + 3 * padding, 0.1),
         );
         expect(
           center(below).dy - radius(below) - label.bottom,
@@ -1823,10 +1824,11 @@ void main() {
         final label = find.descendant(of: body, matching: find.text('$id'));
         final box = tester.renderObject<RenderBox>(glyph);
         final top = box.globalToLocal(_labelInkTop(tester, label)).dy;
-        final padding = BodyBrackets.paddingFor(2 * atmosphereRadius);
+        final padding =
+            BodyBrackets.paddingFor(2 * atmosphereRadius, clearance: true) / 2;
         expect(
           top - box.size.height / 2,
-          closeTo(atmosphereRadius + 2 * padding, .01),
+          closeTo(atmosphereRadius + 3 * padding, .01),
         );
       }
       for (final id in [1, 5]) {
@@ -1892,7 +1894,7 @@ void main() {
     final size = tester.getRect(find.byType(BodyGlyph)).width;
     final radius = BodyGlyph.discRadius(BodyKind.planet, size);
     final stroke = _bracketStroke(tester, brackets);
-    expect(frame.width / 2 - radius * 1.43, closeTo(stroke, .01));
+    expect(frame.width / 2 - radius * 1.43, closeTo(2 * stroke, .01));
     final labelTop = _labelInkTop(tester, find.text('1')).dy;
     expect(labelTop - frame.bottom, closeTo(stroke, .01));
     final outline = find.byWidgetPredicate(

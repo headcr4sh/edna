@@ -1496,6 +1496,37 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('facility brackets leave one clear stroke inside the hit area', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_panel(stations: [_stations[2]]));
+    await tester.pumpAndSettle();
+    final marker = find.byType(FacilityMarker);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: tester.getCenter(marker));
+    addTearDown(mouse.removePointer);
+    await tester.pumpAndSettle();
+    final frame = find.descendant(
+      of: marker,
+      matching: find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.foregroundPainter is BodyBrackets,
+      ),
+    );
+    final span = tester.getSize(frame).width;
+    expect(
+      span,
+      closeTo(
+        FacilityMarker.iconSize + 4 * BodyBrackets.strokeWidth(span),
+        .01,
+      ),
+    );
+    expect(
+      tester.getCenter(frame),
+      offsetMoreOrLessEquals(tester.getCenter(marker)),
+    );
+    expect(tester.getSize(marker).width, FacilityMarker.extent);
+  });
+
   testWidgets('facilities fade with the connectors as the Orrery opens', (
     tester,
   ) async {

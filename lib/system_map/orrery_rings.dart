@@ -101,9 +101,6 @@ final class OrreryRings {
       0,
       w,
     ]);
-    final along = Offset(dx(x), dy(x)) * w - offset * (row(3, x) / focal);
-    bandAngle =
-        ((along.direction + math.pi / 2) % math.pi - math.pi / 2) * opacity;
   }
 
   final OrreryNode node;
@@ -113,7 +110,6 @@ final class OrreryRings {
   final OrreryLight? light;
   final _shadows = <Path>[];
   late final double opacity;
-  double bandAngle = 0;
   late final double _scale, _outer, _split;
   late final Offset _origin;
   late final Float64List _projection;

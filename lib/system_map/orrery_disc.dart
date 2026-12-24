@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:edna/galaxy_map/view/camera.dart';
+import 'package:edna/system_map/kepler_orbit.dart';
 import 'package:edna/system_map/system_body.dart';
 
 /// The perspective silhouette of a spherical body, in logical pixels.
@@ -117,4 +118,23 @@ final class OrreryDisc {
     final along = delta.dx * _axis.dx + delta.dy * _axis.dy;
     return delta + _axis * (along / _stretch - along);
   }
+}
+
+/// Shared by the apparent spin axis and the day/night boundary.
+({OrbitPoint right, OrbitPoint down}) discAxes(
+  ViewProjection view,
+  OrbitPoint towardEye,
+) {
+  final m = view.matrix;
+  // Rotate the camera's right and down vectors to face the planet. This
+  // also gives the correct phase away from the centre of the viewport.
+  final forward = (x: m[3], y: m[7], z: m[11]);
+  final bisector = towardEye - forward;
+  OrbitPoint tangent(OrbitPoint axis) =>
+      axis - bisector * (axis.dot(towardEye) / bisector.dot(towardEye));
+  final right =
+      tangent((x: m[0], y: m[4], z: m[8])) *
+      (view.size.aspectRatio / view.focalLength);
+  final down = tangent((x: m[1], y: m[5], z: m[9])) * (-1 / view.focalLength);
+  return (right: right, down: down);
 }

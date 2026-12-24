@@ -1,15 +1,17 @@
 import 'dart:math' as math;
 
+import 'package:edna/system_map/body_surface.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 const _landingGap = 1.0;
-const _landingStroke = 2.0;
+// Keep the tapered arc and the three port marks distinct on small moons.
+double _landingStroke(double inner) => math.min(2.0, inner * .095);
 const _landingStart = 115 * math.pi / 180;
 const _landingSweep = 200 * math.pi / 180;
 const _landingColour = Color(0xFF3BA7C5);
-const _ringAngle = -math.pi / 12;
+final _ringAngle = diagramSurface.roll;
 const _ringAspect = .36;
 
 /// Corner strokes shared by the diagram and the projected Orrery disc.
@@ -20,17 +22,19 @@ class BodyBrackets extends CustomPainter {
 
   static const _strokeRatio = .035;
 
-  static double _strokeWidth(double span) =>
+  static double strokeWidth(double span) =>
       (span * _strokeRatio).clamp(1.2, 1.8);
 
-  /// One stroke on each side. The stroke scales with the padded frame, so
-  /// account for both sides when computing it from the unpadded span.
-  static double paddingFor(double span) =>
-      _strokeWidth(span / (1 - 2 * _strokeRatio));
+  /// The stroke sits inside the frame. Planets and facilities leave one
+  /// more stroke clear. Solve for the width using the final padded span.
+  static double paddingFor(double span, {bool clearance = false}) {
+    final strokes = clearance ? 2 : 1;
+    return strokes * strokeWidth(span / (1 - 2 * strokes * _strokeRatio));
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
-    final stroke = _strokeWidth(size.shortestSide);
+    final stroke = strokeWidth(size.shortestSide);
     final bounds = (Offset.zero & size).deflate(stroke / 2);
     final arm = size.shortestSide * .18;
     final path = Path();
@@ -59,6 +63,8 @@ class BodyBrackets extends CustomPainter {
 class BodyGlyph extends StatelessWidget {
   const BodyGlyph({
     required this.kind,
+    this.body,
+    this.clock,
     this.subType,
     this.hasAtmosphere = false,
     this.landable = false,
@@ -69,6 +75,8 @@ class BodyGlyph extends StatelessWidget {
     super.key,
   });
 
+  final SystemBody? body;
+  final ValueNotifier<DateTime>? clock;
   final BodyKind kind;
   final String? subType;
   final bool hasAtmosphere;
@@ -120,8 +128,10 @@ class BodyGlyph extends StatelessWidget {
     SystemBody body,
     double size, {
     double schematicRings = 1,
+    double diagram = 0,
     BodyRing? highlightedRing,
-    double bandAngle = 0,
+    SurfaceView surfaceView = diagramSurface,
+    DateTime? time,
     void Function(Canvas, Offset, double)? shade,
   }) {
     canvas.save();
@@ -132,10 +142,13 @@ class BodyGlyph extends StatelessWidget {
       body.hasSurfaceAtmosphere,
       body.landable == true,
       schematicRings > 0 ? body.rings : const [],
+      body: body,
+      diagram: diagram,
       projected: true,
       ringOpacity: schematicRings,
       highlightedRing: highlightedRing,
-      bandAngle: bandAngle,
+      surfaceView: surfaceView,
+      time: time,
       shade: shade,
     ).paint(canvas, Size.square(size));
     canvas.restore();
@@ -158,10 +171,7 @@ class BodyGlyph extends StatelessWidget {
     // At most seven pixels for the atmosphere and four for the brackets.
     var margin = 11.0;
     if (body.kind == BodyKind.star) {
-      final glow = _starGlowExtent(radius, projected: true);
-      margin = body.subType?.toLowerCase().contains('black hole') == true
-          ? math.max(glow, radius * .15 + 1)
-          : glow;
+      margin = _starGlowExtent(radius, projected: true);
     }
     if (schematicRings && body.rings.any((ring) => !ring.isBelt)) {
       final size = radius / discRadius(body.kind, 1);
@@ -199,7 +209,7 @@ class BodyGlyph extends StatelessWidget {
     if (kind != BodyKind.planet) return (outline: disc, frame: disc);
     final frame = _atmosphereRadius(size);
     final outline = landable
-        ? frame + _landingGap + _landingStroke
+        ? frame + _landingGap + _landingStroke(frame + _landingGap)
         : hasAtmosphere
         ? frame
         : disc;
@@ -209,7 +219,7 @@ class BodyGlyph extends StatelessWidget {
   @override
   Widget build(final BuildContext context) {
     if (kind == BodyKind.barycentre) return const SizedBox.shrink();
-    return SizedBox(
+    final glyph = SizedBox(
       width: size,
       height: size,
       child: CustomPaint(
@@ -219,11 +229,14 @@ class BodyGlyph extends StatelessWidget {
           hasAtmosphere,
           landable,
           rings,
+          body: body,
+          clock: body?.rotationPeriodDays == null ? null : clock,
           highlightedRing: highlightedRing,
           hasSurfaceFacilities: hasSurfaceFacilities,
         ),
       ),
     );
+    return clock == null ? glyph : RepaintBoundary(child: glyph);
   }
 }
 
@@ -261,70 +274,37 @@ class _GlyphPainter extends CustomPainter {
     this.hasAtmosphere,
     this.landable,
     this.rings, {
+    this.body,
+    this.clock,
     this.projected = false,
+    this.diagram = 1,
     this.hasSurfaceFacilities = false,
     this.ringOpacity = 1,
     this.highlightedRing,
-    this.bandAngle = 0,
+    this.surfaceView = diagramSurface,
+    this.time,
     this.shade,
-  });
+  }) : super(
+         repaint: clock == null
+             ? bodyProgram
+             : Listenable.merge([bodyProgram, clock]),
+       );
 
+  final double diagram;
   final bool projected;
   final double ringOpacity;
   final BodyRing? highlightedRing;
-  final double bandAngle;
+  final SurfaceView surfaceView;
+  final DateTime? time;
   final void Function(Canvas, Offset, double)? shade;
+  final SystemBody? body;
+  final ValueNotifier<DateTime>? clock;
   final BodyKind kind;
   final String? subType;
   final bool hasAtmosphere;
   final bool landable;
   final bool hasSurfaceFacilities;
   final List<BodyRing> rings;
-
-  static Color _starColour(final String t) {
-    if (t.contains('black hole')) return const Color(0xFF111111);
-    if (t.contains('neutron')) return const Color(0xFFE6FAFF);
-    if (t.contains('white dwarf')) return const Color(0xFFF4F7FF);
-    return switch (t.isEmpty ? '' : t[0]) {
-      'o' => const Color(0xFF9BB0FF),
-      'b' => const Color(0xFFAABFFF),
-      'a' => const Color(0xFFCAD7FF),
-      'f' => const Color(0xFFF8F7FF),
-      'g' => const Color(0xFFFFF1C9),
-      'k' => const Color(0xFFFFC98A),
-      'm' => const Color(0xFFFF9C5B),
-      '' => const Color(0xFF8F9DA8),
-      _ => const Color(0xFFE06040),
-    };
-  }
-
-  static (Color, Color) _planetColours(final String t) {
-    if (t.contains('earth-like') || t.contains('earthlike')) {
-      return (const Color(0xFF3FA7D6), const Color(0xFF4CAF50));
-    }
-    if (t.contains('water world')) {
-      return (const Color(0xFF2B6CB0), const Color(0xFF63B3ED));
-    }
-    if (t.contains('ammonia')) {
-      return (const Color(0xFFD9A441), const Color(0xFF8C6A2E));
-    }
-    if (t.contains('gas giant')) {
-      return (const Color(0xFFC9A27E), const Color(0xFF8D6E52));
-    }
-    if (t.contains('icy')) {
-      return (const Color(0xFFDDF1F8), const Color(0xFF9CC6D6));
-    }
-    if (t.contains('rocky ice')) {
-      return (const Color(0xFFB8C8D0), const Color(0xFF7D8F99));
-    }
-    if (t.contains('metal-rich') || t.contains('metal rich')) {
-      return (const Color(0xFF8A6A5C), const Color(0xFF4A3830));
-    }
-    if (t.contains('high metal')) {
-      return (const Color(0xFFB98D63), const Color(0xFF6E5038));
-    }
-    return (const Color(0xFF9C8A78), const Color(0xFF5E5045));
-  }
 
   @override
   void paint(final Canvas canvas, final Size size) {
@@ -337,14 +317,13 @@ class _GlyphPainter extends CustomPainter {
       }
     }
 
-    final t = (subType ?? '').toLowerCase();
     final r = BodyGlyph.discRadius(kind, size.shortestSide);
-    final starColour = kind == BodyKind.star ? _starColour(t) : null;
+    final surface = bodySurface(kind, subType, body);
+    final starColour = kind == BodyKind.star ? surface.color : null;
     final halo = projected
         ? r + math.min(7.0, r * .43)
         : BodyGlyph._atmosphereRadius(size.shortestSide);
     if (starColour != null) {
-      final glow = t.contains('neutron') ? const Color(0xFF7FE7FF) : starColour;
       // A mask blur allocates a texture for the entire transformed path,
       // even when only a sliver of an oblique star is on screen.
       final extent = BodyGlyph._starGlowExtent(r, projected: projected);
@@ -354,11 +333,12 @@ class _GlyphPainter extends CustomPainter {
         Paint()
           ..shader = RadialGradient(
             colors: [
-              for (final alpha in const [.29, .23, .15, .076, .026, .006, 0.0])
-                glow.withValues(alpha: alpha),
+              for (final alpha in const [.52, .28, .13, .082, .026, .004, 0.0])
+                starColour.withValues(alpha: alpha),
             ],
             stops: [
-              for (var i = 0; i <= 6; i++) (r + extent * (i / 6)) / outer,
+              for (final t in const [0, .04, .13, .39, .58, .8, 1])
+                (r + extent * t) / outer,
             ],
           ).createShader(Rect.fromCircle(center: c, radius: outer)),
       );
@@ -397,44 +377,53 @@ class _GlyphPainter extends CustomPainter {
         ),
     ];
     _drawRings(canvas, c, bands, front: false);
-    if (starColour != null) {
-      circle(r, Paint()..color = starColour);
-      if (t.contains('black hole')) {
-        circle(
-          r * 1.15,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = math.min(2, r / 6)
-            ..color = EdnaTheme.orange,
-        );
-      }
+    final color = surface.color;
+    final shader = bodyProgram.value?.fragmentShader();
+    if (shader != null) {
+      final temperature = body?.temperatureK ?? 290;
+      shader
+        ..setFloat(0, c.dx)
+        ..setFloat(1, c.dy)
+        ..setFloat(2, r)
+        ..setFloat(3, surface.seed)
+        ..setFloat(4, surface.kind.index.toDouble())
+        ..setFloat(5, color.r)
+        ..setFloat(6, color.g)
+        ..setFloat(7, color.b)
+        ..setFloat(8, surfaceView.roll)
+        ..setFloat(9, starColour == null ? diagram : 0)
+        ..setFloat(10, ((335 - temperature) / 400).clamp(0.0, .35))
+        ..setFloat(11, surfaceView.latitude)
+        ..setFloat(
+          12,
+          surfaceView.longitude -
+              rotationAngle(body?.rotationPeriodDays, time ?? clock?.value),
+        )
+        ..setFloat(13, surfaceView.perspective);
+      circle(r, Paint()..shader = shader);
+      shader.dispose();
+    } else if (starColour != null) {
+      circle(r, Paint()..color = color);
     } else {
-      final (light, dark) = _planetColours(t);
-      final disc = Rect.fromCircle(center: c, radius: r);
       circle(
         r,
         Paint()
           ..shader = RadialGradient(
-            center: const Alignment(-0.4, -0.4),
-            colors: [light, dark],
-          ).createShader(disc),
+            colors: [color, Color.lerp(color, Colors.black, .16 * diagram)!],
+          ).createShader(Rect.fromCircle(center: c, radius: r)),
       );
-      if (t.contains('gas giant')) {
-        canvas.save();
-        canvas.clipPath(BodyGlyph.discPath(c, r));
-        canvas.translate(c.dx, c.dy);
-        canvas.rotate(bandAngle);
-        final band = Paint()..color = dark.withValues(alpha: 0.45);
-        for (var i = -2; i <= 2; i++) {
-          canvas.drawRect(
-            Rect.fromLTWH(-r, i * r * 0.4 - r * 0.07, 2 * r, r * 0.14),
-            band,
-          );
-        }
-        canvas.restore();
-      }
-      shade?.call(canvas, c, r);
     }
+    if (subType?.toLowerCase().contains('black hole') == true) {
+      final width = math.min(1.0, r / 30);
+      circle(
+        r - width / 2,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width
+          ..color = const Color(0xFF41464A),
+      );
+    }
+    if (starColour == null) shade?.call(canvas, c, r);
     _drawRings(canvas, c, bands, front: true);
     if (landable && starColour == null) {
       _drawLandingArc(canvas, c, halo + _landingGap);
@@ -448,11 +437,12 @@ class _GlyphPainter extends CustomPainter {
   ) {
     final start = center + Offset.fromDirection(_landingStart, inner);
     final path = Path()..moveTo(start.dx, start.dy);
+    final stroke = _landingStroke(inner);
     const segments = 32;
     for (var i = 1; i <= segments; i++) {
       final fraction = i / segments;
       final angle = _landingStart + _landingSweep * fraction;
-      final thickness = _landingStroke * math.sin(math.pi * fraction);
+      final thickness = stroke * math.sin(math.pi * fraction);
       final edge = center + Offset.fromDirection(angle, inner + thickness);
       path.lineTo(edge.dx, edge.dy);
     }
@@ -468,12 +458,12 @@ class _GlyphPainter extends CustomPainter {
     canvas.drawPath(path, paint);
     if (!hasSurfaceFacilities) return;
     // Three vertical bars rooted in the arc, just left of twelve o'clock.
-    paint.strokeWidth = (inner * .085).clamp(1.0, 2.0);
+    paint.strokeWidth = math.min(inner * .085, 2.0);
     for (final (x, height) in const [(-.55, .28), (-.4, .45), (-.25, .21)]) {
       final base = center + Offset(x, -math.sqrt(1 - x * x)) * inner;
       canvas.drawLine(
-        base.translate(0, -0.5),
-        base.translate(0, -height * inner),
+        base.translate(0, -stroke * .25),
+        base.translate(0, -height * inner - stroke),
         paint,
       );
     }
@@ -513,6 +503,7 @@ class _GlyphPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(final _GlyphPainter old) =>
+      old.body != body ||
       old.kind != kind ||
       old.subType != subType ||
       old.hasAtmosphere != hasAtmosphere ||

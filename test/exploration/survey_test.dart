@@ -2833,10 +2833,11 @@ void main() {
           Offset(0, baseline - EdnaTheme.fontSmall * .73),
         );
         final atmosphere = radius * 1.43;
-        final padding = BodyBrackets.paddingFor(2 * atmosphere);
+        final padding =
+            BodyBrackets.paddingFor(2 * atmosphere, clearance: true) / 2;
         expect(
           top.dy - axis('planet', 101).dy,
-          closeTo((atmosphere + 2 * padding) * scale, .1),
+          closeTo((atmosphere + 3 * padding) * scale, .1),
         );
         await tester.tap(target);
         await tester.pump(const Duration(milliseconds: 350));

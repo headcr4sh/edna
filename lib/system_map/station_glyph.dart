@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/facility_data.dart';
+import 'package:edna/system_map/body_glyph.dart';
 import 'package:edna/system_map/system_station.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/icarus_icons.dart';
@@ -201,17 +202,28 @@ class FacilityMarker extends StatelessWidget {
   Widget build(BuildContext context) {
     final color =
         preview ?? (hovered || selected ? Colors.white : StationGlyph.normal);
+    final frame =
+        iconSize + 2 * BodyBrackets.paddingFor(iconSize, clearance: true);
     final symbol = CustomPaint(
-      painter: _MarkerRim(
-        construction: site != null,
-        outpost: _outpost,
-        selected: selected,
-        hovered: hovered,
-      ),
+      painter: _MarkerRim(construction: site != null, outpost: _outpost),
       child: Center(
-        child: station != null
-            ? StationGlyph(station, size: _outpost ? 14 : iconSize, tint: color)
-            : StationGlyph.site(site, size: 12, tint: color),
+        child: SizedBox.square(
+          dimension: frame,
+          child: CustomPaint(
+            foregroundPainter: selected || hovered
+                ? BodyBrackets(selected ? EdnaTheme.orange : Colors.white)
+                : null,
+            child: Center(
+              child: station != null
+                  ? StationGlyph(
+                      station,
+                      size: _outpost ? 14 : iconSize,
+                      tint: color,
+                    )
+                  : StationGlyph.site(site, size: 12, tint: color),
+            ),
+          ),
+        ),
       ),
     );
     if (preview != null) return IgnorePointer(child: symbol);
@@ -234,13 +246,8 @@ class FacilityMarker extends StatelessWidget {
 }
 
 class _MarkerRim extends CustomPainter {
-  const _MarkerRim({
-    required this.construction,
-    required this.outpost,
-    required this.selected,
-    required this.hovered,
-  });
-  final bool construction, outpost, selected, hovered;
+  const _MarkerRim({required this.construction, required this.outpost});
+  final bool construction, outpost;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -269,33 +276,10 @@ class _MarkerRim extends CustomPainter {
         pen,
       );
     }
-    if (!selected && !hovered) return;
-    pen
-      ..strokeWidth = 1.35
-      ..color = selected ? EdnaTheme.orange : Colors.white;
-    for (final corner in [
-      rect.topLeft,
-      rect.topRight,
-      rect.bottomLeft,
-      rect.bottomRight,
-    ]) {
-      canvas.drawLine(
-        corner,
-        corner.translate(corner.dx == 0 ? 5 : -5, 0),
-        pen,
-      );
-      canvas.drawLine(
-        corner,
-        corner.translate(0, corner.dy == 0 ? 5 : -5),
-        pen,
-      );
-    }
   }
 
   @override
   bool shouldRepaint(_MarkerRim oldDelegate) =>
-      oldDelegate.selected != selected ||
-      oldDelegate.hovered != hovered ||
       oldDelegate.outpost != outpost ||
       oldDelegate.construction != construction;
 }

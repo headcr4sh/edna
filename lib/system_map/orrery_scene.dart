@@ -5,6 +5,7 @@ import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/galaxy_map/view/grid.dart';
 import 'package:edna/system_map/body_glyph.dart';
 import 'package:edna/system_map/body_markers.dart';
+import 'package:edna/system_map/body_surface.dart';
 import 'package:edna/system_map/kepler_orbit.dart';
 import 'package:edna/system_map/orrery_disc.dart';
 import 'package:edna/system_map/orrery_light.dart';
@@ -96,6 +97,8 @@ final class OrreryScene extends CustomPainter {
     this.positions,
     this.selected,
     Offset? pointer, {
+    this.time,
+    this.surfaceClock,
     this.markers = const BodyMarkers(),
     this.flightRoute = const [],
     this.surfaceHighlights = const {},
@@ -107,7 +110,11 @@ final class OrreryScene extends CustomPainter {
     this.progress = 1,
     this.orbitOpacity = 1,
     this.flyingToBody = false,
-  }) {
+  }) : super(
+         repaint: surfaceClock == null
+             ? bodyProgram
+             : Listenable.merge([bodyProgram, surfaceClock]),
+       ) {
     final viewport = Offset.zero & view.size;
     final minimum = <OrreryNode, double>{};
     final stars = OrreryLight.stars(positions);
@@ -183,6 +190,13 @@ final class OrreryScene extends CustomPainter {
             if (!viewport.inflate(reach).contains(bounds.center)) continue;
           }
         }
+        if (surfaceClock != null &&
+            viewport.inflate(symbol.outerRadius).contains(symbol.center)) {
+          surfaceTickMs = math.min(
+            surfaceTickMs,
+            surfaceIntervalMs(node.body, symbol.outerRadius),
+          );
+        }
         final light = illumination();
         _symbols.add((
           node: node,
@@ -208,6 +222,9 @@ final class OrreryScene extends CustomPainter {
   }
 
   final ViewProjection view;
+  final DateTime? time;
+  final ValueNotifier<DateTime>? surfaceClock;
+  int surfaceTickMs = 1000;
   final BodyMarkers markers;
   final List<SystemBody> flightRoute;
   final Map<int, Color> surfaceHighlights;
@@ -409,6 +426,36 @@ final class OrreryScene extends CustomPainter {
     }
   }
 
+  SurfaceView _surfaceView(OrreryNode node, OrreryDisc disc) {
+    final delta = view.frustum.eye - positions[node]!;
+    final distance = math.sqrt(delta.dot(delta));
+    if (distance == 0 || !distance.isFinite) return diagramSurface;
+    final eye = delta * (1 / distance);
+    final (:right, :down) = discAxes(view, eye);
+    final axes = node.equator;
+    final pole = axes.normal;
+    final roll = math.atan2(pole.dot(right), -pole.dot(down));
+    // The projected equator still determines longitude at a pole, where
+    // the direction of the projected spin axis alone is ambiguous.
+    final east = right * math.cos(roll) + down * math.sin(roll);
+    final longitude = math.atan2(east.dot(axes.q), east.dot(axes.p));
+    final offset =
+        (roll - diagramSurface.roll + math.pi) % (2 * math.pi) - math.pi;
+    return (
+      roll: diagramSurface.roll + offset * progress,
+      latitude: lerpDouble(
+        diagramSurface.latitude,
+        math.asin(pole.dot(eye).clamp(-1, 1)),
+        progress,
+      )!,
+      longitude: longitude * progress,
+      perspective: disc.enlarged
+          ? 0.0
+          : ((node.body.physicalRadiusKm ?? 0) / distance).clamp(0, .99999) *
+                progress,
+    );
+  }
+
   void _drawBody(Canvas canvas, _Symbol symbol) {
     final (:node, :disc, :rings, :light, depth: _) = symbol;
     final body = node.body;
@@ -465,8 +512,10 @@ final class OrreryScene extends CustomPainter {
       body,
       disc.radius / BodyGlyph.discRadius(body.kind, 1),
       schematicRings: schematic,
+      diagram: 1 - progress,
       highlightedRing: highlighted,
-      bandAngle: rings?.bandAngle ?? 0,
+      surfaceView: _surfaceView(node, disc),
+      time: surfaceClock?.value ?? time,
       shade: light?.paintSurface,
     );
     canvas.restore();

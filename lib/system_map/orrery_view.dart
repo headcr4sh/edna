@@ -96,12 +96,30 @@ class _OrreryViewState extends State<OrreryView>
   int _speed = 1;
   late final Ticker _ticker;
   late final Timer _clock;
+  final _surfaceClock = ValueNotifier(DateTime.now());
+  Timer? _surfaceTimer;
+  int _surfaceInterval = 1000;
+
+  // Keep the orbit calculation and controls at 1 Hz in real time.
+  void _scheduleSurface(int interval) {
+    if (_surfaceInterval == interval) return;
+    _surfaceTimer?.cancel();
+    _surfaceInterval = interval;
+    if (interval < 1000) {
+      _surfaceTimer = Timer.periodic(Duration(milliseconds: interval), (_) {
+        _surfaceClock.value = DateTime.now();
+      });
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (_speed == 1) setState(() => _time = DateTime.now().toUtc());
+      if (_speed == 1) {
+        setState(() => _time = DateTime.now().toUtc());
+        _surfaceClock.value = _time;
+      }
     });
     _ticker = createTicker((elapsed) {
       setState(() => _time = _start!.add(elapsed * _speed));
@@ -114,6 +132,7 @@ class _OrreryViewState extends State<OrreryView>
       _speed = speed;
       if (speed == 1) {
         _time = DateTime.now().toUtc();
+        _surfaceClock.value = _time;
       } else {
         _start = _time;
         _ticker.start();
@@ -123,6 +142,8 @@ class _OrreryViewState extends State<OrreryView>
 
   @override
   void dispose() {
+    _surfaceTimer?.cancel();
+    _surfaceClock.dispose();
     _clock.cancel();
     _ticker.dispose();
     _camera.dispose();
@@ -282,6 +303,10 @@ class _OrreryViewState extends State<OrreryView>
         positions,
         _model.match(selection?.body),
         _pointer,
+        time: _time,
+        surfaceClock: _speed == 1 && TickerMode.valuesOf(context).enabled
+            ? _surfaceClock
+            : null,
         markers: widget.markers,
         flightRoute: widget.flightRoute,
         surfaceHighlights: widget.surfaceHighlights,
@@ -296,6 +321,7 @@ class _OrreryViewState extends State<OrreryView>
         orbitOpacity: widget.orbitOpacity,
         flyingToBody: widget.focusRequest != null && widget.progress < 1,
       );
+      _scheduleSurface(scene.surfaceTickMs);
       final over = scene.hovered;
       syncBodyHover(
         widget.orrerySelected && over?.ring == null ? over?.node.body : null,
@@ -420,6 +446,7 @@ class _OrreryViewState extends State<OrreryView>
                   }
                 },
                 leadingIcon: BodyGlyph(
+                  body: node.body,
                   kind: node.body.kind,
                   subType: node.body.subType,
                   rings: node.body.rings,

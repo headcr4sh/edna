@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/system_map/body_glyph.dart';
 import 'package:edna/system_map/kepler_orbit.dart';
+import 'package:edna/system_map/orrery_disc.dart';
 import 'package:edna/system_map/orrery_model.dart';
 import 'package:edna/system_map/system_body.dart';
 
@@ -65,17 +66,7 @@ final class OrreryLight {
     final towardEye = eye * (1 / distance);
     final ratio = (radius / distance).clamp(0.0, 1.0);
     final limb = math.sqrt(1 - ratio * ratio);
-    final m = view.matrix;
-    // Rotate the camera's right and down vectors to face the planet. This
-    // also gives the correct phase away from the centre of the viewport.
-    final forward = (x: m[3], y: m[7], z: m[11]);
-    final bisector = towardEye - forward;
-    OrbitPoint tangent(OrbitPoint axis) =>
-        axis - bisector * (axis.dot(towardEye) / bisector.dot(towardEye));
-    final right =
-        tangent((x: m[0], y: m[4], z: m[8])) *
-        (view.size.aspectRatio / view.focalLength);
-    final down = tangent((x: m[1], y: m[5], z: m[9])) * (-1 / view.focalLength);
+    final (:right, :down) = discAxes(view, towardEye);
     final pen = shadowPaint();
     final softness = r < 12 ? 0.0 : math.min(7.0, r * .035);
     final accumulate = sources.length > 1 || softness > 0;

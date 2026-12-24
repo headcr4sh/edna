@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
@@ -8,6 +9,7 @@ import 'package:edna/system_map/belt_glyph.dart';
 import 'package:edna/system_map/body_details.dart';
 import 'package:edna/system_map/body_glyph.dart';
 import 'package:edna/system_map/body_markers.dart';
+import 'package:edna/system_map/body_surface.dart';
 import 'package:edna/system_map/body_tree.dart';
 import 'package:edna/system_map/orrery_scene.dart';
 import 'package:edna/system_map/orrery_view.dart';
@@ -97,6 +99,66 @@ class _SystemOrbitsState extends State<SystemOrbits>
   late final _motion = AnimationController(vsync: this, value: 1);
   _Pose? _target;
   late _Pose _from;
+
+  // One timer for the diagram. Only invalidate the glyphs that moved.
+  final _clocks = <SystemBody, ValueNotifier<DateTime>>{};
+  Timer? _timer;
+  final _visible = <ValueNotifier<DateTime>, int>{};
+
+  DateTime? _deadline;
+
+  void _scheduleNextTick(DateTime now) {
+    int? delay;
+    for (final entry in _visible.entries) {
+      final elapsed = now.difference(entry.key.value).inMilliseconds;
+      final remaining = elapsed < 0 ? 0 : entry.value - elapsed;
+      if (delay == null || remaining < delay) delay = remaining;
+    }
+    if (delay == null) {
+      _timer?.cancel();
+      _deadline = null;
+      return;
+    }
+    final wait = Duration(milliseconds: math.max(16, delay));
+    final deadline = now.add(wait);
+    if (_deadline != null && !deadline.isBefore(_deadline!)) return;
+    _timer?.cancel();
+    _deadline = deadline;
+    _timer = Timer(wait, _tick);
+  }
+
+  void _tick() {
+    _deadline = null;
+    final now = DateTime.now();
+    for (final entry in _visible.entries) {
+      final clock = entry.key;
+      final elapsed = now.difference(clock.value).inMilliseconds;
+      if (elapsed < 0 || elapsed >= entry.value - 1) clock.value = now;
+    }
+    _scheduleNextTick(now);
+  }
+
+  void _scheduleRotation(_OrbitLayout layout, _Pose pose, Size size) {
+    _visible.clear();
+    if (widget.orrery || !TickerMode.valuesOf(context).enabled) {
+      _timer?.cancel();
+      _deadline = null;
+      return;
+    }
+    for (final entry in layout.cells.entries) {
+      final body = entry.key.body;
+      final clock = _clocks[body];
+      if (clock == null) continue;
+      final center = entry.value * pose.scale + pose.offset;
+      final radius =
+          BodyGlyph.discRadius(body.kind, layout.tiles[entry.key]!.size) *
+          pose.scale;
+      if (!(Offset.zero & size).inflate(radius).contains(center)) continue;
+      _visible[clock] = surfaceIntervalMs(body, radius);
+    }
+    _scheduleNextTick(DateTime.now());
+  }
+
   late _Pose _fit;
   bool _automatic = true;
   late _Pose _dragStart;
@@ -157,6 +219,10 @@ class _SystemOrbitsState extends State<SystemOrbits>
 
   @override
   void dispose() {
+    _timer?.cancel();
+    for (final clock in _clocks.values) {
+      clock.dispose();
+    }
     _transition.dispose();
     _motion.dispose();
     super.dispose();
@@ -229,6 +295,19 @@ class _SystemOrbitsState extends State<SystemOrbits>
               body.kind == BodyKind.barycentre || body.countsForDiscovery,
         )
         .toList();
+    final rotating = bodies
+        .where(
+          (b) =>
+              b.rotationPeriodDays?.isFinite == true &&
+              b.rotationPeriodDays != 0,
+        )
+        .toSet();
+    for (final body in _clocks.keys.toSet().difference(rotating)) {
+      _clocks.remove(body)!.dispose();
+    }
+    for (final body in rotating) {
+      _clocks.putIfAbsent(body, () => ValueNotifier(DateTime.now()));
+    }
     final bodyCount = widget.bodyCount;
     final known = bodies.where((body) => body.countsForDiscovery).length;
     final tree = BodyTree.orbital(
@@ -334,6 +413,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
                     node,
                     layout.tiles[node]!,
                     _OrbitBody(
+                      clock: _clocks[node.body],
                       surfaceHighlight: widget.surfaceHighlights[node.body.id],
                       key: ValueKey(
                         'orbit-body-${node.body.kind.name}-'
@@ -410,6 +490,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
                     layout.bounds,
                     area,
                   );
+            _scheduleRotation(layout, pose, size);
             final phase = _reduceMotion
                 ? (widget.orrery ? 1.0 : 0.0)
                 : _transition.value;
@@ -729,25 +810,14 @@ class _OrbitLayout {
     final clip = Path()
       ..fillType = PathFillType.evenOdd
       ..addRect((Offset.zero & size).inflate(1));
-    void exclude(Offset center, _OrbitTile tile) {
-      clip.addRect(
-        center.translate(-tile.labelSize.width / 2, tile.labelTop) &
-            tile.labelSize,
-      );
-    }
-
+    // Only translucent discs need a cutout. Label outlines mask the
+    // connectors along the glyphs, leaving the line visible between them.
     cells.forEach((node, center) {
-      final tile = tiles[node]!;
-      exclude(center, tile);
-      // The connector ends at the centre, even for translucent previews.
       if (node.body.edsmOnly) {
-        final radius = BodyGlyph.discRadius(node.body.kind, tile.size);
+        final radius = BodyGlyph.discRadius(node.body.kind, tiles[node]!.size);
         clip.addOval(Rect.fromCircle(center: center, radius: radius));
       }
     });
-    for (final belt in belts) {
-      exclude(belt.cell, belt.tile);
-    }
     return clip;
   }
 
@@ -996,6 +1066,7 @@ class _OrbitLayout {
           above: node.body.kind == BodyKind.star ? size / 2 : top,
           width: math.max(size, 2 * radius),
           glyphBounds: Size.square(2 * radii.frame),
+          clearance: node.body.kind == BodyKind.planet,
         );
       });
 
@@ -1026,12 +1097,16 @@ class _OrbitLayout {
     required double above,
     required double width,
     required Size glyphBounds,
+    bool clearance = false,
     bool hasSurfaceFacilities = false,
   }) {
-    final labelGap = BodyBrackets.paddingFor(glyphBounds.shortestSide);
+    final padding = BodyBrackets.paddingFor(
+      glyphBounds.shortestSide,
+      clearance: clearance,
+    );
     final brackets = Size(
-      glyphBounds.width + 2 * labelGap,
-      glyphBounds.height + 2 * labelGap,
+      glyphBounds.width + 2 * padding,
+      glyphBounds.height + 2 * padding,
     );
     final base = DefaultTextStyle.of(context).style.merge(_bodyLabelStyle);
     final style = MediaQuery.boldTextOf(context)
@@ -1051,6 +1126,7 @@ class _OrbitLayout {
     final baseline = painter.computeDistanceToActualBaseline(
       TextBaseline.alphabetic,
     );
+    final labelGap = BodyBrackets.strokeWidth(brackets.shortestSide);
     final labelTop = brackets.height / 2 + labelGap + fontSize * .73 - baseline;
     final below =
         labelTop +
@@ -1355,8 +1431,6 @@ class _OrbitLines extends CustomPainter {
       ..color = FacilityMarker.lineColor.withValues(alpha: opacity)
       ..strokeWidth = 1
       ..style = PaintingStyle.stroke;
-    // Keep connectors out of the gaps between letters as well. The grid
-    // and star glow behind the text are unaffected.
     canvas.save();
     canvas.clipPath(layout.lineClip, doAntiAlias: false);
     canvas.drawPath(layout.lines, paint);
@@ -1369,7 +1443,9 @@ class _OrbitLines extends CustomPainter {
 }
 
 class _OrbitBody extends StatelessWidget {
+  final ValueNotifier<DateTime>? clock;
   const _OrbitBody({
+    this.clock,
     super.key,
     required this.node,
     required this.tile,
@@ -1462,6 +1538,8 @@ class _OrbitBody extends StatelessWidget {
                   : band != null
                   ? BeltGlyph(band)
                   : BodyGlyph(
+                      clock: clock,
+                      body: body,
                       kind: body.kind,
                       subType: body.subType,
                       hasAtmosphere: body.hasSurfaceAtmosphere,
