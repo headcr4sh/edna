@@ -8,6 +8,7 @@ import 'package:edna/input/game_action.dart' show GameAction;
 import 'package:edna/frontier/frontier_auth.dart' show AuthTransport;
 import 'package:edna/data/remote_data.dart' show DataChannel;
 import 'package:edna/galaxy_map/galaxy_cell_changes.dart';
+import 'package:edna/network/game_state_sync.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -87,6 +88,7 @@ class WebClientConnection extends ChangeNotifier
   /// What this browser proves it was paired by, `null` before pairing.
   String? get token => _token;
   WebSocketChannel? _channel;
+  final GameStateReceiver _gameState = GameStateReceiver();
   bool _closed = false;
   int _generation = 0;
   final ValueNotifier<AuthStateMessage?> _authState =
@@ -217,12 +219,14 @@ class WebClientConnection extends ChangeNotifier
             host: origin.host,
             port: origin.hasPort ? origin.port : null,
             path: '/',
+            queryParameters: GameStateSync.query,
           ),
         );
         _channel = channel;
         await channel.ready;
         channel.sink.add(WebAuthMessage(_token!).encode());
         channel.sink.add(DeviceNameMessage(_name, os: 'web').encode());
+        channel.sink.add(_gameState.request());
         final done = Completer<void>();
         channel.stream.listen(
           (final message) {
@@ -271,6 +275,15 @@ class WebClientConnection extends ChangeNotifier
 
   void _handleMessage(final Object? message) {
     if (message is! String) return;
+    if (GameStateReceiver.isDelta(message)) {
+      final json = _gameState.apply(message);
+      if (json == null) {
+        _channel?.sink.add(_gameState.request());
+      } else if (GameStateMessage.fromJson(json) case final state?) {
+        onGameState?.call(state);
+      }
+      return;
+    }
     final name = DeviceNameMessage.tryDecode(message);
     if (name != null) {
       serverName = name.name;

@@ -10,6 +10,7 @@ import 'package:edna/input/game_action.dart' show GameAction;
 import 'package:edna/frontier/frontier_auth.dart' show AuthTransport;
 import 'package:edna/data/remote_data.dart' show DataChannel;
 import 'package:edna/galaxy_map/galaxy_cell_changes.dart';
+import 'package:edna/network/game_state_sync.dart';
 import 'package:edna/network/protocol.dart'
     show
         HostileRequestMessage,
@@ -408,8 +409,8 @@ class LocalPlayerJournalEventRecordSource
 /// [requestLogin] and `Protocol`. Both are done on the server because that is
 /// the machine the game and the login run on.
 ///
-/// The server sends the complete state of the game, see [GameStateMessage], on
-/// connecting and after every change. It is handed to [onGameState], which gets
+/// The server sends the state of the game, see [GameStateMessage], on connecting
+/// and what changes from then on, see [GameStateSync]. The state is handed to [onGameState], which gets
 /// `null` while the server cannot be reached. Player journal events are never
 /// sent, so [stream] is empty.
 class WebsocketPlayerJournalEventRecordSource
@@ -428,6 +429,7 @@ class WebsocketPlayerJournalEventRecordSource
   final EdnaTrust _trust;
   final void Function(GameStateMessage? state)? _onGameState;
   WebSocket? _socket;
+  final GameStateReceiver _gameState = GameStateReceiver();
 
   /// Used for every connection to this server: presents the certificate of
   /// this instance and accepts nothing but the certificate of the server this
@@ -591,6 +593,7 @@ class WebsocketPlayerJournalEventRecordSource
         _trust.addListener(_sendDeviceName);
         _lastSentName = null;
         _sendDeviceName();
+        socket.add(_gameState.request());
         serverConnectionIssue.value = null;
         debugPrint(
           'Connected to generic WebSocket E.D.N.A provider at wss://$_host:$_port',
@@ -656,7 +659,13 @@ class WebsocketPlayerJournalEventRecordSource
       try {
         // E.D.N.A. servers only speak TLS, and only with paired clients.
         final socket = await WebSocket.connect(
-          Uri(scheme: 'wss', host: at.host, port: at.port).toString(),
+          Uri(
+            scheme: 'wss',
+            host: at.host,
+            port: at.port,
+            path: '/',
+            queryParameters: GameStateSync.query,
+          ).toString(),
           customClient: pinned.client,
         );
         if (at.host != _host || at.port != _port) {
@@ -690,6 +699,16 @@ class WebsocketPlayerJournalEventRecordSource
 
   void _handleMessage(final Object? message) {
     if (message is! String) {
+      return;
+    }
+    if (GameStateReceiver.isDelta(message)) {
+      final json = _gameState.apply(message);
+      if (json == null) {
+        _socket?.add(_gameState.request());
+      } else if (GameStateMessage.fromJson(json) case final state?) {
+        _hasGameState = true;
+        _onGameState?.call(state);
+      }
       return;
     }
     final serverName = DeviceNameMessage.tryDecode(message);

@@ -13,10 +13,12 @@ import 'package:edna/player_journal/status.dart' show Status;
 /// `WebsocketPlayerJournalEventRecordSource` on the client side).
 ///
 /// Both directions of the connection carry text messages:
-///  * server to client: [GameStateMessage]s, the complete state of the game -
-///    sent on connecting and after every change - and [AuthStateMessage]s, the
-///    state of the Frontier login of the server. Player journal events are not
-///    sent: clients never see them, only the state they lead to.
+///  * server to client: the state of the game ([GameStateMessage]) - what the
+///    client does not have yet on connecting, then what changes, see
+///    `GameStateSync`; clients of older versions get all of it every time -
+///    and [AuthStateMessage]s, the state of the Frontier login of the server.
+///    Player journal events are not sent: clients never see them, only the
+///    state they lead to.
 ///  * client to server: [KeyPressMessage]s, asking the server to trigger an
 ///    action for the player. The server resolves the action against the key
 ///    bindings of the machine Elite Dangerous runs on and emits the key press
@@ -314,9 +316,9 @@ final class AuthRequestMessage {
 /// The complete state of the game, as an E.D.N.A. server knows it right now.
 ///
 /// Clients never see the player journal events themselves. They receive this
-/// message on connecting and again after every change, so a client which
-/// starts late shows the same ship and session state as the server without
-/// having to replay anything.
+/// state on connecting and its changes from then on (see `GameStateSync`), so a
+/// client which starts late shows the same ship and session state as the server
+/// without having to replay anything.
 ///
 /// [journal] holds, per journal event type (e.g. `Location`), the latest
 /// document of that type the server has seen - only the types the user
@@ -396,7 +398,9 @@ final class GameStateMessage {
   final Map<String, Map<String, dynamic>> journal;
 
   /// This message as a text message for the WebSocket connection.
-  String encode() => jsonEncode(<String, Object?>{
+  String encode() => jsonEncode(toJson());
+
+  Map<String, Object?> toJson() => <String, Object?>{
     Protocol.typeField: Protocol.gameStateType,
     Protocol.loadingField: loading,
     Protocol.runningField: running,
@@ -418,7 +422,7 @@ final class GameStateMessage {
     if (gameVersion != null) 'gameVersion': gameVersion,
     if (chat != null && chat!.isNotEmpty) 'chat': chat,
     if (sections.isNotEmpty) Protocol.sectionsField: sections,
-  });
+  };
 
   /// Decodes [text], `null` if it is not a game state - which includes journal
   /// events, the messages of other types and states which are incomplete.
@@ -428,6 +432,11 @@ final class GameStateMessage {
         decoded[Protocol.typeField] != Protocol.gameStateType) {
       return null;
     }
+    return fromJson(decoded);
+  }
+
+  /// The state [decoded] describes, see [toJson]; `null` if it is incomplete.
+  static GameStateMessage? fromJson(final Map<String, Object?> decoded) {
     final loading = decoded[Protocol.loadingField];
     final running = decoded[Protocol.runningField];
     final statusFields = decoded[Protocol.statusField];

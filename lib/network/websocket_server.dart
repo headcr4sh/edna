@@ -1,4 +1,5 @@
 import 'package:edna/network/service_health.dart' show ServiceHealth;
+import 'package:edna/network/game_state_sync.dart';
 import 'package:edna/network/remote_image_server.dart';
 import 'package:edna/network/device_os.dart'
     show ednaOperatingSystem, normalizeOperatingSystem;
@@ -75,8 +76,8 @@ class PairingSession {
 /// Tells E.D.N.A. client instances the complete state of the game.
 ///
 /// The state is what [SessionStorage] and [PlayerJournal] hold here, which
-/// this instance folds from the player journal. It is sent to every client on
-/// connecting and whenever it changes, see [GameStateMessage]; the journal
+/// this instance folds from the player journal. Every client gets it on
+/// connecting and what changes from then on, see [GameStateSync]; the journal
 /// events themselves never leave this instance.
 ///
 /// Clients can send actions back, which this instance triggers in Elite
@@ -110,8 +111,17 @@ class WebsocketServer {
   /// How many browsers are connected but have not said who they are yet.
   int get browsersConnecting => _unauthenticatedBrowsers;
 
-  void _track(final WebSocket socket, final String fingerprint) {
+  /// The clients which want deltas of the game state, see [GameStateSync], and
+  /// whether they were sent the state these start from.
+  final Map<WebSocket, bool> _deltaClients = {};
+
+  void _track(
+    final WebSocket socket,
+    final String fingerprint, {
+    required final bool deltas,
+  }) {
     _clients.add(socket);
+    if (deltas) _deltaClients[socket] = false;
     _gameStateTimer ??= Timer.periodic(
       const Duration(seconds: 5),
       (final _) => _broadcastGameState(),
@@ -127,10 +137,13 @@ class WebsocketServer {
 
   void _untrack(final WebSocket socket) {
     final known = _clients.remove(socket);
+    _deltaClients.remove(socket);
     if (_clients.isEmpty) {
       _gameStateTimer?.cancel();
       _gameStateTimer = null;
-      _lastGameState = null;
+      _pendingGameState?.cancel();
+      _pendingGameState = null;
+      _gameState.clear();
       unawaited(_galaxyCellSubscription?.cancel());
       _galaxyCellSubscription = null;
     }
@@ -158,9 +171,14 @@ class WebsocketServer {
   StreamSubscription<Set<int>>? _galaxyScanSubscription;
   StreamSubscription<String>? _edsmSubscription;
 
-  /// The last game state sent to the clients, encoded, so that unchanged states
-  /// are not sent again.
-  String? _lastGameState;
+  /// The last game state sent to the clients, so that only what changed is
+  /// sent again.
+  final GameStateSender _gameState = GameStateSender();
+
+  /// Waits for further changes before the game state is sent, see
+  /// [_broadcastGameState].
+  Timer? _pendingGameState;
+  static const Duration _gameStateDelay = Duration(milliseconds: 100);
 
   /// The IPv4 addresses this instance advertised to the local network.
   List<String> _advertisedAddresses = const <String>[];
@@ -397,7 +415,11 @@ class WebsocketServer {
         }
         try {
           final socket = await WebSocketTransformer.upgrade(request);
-          _track(socket, client.fingerprint);
+          _track(
+            socket,
+            client.fingerprint,
+            deltas: GameStateSync.isRequestedBy(request.uri),
+          );
           debugPrint(
             'E.D.N.A. WS: client connected: ${request.connectionInfo?.remoteAddress.address}',
           );
@@ -522,9 +544,12 @@ class WebsocketServer {
       socket,
       DeviceNameMessage(_lastDeviceName!, os: ednaOperatingSystem()).encode(),
     );
-    final state = currentGameState().encode();
-    if (_clients.length == 1) _lastGameState = state;
-    _sendTo(socket, state);
+    // A client which wants deltas asks for the state, see [_syncGameState].
+    if (!_deltaClients.containsKey(socket)) {
+      final state = currentGameState();
+      _publishGameState(state, except: socket);
+      _sendTo(socket, state.encode());
+    }
     final authState = _lastAuthState;
     if (authState != null) {
       _sendTo(socket, authState.encode());
@@ -712,7 +737,11 @@ class WebsocketServer {
         fingerprint = candidate;
         timer.cancel();
         stopWaiting();
-        _track(socket, candidate);
+        _track(
+          socket,
+          candidate,
+          deltas: GameStateSync.isRequestedBy(request.uri),
+        );
         debugPrint('E.D.N.A. WS: web browser connected');
         _greet(socket);
       },
@@ -895,6 +924,10 @@ class WebsocketServer {
     if (message is! String) {
       return;
     }
+    if (GameStateSync.tryDecodeRequest(message) case final have?) {
+      _syncGameState(socket, have);
+      return;
+    }
     final dataRequest = DataRequestMessage.tryDecode(message);
     if (dataRequest != null) {
       unawaited(_answerData(dataRequest, socket));
@@ -1060,20 +1093,50 @@ class WebsocketServer {
     );
   }
 
-  /// Sends the current game state to every client, unless it is what they
-  /// already have.
+  /// Sends the clients what changed in the game state. One event of the game
+  /// is often told several times, by the journal, the status file and the
+  /// features following them: they are sent together.
   void _broadcastGameState() {
     // The full visit history alone can be several MB. Avoid building it
     // on every journal notification when nobody is listening.
     if (!isRunning || _clients.isEmpty) return;
-    final message = currentGameState().encode();
-    if (message == _lastGameState) {
-      return;
-    }
-    _lastGameState = message;
+    _pendingGameState ??= Timer(_gameStateDelay, () {
+      _pendingGameState = null;
+      if (isRunning && _clients.isNotEmpty) {
+        _publishGameState(currentGameState());
+      }
+    });
+  }
+
+  /// Brings every client but [except] to [state], unless it is what they
+  /// already have.
+  void _publishGameState(
+    final GameStateMessage state, {
+    final WebSocket? except,
+  }) {
+    final delta = _gameState.update(state.toJson());
+    if (delta == null) return;
+    String? complete;
     for (final client in _clients.toList()) {
-      _sendTo(client, message);
+      if (client == except) continue;
+      switch (_deltaClients[client]) {
+        case true:
+          _sendTo(client, delta);
+        case null:
+          _sendTo(client, complete ??= state.encode());
+        case false:
+        // Has not asked for the state yet.
+      }
     }
+  }
+
+  /// Sends [socket] the blocks of the game state it does not [have], and from
+  /// now on what changes.
+  void _syncGameState(final WebSocket socket, final Map<String, String> have) {
+    if (!_deltaClients.containsKey(socket)) return;
+    _publishGameState(currentGameState(), except: socket);
+    _deltaClients[socket] = true;
+    _sendTo(socket, _gameState.answer(have));
   }
 
   void _broadcastGalaxyUpdate(final GalaxyCellsMessage update) {
@@ -1165,7 +1228,10 @@ class WebsocketServer {
     PlayerJournal().removeListener(_broadcastGameState);
     _gameStateTimer?.cancel();
     _gameStateTimer = null;
-    _lastGameState = null;
+    _pendingGameState?.cancel();
+    _pendingGameState = null;
+    _gameState.clear();
+    _deltaClients.clear();
     onActionRequest = null;
     onAuthRequest = null;
     onAuthCallback = null;

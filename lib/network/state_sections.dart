@@ -27,9 +27,9 @@ final class StateSection {
 /// clients ignore blocks they do not know, servers leave out blocks they do
 /// not have.
 ///
-/// Game states are only sent when they changed, and as a whole: a block
-/// should stay small - a few dozen kilobytes. Large data (a whole market, a
-/// long route) needs deltas, which this does not do.
+/// Clients are only sent what changed in a block, see `GameStateSync`, but all
+/// blocks are built for every comparison, and older clients get them as a
+/// whole: a block should stay small - a few dozen kilobytes.
 class StateSections {
   StateSections();
 
