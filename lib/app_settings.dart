@@ -29,7 +29,7 @@ import 'package:edna/window/overlay_panel.dart'
         defaultOverlayAppearance,
         maxOverlayOpacity,
         minOverlayOpacity;
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable, kDebugMode;
 import 'package:material_ui/material_ui.dart'
     show ChangeNotifier, Locale, ValueNotifier;
 import 'package:logger/logger.dart' show Logger;
@@ -139,6 +139,9 @@ const settingsSecretKeys = [
 ];
 
 class EdnaAppSettings with ChangeNotifier {
+  /// Only debug builds may publish game data, even with saved opt-ins.
+  static const communityUploads = kDebugMode;
+
   static final EdnaAppSettings _instance = EdnaAppSettings._internal();
 
   factory EdnaAppSettings() => _instance;
@@ -344,7 +347,9 @@ class EdnaAppSettings with ChangeNotifier {
   set ravenApiKey(final String? value) => _secret(_ravenApiKey, value?.trim());
 
   bool get ravenSync =>
-      _isInitialized && (_preferences.getBool(_ravenSyncKey) ?? false);
+      communityUploads &&
+      _isInitialized &&
+      (_preferences.getBool(_ravenSyncKey) ?? false);
 
   set ravenSync(final bool value) {
     if (!_isInitialized || value == ravenSync) return;
@@ -733,6 +738,7 @@ class EdnaAppSettings with ChangeNotifier {
   /// Never on without an Inara API key: nothing goes to Inara without one,
   /// whatever was switched on before the key was removed.
   bool get inaraSendData =>
+      communityUploads &&
       _isInitialized &&
       (inaraApiKey?.isNotEmpty ?? false) &&
       (_preferences.getBool(_inaraSendDataKey) ?? false);
@@ -848,6 +854,7 @@ class EdnaAppSettings with ChangeNotifier {
   /// Never on without an EDSM API key: nothing goes to EDSM without one,
   /// whatever was switched on before the key was removed.
   bool get edsmSendData =>
+      communityUploads &&
       _isInitialized &&
       (edsmApiKey?.isNotEmpty ?? false) &&
       _edsmSendDataStored;
@@ -1051,7 +1058,7 @@ class EdnaAppSettings with ChangeNotifier {
   /// Whether a server instance sends the journal events EDAstro collects -
   /// organisms scanned, fleet carriers - to it, see `EdastroUpload`. Off
   /// until the player turns it on.
-  bool get edastroSendData => _isInitialized
+  bool get edastroSendData => communityUploads && _isInitialized
       ? _preferences.getBool(_edastroSendDataKey) ?? false
       : false;
 
@@ -1144,8 +1151,9 @@ class EdnaAppSettings with ChangeNotifier {
     );
   }
 
-  bool get eddnSendData =>
-      _isInitialized ? _preferences.getBool(_eddnSendDataKey) ?? false : false;
+  bool get eddnSendData => communityUploads && _isInitialized
+      ? _preferences.getBool(_eddnSendDataKey) ?? false
+      : false;
 
   /// Since when [eddnSendData] is on: older events are not sent.
   DateTime? get eddnSendDataSince => _isInitialized

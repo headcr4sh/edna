@@ -257,6 +257,8 @@ const Map<String, String> deSettings = {
       'Nennt die Commander, mit denen du gekämpft hast',
   'Inara sends them a friend request':
       'Inara schickt ihnen eine Freundschaftsanfrage',
+  'Look up commander profiles with your Inara API key.':
+      'Mit deinem Inara-API-Schlüssel kannst du Kommandantenprofile abrufen.',
   'Inara Profile': 'Inara-Profil',
   'Not asked yet': 'Noch nicht abgefragt',
   'Expert': 'Experte',

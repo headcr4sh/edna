@@ -252,6 +252,8 @@ const Map<String, String> frSettings = {
   'Names the commanders you fought':
       'Nomme les commandants que vous avez combattus',
   'Inara sends them a friend request': 'Inara leur envoie une demande d’ami',
+  'Look up commander profiles with your Inara API key.':
+      'Consultez les profils des commandants avec votre clé API Inara.',
   'Inara Profile': 'Profil Inara',
   'Not asked yet': 'Pas encore demandé',
   'Expert': 'Expert',

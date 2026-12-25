@@ -220,7 +220,7 @@ class InaraApi {
     if (events.isEmpty || apiKey.isEmpty || !ExternalAccess.allowed) {
       return const <InaraReply>[];
     }
-    if (readOnly &&
+    if ((!EdnaAppSettings.communityUploads || readOnly) &&
         !events.every((final event) => inaraEventReads(event.name))) {
       debugPrint(
         'E.D.N.A. Inara: a batch which writes is not sent with a read-only '

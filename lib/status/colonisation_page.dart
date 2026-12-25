@@ -1069,19 +1069,20 @@ class _RavenProjectActionState extends State<_RavenProjectAction> {
               ),
             ),
           ),
-          Visibility(
-            visible: canRegister,
-            maintainSize: true,
-            maintainAnimation: true,
-            maintainState: true,
-            child: TextButton.icon(
-              key: const ValueKey('raven-register'),
-              style: style,
-              onPressed: canRegister ? _register : null,
-              icon: const Icon(Icons.add, size: 16),
-              label: Text(tr('Register with Raven')),
+          if (EdnaAppSettings.communityUploads)
+            Visibility(
+              visible: canRegister,
+              maintainSize: true,
+              maintainAnimation: true,
+              maintainState: true,
+              child: TextButton.icon(
+                key: const ValueKey('raven-register'),
+                style: style,
+                onPressed: canRegister ? _register : null,
+                icon: const Icon(Icons.add, size: 16),
+                label: Text(tr('Register with Raven')),
+              ),
             ),
-          ),
         ],
       );
     },

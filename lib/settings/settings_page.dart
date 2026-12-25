@@ -314,26 +314,28 @@ class _SettingsPageState extends State<SettingsPage> {
               credits: [_credit('elitedangerous.com')],
               build: _frontierPanels,
             ),
-          // Only a server instance reads the journal and is therefore the
-          // one which reports it to inara.cz, see `Inara`.
           if (server)
             PreferenceCategory(
               id: 'inara',
               icon: Icons.hub_outlined,
               title: 'Inara',
-              subtitle: tr('Profile & Commander Log'),
-              explanation: tr(
-                'Inara is the companion website of many commanders: profiles, '
-                'squadrons, engineers and markets. With your API key '
-                'E.D.N.A. shows your profile and can keep your log there up '
-                'to date.',
-              ),
+              subtitle: EdnaAppSettings.communityUploads
+                  ? tr('Profile & Commander Log')
+                  : tr('Inara Profile'),
+              explanation: !EdnaAppSettings.communityUploads
+                  ? tr('Look up commander profiles with your Inara API key.')
+                  : tr(
+                      'Inara is the companion website of many commanders: profiles, '
+                      'squadrons, engineers and markets. With your API key '
+                      'E.D.N.A. shows your profile and can keep your log there up '
+                      'to date.',
+                    ),
               credits: [_credit('inara.cz')],
               build: _inaraPanels,
             ),
           // Only a server instance reads the journal and knows its commander,
           // the one an EDSM key has to belong to, see `EdsmAccount`.
-          if (server)
+          if (server && EdnaAppSettings.communityUploads)
             PreferenceCategory(
               id: 'edsm',
               icon: Icons.public,
@@ -347,7 +349,7 @@ class _SettingsPageState extends State<SettingsPage> {
               credits: [_credit('edsm.net')],
               build: _edsmPanels,
             ),
-          if (server)
+          if (server && EdnaAppSettings.communityUploads)
             PreferenceCategory(
               id: 'ravencolonial',
               icon: Icons.construction_outlined,
@@ -376,7 +378,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           // Only a server instance reads the journal: it is the one which
           // sends to EDDN, see `EddnUpload`.
-          if (server)
+          if (server && EdnaAppSettings.communityUploads)
             PreferenceCategory(
               id: 'eddn',
               icon: Icons.share_outlined,
@@ -999,12 +1001,14 @@ class _SettingsPageState extends State<SettingsPage> {
               ? tr('Configured')
               : tr('Not configured'),
           description: Text(
-            tr(
-              'inara.cz hands out an API key on the account page '
-              'there. E.D.N.A. asks and reports with that key - it has '
-              'nothing to do with the Frontier login. Without a '
-              'key nothing is fetched and nothing is sent.',
-            ),
+            !EdnaAppSettings.communityUploads
+                ? tr('Key from your account page at inara.cz')
+                : tr(
+                    'inara.cz hands out an API key on the account page '
+                    'there. E.D.N.A. asks and reports with that key - it has '
+                    'nothing to do with the Frontier login. Without a '
+                    'key nothing is fetched and nothing is sent.',
+                  ),
           ),
           onTap: () => _showTextDialog(
             title: tr('Inara API Key'),
@@ -1024,57 +1028,60 @@ class _SettingsPageState extends State<SettingsPage> {
             title: tr('Inara Profile'),
             value:
                 Inara().profile ?? Inara().profileError ?? tr('Not asked yet'),
-            description: _MatchNote(
-              match: Inara().commanderMatch,
-              text: Inara().commanderMatch.describe(
-                'Inara',
-                journal: Inara().commanderName,
-                account: Inara().accountCommander,
-              ),
-              hint: tr(
-                'The account the key belongs to. Its commander '
-                'has to be the one of the journal, or nothing '
-                'is sent. Inara is asked while sending is on, or when tapped here; an answer is kept for eight hours.',
-              ),
-            ),
+            description: !EdnaAppSettings.communityUploads
+                ? null
+                : _MatchNote(
+                    match: Inara().commanderMatch,
+                    text: Inara().commanderMatch.describe(
+                      'Inara',
+                      journal: Inara().commanderName,
+                      account: Inara().accountCommander,
+                    ),
+                    hint: tr(
+                      'The account the key belongs to. Its commander '
+                      'has to be the one of the journal, or nothing '
+                      'is sent. Inara is asked while sending is on, or when tapped here; an answer is kept for eight hours.',
+                    ),
+                  ),
             onTap: () => unawaited(Inara().refreshProfile()),
           ),
         ),
       ],
     ),
-    PreferenceGroup(
-      title: tr('Sharing'),
-      children: [
-        _SettingTile(
-          leading: const Icon(Icons.upload_outlined),
-          title: tr('Send Data to Inara'),
-          description: Text(
-            tr(
-              'Hands what the journal tells about your commander over to '
-              'inara.cz, as far as you choose below, in batches of at most '
-              'one request per minute. Off until you say otherwise.',
+    if (EdnaAppSettings.communityUploads)
+      PreferenceGroup(
+        title: tr('Sharing'),
+        children: [
+          _SettingTile(
+            leading: const Icon(Icons.upload_outlined),
+            title: tr('Send Data to Inara'),
+            description: Text(
+              tr(
+                'Hands what the journal tells about your commander over to '
+                'inara.cz, as far as you choose below, in batches of at most '
+                'one request per minute. Off until you say otherwise.',
+              ),
+            ),
+            // Without a key nothing may go to Inara: the switch stays off and
+            // cannot be turned on.
+            trailing: HudToggle(
+              key: const ValueKey('inara-send'),
+              value: _settings.inaraSendData,
+              onChanged: _settings.inaraApiKey?.isNotEmpty == true
+                  ? (final bool enabled) => setState(() {
+                      _settings.inaraSendData = enabled;
+                    })
+                  : null,
             ),
           ),
-          // Without a key nothing may go to Inara: the switch stays off and
-          // cannot be turned on.
-          trailing: HudToggle(
-            key: const ValueKey('inara-send'),
-            value: _settings.inaraSendData,
-            onChanged: _settings.inaraApiKey?.isNotEmpty == true
-                ? (final bool enabled) => setState(() {
-                    _settings.inaraSendData = enabled;
-                  })
-                : null,
+          _InaraTopics(
+            off: _settings.inaraTopicsOff,
+            enabled: _settings.inaraSendData,
+            onChanged: (final Set<InaraTopic> off) =>
+                setState(() => _settings.inaraTopicsOff = off),
           ),
-        ),
-        _InaraTopics(
-          off: _settings.inaraTopicsOff,
-          enabled: _settings.inaraSendData,
-          onChanged: (final Set<InaraTopic> off) =>
-              setState(() => _settings.inaraTopicsOff = off),
-        ),
-      ],
-    ),
+        ],
+      ),
     // A build of the pipeline has a generic key of its own and nothing to
     // set up; a developer's build may be given one.
     if (inaraBuiltInGenericApiKey == null)
@@ -1504,35 +1511,36 @@ class _SettingsPageState extends State<SettingsPage> {
             }),
           ),
         ),
-        ListenableBuilder(
-          listenable: EdastroUpload.instance,
-          builder: (final context, _) {
-            final upload = EdastroUpload.instance;
-            return _SettingTile(
-              leading: const Icon(Icons.upload_outlined),
-              title: tr('Send data to EDAstro (trial)'),
-              value: !_settings.edastroSendData || upload.at == null
-                  ? null
-                  : upload.error ?? tr('{n} events sent', {'n': upload.sent}),
-              description: Text(
-                tr(
-                  'Sends EDAstro the organisms you scan, your fleet '
-                  'carrier and the stations you dock at, without your '
-                  'name - only the events EDAstro asks for. A trial: '
-                  'EDAstro has not yet confirmed that E.D.N.A. may send. '
-                  'Off until you switch it on.',
+        if (EdnaAppSettings.communityUploads)
+          ListenableBuilder(
+            listenable: EdastroUpload.instance,
+            builder: (final context, _) {
+              final upload = EdastroUpload.instance;
+              return _SettingTile(
+                leading: const Icon(Icons.upload_outlined),
+                title: tr('Send data to EDAstro (trial)'),
+                value: !_settings.edastroSendData || upload.at == null
+                    ? null
+                    : upload.error ?? tr('{n} events sent', {'n': upload.sent}),
+                description: Text(
+                  tr(
+                    'Sends EDAstro the organisms you scan, your fleet '
+                    'carrier and the stations you dock at, without your '
+                    'name - only the events EDAstro asks for. A trial: '
+                    'EDAstro has not yet confirmed that E.D.N.A. may send. '
+                    'Off until you switch it on.',
+                  ),
                 ),
-              ),
-              trailing: HudToggle(
-                key: const ValueKey('edastro-send'),
-                value: _settings.edastroSendData,
-                onChanged: (final bool enabled) => setState(() {
-                  _settings.edastroSendData = enabled;
-                }),
-              ),
-            );
-          },
-        ),
+                trailing: HudToggle(
+                  key: const ValueKey('edastro-send'),
+                  value: _settings.edastroSendData,
+                  onChanged: (final bool enabled) => setState(() {
+                    _settings.edastroSendData = enabled;
+                  }),
+                ),
+              );
+            },
+          ),
       ],
     ),
   ];

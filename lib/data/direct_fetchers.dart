@@ -452,6 +452,10 @@ class DirectFetchers {
               },
         };
       case DataKind.ravenRegistration || DataKind.ravenRegister:
+        // Clients may run a different build than their server.
+        if (!EdnaAppSettings.communityUploads) {
+          throw UnsupportedError('Raven Colonial registration is disabled');
+        }
         return _ravenRegistration(kind, params);
       case DataKind.edcasTick:
         return _edcasTick(params);

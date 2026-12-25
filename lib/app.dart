@@ -618,25 +618,20 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
           redirectEndpoints: () => server.reachableEndpoints,
           broadcast: server.broadcastAuth,
         );
-        // The same holds for inara.cz: this instance reads the journal, so it
-        // is the one which reports it, see `Inara`.
-        inara.listenTo(_eventRecordSource);
         // And it is the one which knows the bodies of the system, from the
         // journal and from EDSM, and tells the clients.
         SystemMapService.instance.start();
         GalaxyService.instance.start();
         CargoService.instance.start();
-        // The EDSM key is checked against the commander of the journal before
-        // it is used for anything.
-        EdsmAccount.instance.start();
-        // With the key confirmed, and if the player opted in, the journal goes
-        // to their EDSM travel log.
-        EdsmJournalUpload.instance.listenTo(_eventRecordSource);
-        RavenColonialSync.instance.listenTo(_eventRecordSource);
-        // And, if the player opted in, what they find to EDDN.
-        EddnUpload.instance.listenTo(_eventRecordSource);
-        // And to EDAstro, if they switched that on.
-        EdastroUpload.instance.listenTo(_eventRecordSource);
+        // Leave saved upload queues untouched outside debug builds.
+        if (EdnaAppSettings.communityUploads) {
+          inara.listenTo(_eventRecordSource);
+          EdsmAccount.instance.start();
+          EdsmJournalUpload.instance.listenTo(_eventRecordSource);
+          RavenColonialSync.instance.listenTo(_eventRecordSource);
+          EddnUpload.instance.listenTo(_eventRecordSource);
+          EdastroUpload.instance.listenTo(_eventRecordSource);
+        }
         // The colours of the HUD of the game are the colours of the app, and of
         // its clients.
         HudColors()
