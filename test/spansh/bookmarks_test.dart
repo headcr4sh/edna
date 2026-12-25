@@ -418,6 +418,79 @@ void main() {
     );
   });
 
+  testWidgets('renamed site toggles by market ID as a finished station', (
+    tester,
+  ) async {
+    final session = SessionStorage()..bookmarkStore = BookmarkStore(null);
+    const target = (
+      kind: BookmarkKind.station,
+      label: 'New Port',
+      params: <String, Object?>{
+        'systemAddress': '10',
+        'station': 'New Port',
+        'marketId': 99,
+      },
+    );
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: BookmarkButton(targets: [target])),
+      ),
+    );
+    await session.handleBookmark(
+      BookmarkRequestMessage(BookmarkOp.add, {
+        'kind': 'constructionSite',
+        'systemAddress': '10',
+        'station': 'Old Site',
+        'marketId': 99,
+        'customName': 'Home',
+      }),
+    );
+    await tester.pump();
+    expect(find.byIcon(Icons.bookmark_remove_outlined), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.bookmark_remove_outlined));
+    await tester.pumpAndSettle();
+    expect(session.bookmarks, isEmpty);
+    expect(find.byIcon(Icons.bookmark_add_outlined), findsOneWidget);
+  });
+
+  testWidgets('the chosen destination determines the action', (tester) async {
+    final calls = <(BookmarkOp, Map<String, Object?>)>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BookmarksView(
+            bookmarks: const [
+              Bookmark(id: 'old', systemAddress: '1', customName: 'Home'),
+            ],
+            here: const [
+              (
+                kind: BookmarkKind.system,
+                label: 'Sol',
+                params: {'systemAddress': '1'},
+              ),
+              (
+                kind: BookmarkKind.body,
+                label: 'Earth',
+                params: {'systemAddress': '1', 'body': 'Earth'},
+              ),
+            ],
+            run: (op, p) async => calls.add((op, p)),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('bookmark-here')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('bookmark-name')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('bookmark-target-0')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('bookmark-name')), findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton, 'Remove Bookmark'));
+    await tester.pumpAndSettle();
+    expect(calls.single.$1, BookmarkOp.remove);
+    expect(calls.single.$2, {'id': 'old'});
+  });
+
   testWidgets('the page lists, searches, filters, adds, edits, removes and '
       'renames categories', (tester) async {
     final calls = <(BookmarkOp, Map<String, Object?>)>[];

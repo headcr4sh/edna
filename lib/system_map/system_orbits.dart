@@ -557,6 +557,14 @@ class _SystemOrbitsState extends State<SystemOrbits>
                 break;
               }
             }
+            final targetId = widget.markers.facilityId;
+            final targetCell = targetId == null
+                ? null
+                : layout.markers
+                      .where((m) => m.marker.marketId == targetId)
+                      .firstOrNull
+                      ?.rect
+                      .center;
             final marked = {
               if (!widget.markers.isEmpty)
                 for (final MapEntry(key: node, value: cell)
@@ -572,6 +580,9 @@ class _SystemOrbitsState extends State<SystemOrbits>
             const lineFade = Interval(.875, 1);
             final t = Curves.easeInOutCubic.transform(phase);
             Widget layer(Widget content, [Set<SystemBody> moving = const {}]) {
+              final facilityCenter = targetCell != null && t == 0
+                  ? targetCell * pose.scale + pose.offset
+                  : null;
               final diagramBounds = Rect.fromLTWH(
                 pose.offset.dx,
                 pose.offset.dy,
@@ -617,7 +628,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
                             rect: diagramBounds,
                             child: FittedBox(child: content),
                           ),
-                          if (marked.isNotEmpty)
+                          if (marked.isNotEmpty || facilityCenter != null)
                             IgnorePointer(
                               child: CustomPaint(
                                 painter: BodyMarkerPainter(widget.markers, {
@@ -625,7 +636,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
                                       in marked.entries)
                                     if (!moving.contains(body))
                                       body: cell * pose.scale + pose.offset,
-                                }),
+                                }, facilityCenter: facilityCenter),
                               ),
                             ),
                           if (dim)

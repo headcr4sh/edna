@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/facility_data.dart';
 import 'package:edna/system_map/body_glyph.dart';
+import 'package:edna/system_map/body_details.dart' show FacilityContextMenu;
 import 'package:edna/system_map/system_station.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/icarus_icons.dart';
@@ -474,14 +475,18 @@ class _FacilityMarkerState extends State<FacilityMarker> {
       cursor: SystemMouseCursors.click,
       onEnter: (_) => _hover(true),
       onExit: (_) => _hover(false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: Semantics(
-          label: widget.station?.name ?? widget.site?.siteName,
-          selected: widget.selected,
-          button: true,
-          child: symbol,
+      child: FacilityContextMenu(
+        station: widget.station,
+        site: widget.site,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: Semantics(
+            label: widget.station?.name ?? widget.site?.siteName,
+            selected: widget.selected,
+            button: true,
+            child: symbol,
+          ),
         ),
       ),
     );

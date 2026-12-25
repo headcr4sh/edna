@@ -72,12 +72,12 @@ class FacilityEditButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TextButton.icon(
-    onPressed: () => _edit(context),
+    onPressed: () => edit(context),
     icon: const Icon(Icons.tune),
     label: Text(tr('Edit')),
   );
 
-  Future<void> _edit(BuildContext context) async {
+  Future<void> edit(BuildContext context) async {
     final s = station;
     final d = site;
     final classify = manageColony || editClassification;

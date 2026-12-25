@@ -1,5 +1,10 @@
 import 'dart:io';
+import 'package:edna/codex/codex.dart' show commodityNameOf;
 import 'package:edna/network/response_cache.dart';
+import 'package:edna/cargo/cargo_model.dart';
+import 'package:edna/colonisation/colonisation_tracker.dart';
+import 'package:edna/station/station_services.dart';
+import 'package:edna/status/session_storage.dart';
 import 'package:edna/colonisation/market_cache.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -24,7 +29,8 @@ Map<String, Object> port(
   'distance_to_arrival': ls,
   'system_name': 'Sol',
   'offers': {
-    for (final item in items.split(' ')) item: [price, stock],
+    for (final item in items.split(' '))
+      (commodityNameOf(item) ?? item).toLowerCase(): [price, stock],
   },
 };
 
@@ -50,6 +56,24 @@ void main() {
       expect(result.stations.single.station, 'OK');
     },
   );
+  test('food and alcohol offers use the Frontier mean price ceiling', () async {
+    for (final entry in const {
+      'animalmeat': 1462,
+      'beer': 350,
+      'coffee': 1425,
+      'fish': 613,
+      'liquor': 774,
+      'tea': 1603,
+      'wine': 417,
+    }.entries) {
+      final result = await plan(entry.key, [
+        port('Above', 0, 1, entry.key, price: entry.value + 1),
+        port('At mean', 1, 1, entry.key, price: entry.value),
+      ]);
+      expect(result.stations.single.station, 'At mean', reason: entry.key);
+    }
+  });
+
   test(
     'newer visited empty inventory survives late replies and restart',
     () async {
@@ -227,6 +251,115 @@ void main() {
       expect(result.stations.last.station, 'Port 1');
     },
   );
+
+  testWidgets('open search tracks trades by ID without replacing rows', (
+    tester,
+  ) async {
+    final session = SessionStorage();
+    final previous = (session.colonisation, session.cargo, session.station);
+    addTearDown(() {
+      session.colonisation = previous.$1;
+      session.station = previous.$3;
+      session.setCargo(previous.$2);
+    });
+    session.colonisation = ColonisationState(
+      depots: [
+        ConstructionDepot(
+          marketId: 99,
+          updated: DateTime.utc(2026),
+          system: 'Sol',
+          resources: const [
+            ConstructionResource(
+              symbol: 'steel',
+              name: 'Steel',
+              required: 8,
+              provided: 0,
+            ),
+          ],
+        ),
+      ],
+    );
+    var requests = 0;
+    final data = RemoteData(persist: false)
+      ..remote = (_, _) async {
+        requests++;
+        return [
+          {
+            'name': 'Old Port',
+            'market_id': 5,
+            'distance': 1,
+            'system_name': 'Lave',
+            'offers': {
+              'steel': [900, 20],
+            },
+          },
+        ];
+      };
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MarketSearchButton(
+            data: data,
+            system: 'Sol',
+            needs: const {'steel': (name: 'Steel', quantity: 8)},
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byIcon(Icons.search));
+    await tester.pumpAndSettle();
+    expect(find.text('Old Port'), findsOneWidget);
+    expect(find.text('8'), findsOneWidget);
+    final tracker = StationServicesTracker();
+    final now = DateTime.now().toUtc().toIso8601String();
+    Future<void> update(Map<String, dynamic> event, int count) async {
+      tracker.apply({'timestamp': now, 'MarketID': 5, ...event});
+      session.station = StationServices.tryFromJson(tracker.state.toJson())!;
+      session.setCargo(
+        CargoHold(
+          items: [CargoItem(symbol: 'steel', name: 'Steel', count: count)],
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await update({
+      'event': 'Market',
+      'StationName': 'New Port',
+      'Items': [
+        {'Name': 'steel', 'Stock': 8, 'BuyPrice': 850},
+      ],
+    }, 0);
+    expect(find.text('New Port'), findsOneWidget);
+    expect(find.textContaining('Just now'), findsOneWidget);
+    expect(find.text('850 CR'), findsOneWidget);
+    await update({
+      'event': 'MarketBuy',
+      'Type': 'steel',
+      'Count': 8,
+      'BuyPrice': 855,
+    }, 8);
+    expect(find.text('0'), findsNWidgets(2));
+    expect(find.text('855 CR'), findsOneWidget);
+    await tester.tap(find.text('All results'));
+    await tester.pumpAndSettle();
+    expect(find.text('New Port'), findsOneWidget);
+    expect(find.text('0'), findsOneWidget);
+    await update({
+      'event': 'MarketSell',
+      'Type': 'steel',
+      'Count': 3,
+      'SellPrice': 700,
+    }, 5);
+    expect(find.text('3'), findsOneWidget);
+    await tester.tap(find.text('Suggested stops'));
+    await tester.pumpAndSettle();
+    expect(find.text('3'), findsNWidgets(2));
+    expect(find.text('855 CR'), findsOneWidget);
+    expect(requests, 1);
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+  });
 
   testWidgets('search loads once and displays fixed prices and alternatives', (
     tester,

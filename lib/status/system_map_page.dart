@@ -370,15 +370,9 @@ class SystemMapView extends StatelessWidget {
       return SurveyView(
         colonising: colonising,
         colonyOwned: colonies.ownedSystems.contains(map.addressKey),
-        sites: [
-          if (colonising)
-            for (final site in colonies.depots)
-              if (!site.failed &&
-                  (site.systemAddress != null && map.addressKey != null
-                      ? site.systemAddress.toString() == map.addressKey
-                      : site.system == map.name))
-                site,
-        ],
+        sites: colonising
+            ? colonies.sitesFor(map.name, map.addressKey)
+            : const [],
         exploration: exploration,
         survey: matches
             ? survey

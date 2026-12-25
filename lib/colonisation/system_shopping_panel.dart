@@ -1,3 +1,6 @@
+import 'package:edna/app_settings.dart';
+import 'package:edna/galaxy_map/galaxy_stars.dart';
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/market_search_button.dart';
 import 'package:edna/colonisation/construction_supplies.dart';
@@ -7,24 +10,92 @@ import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/stacked_bar.dart';
 import 'package:material_ui/material_ui.dart';
 
-class SystemShoppingPanel extends StatelessWidget {
+class SystemShoppingPanel extends StatefulWidget {
   const SystemShoppingPanel({
     super.key,
     required this.system,
-    required this.sites,
+    this.address,
+    required this.colonies,
     required this.supplies,
     required this.onClose,
   });
 
   final String system;
-  final List<ConstructionDepot> sites;
+  final String? address;
+  final ColonisationState colonies;
   final ConstructionSupplies supplies;
   final VoidCallback onClose;
 
   @override
+  State<SystemShoppingPanel> createState() => _SystemShoppingPanelState();
+}
+
+class _SystemShoppingPanelState extends State<SystemShoppingPanel> {
+  String _selection = EdnaAppSettings().shoppingSystem;
+  Set<String> _pending = {};
+  Map<String, String?> _resolved = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadNames();
+  }
+
+  @override
+  void didUpdateWidget(SystemShoppingPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.colonies != oldWidget.colonies) _loadNames();
+  }
+
+  // Owned systems without an active depot may only have an address.
+  Future<void> _loadNames() async {
+    final missing = widget.colonies.ownedSystems.difference({
+      for (final site in widget.colonies.depots)
+        if (!site.failed && site.system != null && site.systemAddress != null)
+          site.systemAddress.toString(),
+    });
+    if (setEquals(_pending, missing)) return;
+    _pending = missing;
+    _resolved = {};
+    if (missing.isEmpty) return;
+    try {
+      final systems = await GalaxyStars().byAddresses(missing);
+      if (!mounted || _pending != missing) return;
+      setState(
+        () => _resolved = {
+          for (final system in systems) system.name: system.addressKey,
+        },
+      );
+    } on Exception {
+      // The locally known depots remain available while disconnected.
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final colonies = widget.colonies;
+    final systems = <String, String?>{
+      ..._resolved,
+      if (colonies.claim case final claim?)
+        claim.system: claim.address?.toString(),
+      for (final site in colonies.depots)
+        if (!site.failed && site.system != null && site.system!.isNotEmpty)
+          site.system!: site.systemAddress?.toString(),
+    };
+    final options = {
+      'all': tr('All'),
+      'current': tr('Current'),
+      for (final name in systems.keys.toList()..sort()) 'system:$name': name,
+    };
+    final selected = options.containsKey(_selection) ? _selection : 'current';
+    final all = selected == 'all';
+    final named = selected.startsWith('system:');
+    final system = named ? options[selected]! : widget.system;
+    final address = named ? systems[system] : widget.address;
+    final sites = all ? colonies.depots : colonies.sitesFor(system, address);
+    final supplies = widget.supplies;
     final side = EdnaTheme.frameSide(color: EdnaTheme.orange);
-    final items = ConstructionSupplies.systemDemand(sites);
+    final items = supplies.systemDemand(sites);
     return Material(
       color: EdnaTheme.panelBg,
       shape: Border(top: side, right: side, bottom: side),
@@ -39,29 +110,60 @@ class SystemShoppingPanel extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      tr('Shopping list'),
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(right: 20),
+                          child: Text(
+                            tr('Shopping list'),
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                          ),
+                        ),
+                        PopupMenuButton<String>(
+                          initialValue: selected,
+                          onSelected: (value) {
+                            EdnaAppSettings().shoppingSystem = value;
+                            setState(() => _selection = value);
+                          },
+                          itemBuilder: (_) => [
+                            for (final entry in options.entries)
+                              PopupMenuItem(
+                                value: entry.key,
+                                child: Text(entry.value),
+                              ),
+                          ],
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  options[selected]!,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              const Icon(Icons.arrow_drop_down),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   MarketSearchButton(
+                    allSystems: all,
                     system: system,
-                    needs: {
-                      for (final item in items)
-                        if (supplies.toBuy(item) > 0)
-                          item.symbol: (
-                            name: item.name,
-                            quantity: supplies.toBuy(item),
-                          ),
-                    },
+                    address: address,
+                    needs: supplies.needs(items),
                   ),
                   IconButton(
                     icon: const Icon(Icons.close),
                     tooltip: tr('Close'),
-                    onPressed: onClose,
+                    onPressed: widget.onClose,
                   ),
                 ],
               ),
@@ -149,9 +251,13 @@ class SystemShoppingPanel extends StatelessWidget {
   ({String name, List<String> values, StackedBar bar}) _row(
     ConstructionResource item,
   ) {
+    final supplies = widget.supplies;
     final ship = supplies.hold[item.symbol] ?? 0;
     final carrier = supplies.carrier?[item.symbol] ?? 0;
     final buy = supplies.toBuy(item);
+    // Reserve the ship's share before drawing the carrier segment first.
+    final aboard = ship.clamp(0, item.remaining);
+    final onCarrier = carrier.clamp(0, item.remaining - aboard);
     return (
       name: item.name,
       values: [
@@ -167,8 +273,8 @@ class SystemShoppingPanel extends StatelessWidget {
             item.provided / item.required,
             EdnaTheme.orange.withValues(alpha: 0.7),
           ),
-          (carrier / item.required, EdnaTheme.info),
-          (ship / item.required, EdnaTheme.ok),
+          (onCarrier / item.required, EdnaTheme.info),
+          (aboard / item.required, EdnaTheme.ok),
         ],
       ),
     );

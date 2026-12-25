@@ -345,6 +345,15 @@ final class ColonisationState {
   /// Construction sites in the player's cargo planning order.
   final List<ConstructionDepot> depots;
 
+  List<ConstructionDepot> sitesFor(String system, String? address) => [
+    for (final site in depots)
+      if (!site.failed &&
+          (site.systemAddress != null && address != null
+              ? site.systemAddress.toString() == address
+              : site.system == system))
+        site,
+  ];
+
   /// The sites the player removed by hand, by market, with when: what the
   /// depot told before stays away, what it tells later brings the site back.
   final Map<int, DateTime> removed;

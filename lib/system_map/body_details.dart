@@ -18,12 +18,15 @@ import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/system_map/body_value.dart';
 import 'package:edna/system_map/system_body.dart';
+import 'package:edna/system_map/system_info.dart' show StationContributions;
 import 'package:edna/system_map/system_station.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_heading.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart'
     show kDoubleTapTimeout, kDoubleTapTouchSlop;
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/services.dart'
+    show BrowserContextMenu, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 final _gasGiantClass = RegExp(
@@ -159,17 +162,24 @@ class BodyDetailsOverlay extends StatefulWidget {
     required this.map,
     required this.surveyBodies,
     this.sites = const [],
+    this.colonising = false,
     this.manageColony = false,
     this.editClassification = false,
     this.request,
   });
 
   final List<ConstructionDepot> sites;
+  final bool colonising;
   final bool manageColony;
   final bool editClassification;
   static const panelWidth = 440.0;
+  static Duration slideDuration(BuildContext context) =>
+      MediaQuery.disableAnimationsOf(context)
+      ? Duration.zero
+      : const Duration(milliseconds: 220);
   final Widget Function(
     Widget panel,
+    bool showing,
     SystemStation? selected,
     ValueChanged<SystemStation> selectStation,
     int? selectedSite,
@@ -206,6 +216,15 @@ class BodyDetailsOverlay extends StatefulWidget {
     return hover?.source == source ? null : hover?.body;
   }
 
+  static void openStation(BuildContext context, int marketId) {
+    final state = context.findAncestorStateOfType<_BodyDetailsOverlayState>();
+    if (state == null) return;
+    final station = state.widget.map.stations
+        .where((s) => s.marketId == marketId)
+        .firstOrNull;
+    if (station != null) state._commit(null, station: station);
+  }
+
   static void close(BuildContext context) =>
       context.findAncestorStateOfType<_BodyDetailsOverlayState>()?._close();
 
@@ -218,12 +237,53 @@ class BodyDetailsOverlay extends StatefulWidget {
         survey: null,
       ));
 
+  static void showBodyMenu(
+    BuildContext context,
+    Offset point,
+    BodySelection target,
+    VoidCallback? focus,
+  ) => context.findAncestorStateOfType<_BodyDetailsOverlayState>()?._menu(
+    point,
+    body: target,
+    focus: focus,
+  );
+
   static void cancelPreview(BuildContext context) => context
       .findAncestorStateOfType<_BodyDetailsOverlayState>()
       ?._cancelPreview();
 
   @override
   State<BodyDetailsOverlay> createState() => _BodyDetailsOverlayState();
+}
+
+void _toggleSite(ConstructionDepot site) => ColonisationCommands.instance.run(
+  ColonisationOp.setEnabled,
+  {'marketId': site.marketId, 'enabled': !site.enabled},
+);
+
+class FacilityContextMenu extends StatelessWidget {
+  const FacilityContextMenu({
+    super.key,
+    required this.station,
+    required this.site,
+    required this.child,
+  }) : assert((station == null) != (site == null));
+  final SystemStation? station;
+  final ConstructionDepot? site;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    void open(Offset point) => context
+        .findAncestorStateOfType<_BodyDetailsOverlayState>()
+        ?._menu(point, station: station, site: site);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onSecondaryTapUp: (event) => open(event.globalPosition),
+      onLongPressStart: (event) => open(event.globalPosition),
+      child: child,
+    );
+  }
 }
 
 class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
@@ -246,9 +306,12 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
     _hovered.value = body == null ? null : (source: source, body: body);
   }
 
+  final _restoreMenu = kIsWeb && BrowserContextMenu.enabled;
+
   @override
   void initState() {
     super.initState();
+    if (_restoreMenu) BrowserContextMenu.disableContextMenu();
     _openRequested();
   }
 
@@ -289,8 +352,17 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
   @override
   void dispose() {
     _confirmation?.cancel();
+    if (_restoreMenu) BrowserContextMenu.enableContextMenu();
     _hovered.dispose();
     super.dispose();
+  }
+
+  void _focusBody(BodySelection target) {
+    _cancelPreview();
+    widget.onFocus(
+      target.body,
+      target.ring?.isBelt == true ? target.ring : null,
+    );
   }
 
   void _click(BodySelection target, {required bool toggle, _BodyTap? tap}) {
@@ -310,11 +382,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
         first.up.kind == tap.up.kind &&
         (first.up.globalPosition - tap.up.globalPosition).distance <=
             kDoubleTapTouchSlop) {
-      _cancelPreview();
-      widget.onFocus(
-        target.body,
-        target.ring?.isBelt == true ? target.ring : null,
-      );
+      _focusBody(target);
       return;
     }
     _preview(next, tap: tap);
@@ -361,24 +429,40 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
     if (_confirmation != null) setState(_clearPreview);
   }
 
+  VoidCallback? _facilityFocus(
+    SystemStation? station,
+    ConstructionDepot? site,
+  ) {
+    final parentId = station?.parentId ?? site?.parentId;
+    if (parentId == null ||
+        site?.surface == true ||
+        (station != null && station.surface && !station.hasCoordinates)) {
+      return null;
+    }
+    final parent = widget.map.bodies.where((b) => b.id == parentId).firstOrNull;
+    if (parent == null) return null;
+    return () {
+      _cancelPreview();
+      widget.onFocus(
+        parent,
+        null,
+        facilityId: station?.marketId ?? site!.marketId,
+      );
+    };
+  }
+
   void _selectFacility(
-    int id,
-    int? parentId, {
+    int id, {
     SystemStation? station,
     ConstructionDepot? site,
   }) {
-    final parent = parentId == null
-        ? null
-        : widget.map.bodies.where((b) => b.id == parentId).firstOrNull;
+    final focus = _facilityFocus(station, site);
     final nextStation = _station?.marketId == id ? null : station;
     final nextSite = _site?.marketId == id ? null : site;
-    if (parent == null ||
-        site?.surface == true ||
-        (station != null && station.surface && !station.hasCoordinates)) {
+    if (focus == null) {
       _commit(null, station: nextStation, site: nextSite);
     } else if (_firstFacility == id) {
-      _cancelPreview();
-      widget.onFocus(parent, null, facilityId: id);
+      focus();
     } else {
       _preview(null, facilityId: id, station: nextStation, site: nextSite);
     }
@@ -474,10 +558,16 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
   }
 
   List<BookmarkTarget> _facilityBookmarks(
-    BookmarkKind kind,
-    int marketId,
-    String name,
+    SystemStation? station,
+    ConstructionDepot? site,
   ) {
+    final kind = station == null
+        ? BookmarkKind.constructionSite
+        : station.group == StationGroup.settlements
+        ? BookmarkKind.settlement
+        : BookmarkKind.station;
+    final marketId = station?.marketId ?? site!.marketId;
+    final name = station?.name ?? site!.siteName ?? tr(site!.siteType);
     final map = widget.map;
     final address = map.addressKey;
     if (address == null) return const [];
@@ -495,15 +585,108 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
     ];
   }
 
+  Future<void> _menu(
+    Offset point, {
+    SystemStation? station,
+    ConstructionDepot? site,
+    BodySelection? body,
+    VoidCallback? focus,
+  }) async {
+    final map = widget.map;
+    final actions = body == null ? null : _bodyActions(body);
+    if (body == null) focus = _facilityFocus(station, site);
+    _cancelPreview();
+    RawTooltip.dismissAllToolTips();
+    final overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final bookmark = BookmarkButton(
+      targets: actions?.bookmarks ?? _facilityBookmarks(station, site),
+    ).action(context);
+    PopupMenuItem<VoidCallback> item(
+      IconData icon,
+      String label,
+      VoidCallback run, {
+      Color? color,
+    }) => PopupMenuItem(
+      value: run,
+      child: Row(
+        spacing: 12,
+        children: [
+          Icon(icon, color: color, size: 20),
+          Flexible(
+            child: Text(label, style: TextStyle(color: color)),
+          ),
+        ],
+      ),
+    );
+    final items = <PopupMenuEntry<VoidCallback>>[
+      if (focus != null)
+        item(Icons.center_focus_strong, tr('Focus in Orrery'), focus),
+      if (site != null && site.active)
+        item(
+          site.enabled ? Icons.pause : Icons.play_arrow,
+          site.enabled ? tr('Pause') : tr('Resume'),
+          () => _toggleSite(site),
+        ),
+      if (bookmark.run case final run?)
+        item(bookmark.icon, bookmark.label, run),
+      if (actions?.onDelete case final delete?)
+        item(
+          Icons.delete_outline,
+          tr('Delete'),
+          delete,
+          color: EdnaTheme.danger,
+        ),
+      if (body == null) ...[
+        item(
+          Icons.tune,
+          tr('Edit'),
+          () => FacilityEditButton(
+            bodies: map.bodies,
+            stations: map.stations,
+            station: station,
+            site: site,
+            manageColony: widget.manageColony,
+            editClassification: station != null && widget.editClassification,
+          ).edit(context),
+        ),
+        if (station != null)
+          item(
+            Icons.edit,
+            tr('Rename'),
+            () => _editStation(context, station, delete: false),
+          ),
+        item(
+          Icons.delete_outline,
+          tr('Delete'),
+          () => station == null
+              ? SiteDetails.remove(context, site!)
+              : _editStation(context, station, delete: true),
+          color: EdnaTheme.danger,
+        ),
+      ],
+    ];
+    if (items.isEmpty) return;
+    final action = await showMenu<VoidCallback>(
+      context: context,
+      position: RelativeRect.fromRect(
+        overlay.globalToLocal(point) & Size.zero,
+        Offset.zero & overlay.size,
+      ),
+      items: items,
+    );
+    if (mounted &&
+        (widget.map.addressKey ?? widget.map.name) ==
+            (map.addressKey ?? map.name)) {
+      action?.call();
+    }
+  }
+
   Widget? _details() {
     if (_site case final site?) {
       final name = site.siteName ?? tr(site.siteType);
       return _BodyCard(
-        bookmarks: _facilityBookmarks(
-          BookmarkKind.constructionSite,
-          site.marketId,
-          name,
-        ),
+        bookmarks: _facilityBookmarks(null, site),
         manageColony: widget.manageColony,
         bodies: widget.map.bodies,
         name: name,
@@ -518,18 +701,15 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
           : widget.map.bodies
                 .where((b) => b.id == station.parentId && canParentFacility(b))
                 .firstOrNull;
+      final parentName = parent?.name ?? station.parentName;
+      final prefix = '${widget.map.name} ';
       return _BodyCard(
         manageColony: widget.manageColony,
         bodies: widget.map.bodies,
         editClassification: widget.editClassification,
         name: station.name,
-        bookmarks: _facilityBookmarks(
-          station.group == StationGroup.settlements
-              ? BookmarkKind.settlement
-              : BookmarkKind.station,
-          station.marketId,
-          station.name,
-        ),
+        colonising: widget.colonising,
+        bookmarks: _facilityBookmarks(station, null),
         warnings: stationWarnings(
           station,
           widget.map.stations,
@@ -537,12 +717,29 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
         ),
         station: station,
         stations: widget.map.stations,
-        parentName: parent?.name ?? station.parentName,
+        parentName: parentName != null && parentName.startsWith(prefix)
+            ? parentName.substring(prefix.length)
+            : parentName,
         onClose: _close,
       );
     }
     final selection = _selection;
     if (selection == null) return null;
+    final actions = _bodyActions(selection);
+    return _BodyCard(
+      body: selection.body,
+      reserveLevel: widget.map.reserveLevel,
+      ring: selection.ring,
+      name: selection.ring?.name ?? selection.name,
+      survey: actions.survey,
+      onClose: _close,
+      onDelete: actions.onDelete,
+      bookmarks: actions.bookmarks,
+    );
+  }
+
+  ({SurveyBody? survey, VoidCallback? onDelete, List<BookmarkTarget> bookmarks})
+  _bodyActions(BodySelection selection) {
     final (:body, :ring, :name, :survey) = selection;
     final live = widget.surveyBodies
         .where(
@@ -568,16 +765,11 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
         'detail': ?detail,
       },
     );
-    return _BodyCard(
-      body: body,
+    return (
       onDelete: ring == null && body.edsmOnly && body.edsmOnlyId != null
           ? () => _deleteBody(context, widget.map, body)
           : null,
-      reserveLevel: widget.map.reserveLevel,
-      ring: ring,
-      name: shown,
       survey: live ?? survey,
-      onClose: _close,
       bookmarks: address == null
           ? const []
           : [
@@ -615,19 +807,18 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
           ignoring: !_showing,
           child: AnimatedSwitcher(
             key: ValueKey((widget.map.name, widget.map.addressKey)),
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 220),
+            duration: BodyDetailsOverlay.slideDuration(context),
             switchInCurve: Curves.easeOutCubic,
             switchOutCurve: Curves.easeOutCubic,
             transitionBuilder: _slide,
             child: _details(),
           ),
         ),
+        _showing,
         _confirmation == null ? _station : _candidateStation,
-        (s) => _selectFacility(s.marketId, s.parentId, station: s),
+        (s) => _selectFacility(s.marketId, station: s),
         (_confirmation == null ? _site : _candidateSite)?.marketId,
-        (s) => _selectFacility(s.marketId, s.parentId, site: s),
+        (s) => _selectFacility(s.marketId, site: s),
       ),
     ),
   );
@@ -700,18 +891,35 @@ class _BodyDetailsState extends State<BodyDetails> with BodyHoverSource {
         : hovered
         ? Colors.white
         : widget.relatedHighlight;
+    BodySelection target(Offset? position) => (
+      body: widget.body,
+      name: widget.name,
+      survey: widget.survey,
+      ring:
+          widget.belt ??
+          (position == null ? null : widget.ringAt?.call(position)),
+    );
+
+    void menu(Offset global, Offset local) {
+      final host = context.findAncestorStateOfType<_BodyDetailsOverlayState>();
+      if (host == null) return;
+      final selection = target(local);
+      host._menu(
+        global,
+        body: selection,
+        focus:
+            widget.focusOnDoubleTap &&
+                host.widget.map.bodies.any(widget.body.sameBody)
+            ? () => host._focusBody(selection)
+            : null,
+      );
+    }
+
     void open() {
       final up = _release;
       _release = null;
       context.findAncestorStateOfType<_BodyDetailsOverlayState>()?._click(
-        (
-          body: widget.body,
-          name: widget.name,
-          survey: widget.survey,
-          ring:
-              widget.belt ??
-              (up == null ? null : widget.ringAt?.call(up.localPosition)),
-        ),
+        target(up?.localPosition),
         toggle: widget.toggle,
         tap: widget.focusOnDoubleTap && up != null
             ? (source: this, up: up)
@@ -725,29 +933,33 @@ class _BodyDetailsState extends State<BodyDetails> with BodyHoverSource {
       selected: selected,
       button: true,
       onTap: open,
-      child: InkWell(
-        mouseCursor: SystemMouseCursors.click,
-        // Let the first tap win the gesture arena immediately. The overlay
-        // defers the panel only, and a scroll or drag never reaches onTapUp.
-        onTapUp: (up) => _release = up,
-        onTap: open,
-        onHover: (over) {
-          if (widget.belt != null) {
-            setState(() => _overBelt = over);
-          } else {
-            hoverBody(over ? widget.body : null);
-          }
-        },
-        hoverColor: indicator == null ? null : Colors.transparent,
-        highlightColor: indicator == null ? null : Colors.transparent,
-        splashFactory: indicator == null ? null : NoSplash.splashFactory,
-        child: indicator == null
-            ? widget.child
-            : Stack(
-                fit: StackFit.passthrough,
-                clipBehavior: Clip.none,
-                children: [widget.child, if (color != null) indicator(color)],
-              ),
+      child: GestureDetector(
+        onSecondaryTapUp: (e) => menu(e.globalPosition, e.localPosition),
+        onLongPressStart: (e) => menu(e.globalPosition, e.localPosition),
+        child: InkWell(
+          mouseCursor: SystemMouseCursors.click,
+          // Let the first tap win the gesture arena immediately. The overlay
+          // defers the panel only, and a scroll or drag never reaches onTapUp.
+          onTapUp: (up) => _release = up,
+          onTap: open,
+          onHover: (over) {
+            if (widget.belt != null) {
+              setState(() => _overBelt = over);
+            } else {
+              hoverBody(over ? widget.body : null);
+            }
+          },
+          hoverColor: indicator == null ? null : Colors.transparent,
+          highlightColor: indicator == null ? null : Colors.transparent,
+          splashFactory: indicator == null ? null : NoSplash.splashFactory,
+          child: indicator == null
+              ? widget.child
+              : Stack(
+                  fit: StackFit.passthrough,
+                  clipBehavior: Clip.none,
+                  children: [widget.child, if (color != null) indicator(color)],
+                ),
+        ),
       ),
     );
   }
@@ -764,6 +976,7 @@ class _BodyCard extends StatefulWidget {
     this.bodies = const [],
     this.stations = const [],
     this.warnings = const [],
+    this.colonising = false,
     this.manageColony = false,
     this.editClassification = false,
     required this.name,
@@ -781,6 +994,7 @@ class _BodyCard extends StatefulWidget {
   final List<SystemBody> bodies;
   final List<SystemStation> stations;
   final List<String> warnings;
+  final bool colonising;
   final bool manageColony;
   final bool editClassification;
   final String name;
@@ -838,10 +1052,7 @@ class _BodyCardState extends State<_BodyCard> {
                 IconButton(
                   tooltip: site.enabled ? tr('Pause') : tr('Resume'),
                   icon: Icon(site.enabled ? Icons.pause : Icons.play_arrow),
-                  onPressed: () => ColonisationCommands.instance.run(
-                    ColonisationOp.setEnabled,
-                    {'marketId': site.marketId, 'enabled': !site.enabled},
-                  ),
+                  onPressed: () => _toggleSite(site),
                 ),
               if (widget.bookmarks.isNotEmpty)
                 BookmarkButton(
@@ -913,6 +1124,7 @@ class _BodyCardState extends State<_BodyCard> {
                     widget.stations,
                     widget.manageColony,
                     widget.editClassification,
+                    widget.colonising,
                   )
                 else if (widget.ring case final ring?) ...[
                   _Facts(
@@ -1284,6 +1496,7 @@ List<Widget> _stationFacts(
   List<SystemStation> stations,
   bool manageColony,
   bool editClassification,
+  bool colonising,
 ) {
   String label(String text) => tr(
     _propertyName(
@@ -1322,10 +1535,11 @@ List<Widget> _stationFacts(
         if (s.distanceLs case final n?)
           (
             tr('Distance from arrival'),
-            tr('{ls} ls', {'ls': _number(n.toDouble())}),
+            tr('{ls} ls', {'ls': formatNumber(n.round())}),
           ),
       ],
     ),
+    if (colonising) StationContributions(s),
     _Facts(
       title: tr('Landing pads'),
       facts: [
@@ -1346,7 +1560,7 @@ List<Widget> _stationFacts(
       title: tr('Economy weights'),
       facts: [
         for (final item in s.economies)
-          (label(item.name), _number(item.share.toDouble())),
+          (label(item.name), '${_number(item.share * 100.0)}%'),
       ],
     ),
     if (services.isNotEmpty) ...[

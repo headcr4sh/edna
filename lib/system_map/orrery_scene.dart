@@ -688,10 +688,21 @@ final class OrreryScene extends CustomPainter {
     }
     _labels(canvas, size);
     if (!markers.isEmpty) {
+      Offset? facilityCenter;
+      if (markers.facilityId case final id?) {
+        for (final slot in facilityMarkers) {
+          if (slot.marker.marketId == id &&
+              slot.opacity > 0 &&
+              hitsFacility(slot, slot.rect.center)) {
+            facilityCenter = slot.rect.center;
+            break;
+          }
+        }
+      }
       BodyMarkerPainter(markers, {
         for (final s in _symbols)
           if (markers.marks(s.node.body)) s.node.body: s.disc.center,
-      }).paint(canvas, size);
+      }, facilityCenter: facilityCenter).paint(canvas, size);
     }
     if (dimmedAreas.isNotEmpty) {
       BodyOverlayMask(dimmedAreas).paint(canvas, size);

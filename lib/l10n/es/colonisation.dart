@@ -1,5 +1,20 @@
 /// The Spanish texts for colonisation.
 const Map<String, String> esColonisation = {
+  'System information': 'Información del sistema',
+  'Security level': 'Nivel de seguridad',
+  'Primary economy': 'Economía principal',
+  'Secondary economy': 'Economía secundaria',
+  'Estimated colony stats': 'Estadísticas estimadas de la colonia',
+  'System score': 'Puntuación del sistema',
+  'Population growth': 'Crecimiento demográfico',
+  'Population capacity': 'Capacidad de población',
+  'Wealth': 'Riqueza',
+  'Tech level': 'Nivel tecnológico',
+  'Standard of living': 'Nivel de vida',
+  'Development level': 'Nivel de desarrollo',
+  'No classified facilities.': 'No hay instalaciones clasificadas.',
+  'Missing type or subtype. Excluded: {names}':
+      'Falta el tipo o subtipo. Se excluyen: {names}',
   'Could not update system ownership.':
       'No se pudo cambiar el propietario del sistema.',
   'Not covered': 'Sin cubrir',
@@ -7,6 +22,7 @@ const Map<String, String> esColonisation = {
   '{station} (on {body})': '{station} (en {body})',
   'All results': 'Todos los resultados',
   'Suggested stops': 'Paradas sugeridas',
+  'All': 'Todos',
   'Shopping list': 'Lista de compras',
   'To buy': 'Por comprar',
   'Claim system': 'Reclamar el sistema',
@@ -15,12 +31,14 @@ const Map<String, String> esColonisation = {
   'Subtype': 'Subtipo',
   'Layout': 'Diseño',
   'Primary port': 'Puerto principal',
+  'Estimated contribution': 'Contribución estimada',
+  'Focus in Orrery': 'Centrar en el planetario',
+  'Primary Port bonus': 'Bonificación del puerto principal',
+  'Primary Port penalty': 'Penalización del puerto principal',
   'Link receiver': 'Receptor de enlaces fuertes',
   'Station type unknown.': 'Tipo de estación desconocido.',
   'Subtype unknown. Choose Edit to set it.':
       'Subtipo desconocido. Elige «Editar» para definirlo.',
-  'No primary port selected. Mark the first port built as Primary port.':
-      'No se ha seleccionado un puerto principal. Marca el primer puerto construido como puerto principal.',
   'Several ports have equal priority. Choose Edit on the first one built '
           'and select Link receiver.':
       'Varios puertos tienen la misma prioridad. Elige «Editar» en el primero '
@@ -54,10 +72,10 @@ const Map<String, String> esColonisation = {
   'Parent body unknown. Edit or drag on body.':
       'Cuerpo principal desconocido. Elige «Editar» o arrastra '
       'la entrada al cuerpo celeste.',
-  'Construction complete. Dock at the new station or delete this site '
-          'manually.':
-      'Construcción terminada. Atraca en la nueva estación o elimina '
-      'esta obra manualmente.',
+  'Construction complete. Leave the construction site and dock at the primary port, or delete this entry.':
+      'Construcción terminada. Deja la obra y atraca en el puerto principal o elimina esta entrada.',
+  'Construction complete. Leave the construction site and visit the new facility, or delete this entry.':
+      'Construcción terminada. Deja la obra y visita la nueva instalación o elimina esta entrada.',
   'Orbital Construction Site': 'Obra orbital',
   'Planetary Construction Site': 'Obra planetaria',
   'System Colonisation Ship': 'Nave de colonización del sistema',

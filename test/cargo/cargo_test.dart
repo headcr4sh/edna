@@ -1,11 +1,13 @@
 import 'dart:convert' show jsonEncode;
 import 'dart:io' show Directory, File;
 
+import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/cargo/cargo_model.dart';
 import 'package:edna/cargo/cargo_service.dart';
 import 'package:edna/edsm/edsm_api.dart' show EdsmApi;
 import 'package:edna/network/protocol.dart' show GameStateMessage;
 import 'package:edna/network/response_cache.dart' show ResponseCache;
+import 'package:edna/pilot_activity.dart' show PilotActivity;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/cargo_page.dart';
 import 'package:edna/status/session_storage.dart';
@@ -13,6 +15,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+
+import '../mock_preferences.dart';
 
 PlayerJournalEventRecord ev(final Map<String, dynamic> json) =>
     PlayerJournalEventRecord.fromJson({
@@ -121,7 +125,11 @@ void main() {
     late SessionStorage session;
     var edsmRequests = <String>[];
 
-    setUp(() {
+    final settings = EdnaAppSettings();
+    setUp(() async {
+      mockPreferences();
+      await settings.initialize();
+      settings.pilotActivity = PilotActivity.trading;
       dir = Directory.systemTemp.createTempSync('edna_cargo');
       cache = ResponseCache(
         file: () => File('${dir.path}/edsm.db'),
@@ -212,6 +220,66 @@ void main() {
     void setInventory(final List<Map<String, Object>> items) {
       cargoEvent({'event': 'Cargo', 'Vessel': 'Ship', 'Inventory': items});
     }
+
+    test(
+      'asks once per visit, including when Trading is selected late',
+      () async {
+        settings.pilotActivity = PilotActivity.exploration;
+        final s = service(edsm())..start(session);
+        addTearDown(s.stop);
+        setInventory(inventory);
+        jumpTo('Lave');
+        await pumpEventQueue();
+        expect(session.cargo!.prices, CargoPrices.none);
+        expect(edsmRequests, isEmpty);
+
+        settings.pilotActivity = PilotActivity.trading;
+        await until(() => session.cargo!.prices == CargoPrices.known);
+        expect(edsmRequests, hasLength(3));
+        settings.pilotActivity = PilotActivity.cruising;
+        await pumpEventQueue();
+        settings.pilotActivity = PilotActivity.trading;
+        await pumpEventQueue();
+        expect(session.cargo!.prices, CargoPrices.known);
+        expect(edsmRequests, hasLength(3));
+
+        jumpTo('Diso');
+        await until(() => session.cargo!.prices == CargoPrices.known);
+        expect(edsmRequests, hasLength(6));
+      },
+    );
+
+    test('pauses between requests and does not retry failed markets', () async {
+      final requests = <String>[];
+      final s = service(
+        MockClient((request) async {
+          final station = request.url.queryParameters['stationName'];
+          requests.add(station ?? 'list');
+          if (station == null) {
+            return http.Response(
+              '{"stations":[{"name":"Port","haveMarket":true}]}',
+              200,
+            );
+          }
+          return http.Response('', 502);
+        }),
+      )..start(session);
+      addTearDown(s.stop);
+      jumpTo('Lave');
+      setInventory(inventory);
+      expect(session.cargo!.prices, CargoPrices.loading);
+      settings.pilotActivity = PilotActivity.cruising;
+      await until(() => session.cargo!.prices == CargoPrices.none);
+      expect(requests, ['list']);
+      settings.pilotActivity = PilotActivity.trading;
+      await until(() => session.cargo!.prices == CargoPrices.unavailable);
+      settings.pilotActivity = PilotActivity.cruising;
+      await pumpEventQueue();
+      settings.pilotActivity = PilotActivity.trading;
+      await pumpEventQueue();
+      expect(session.cargo!.prices, CargoPrices.unavailable);
+      expect(requests, ['list', 'Port']);
+    });
 
     test('prices the hold at the markets of the system', () async {
       final s = service(edsm())..start(session);

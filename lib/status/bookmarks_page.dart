@@ -51,33 +51,55 @@ IconData bookmarkKindIcon(final BookmarkKind kind) => switch (kind) {
   BookmarkKind.codex => Icons.menu_book_outlined,
 };
 
-/// Asks which of [targets] to bookmark, with a comment and a category, and
-/// bookmarks it; nothing when cancelled.
-Future<void> bookmarkTargets(
-  final BuildContext context,
-  final List<BookmarkTarget> targets, {
-  final Future<void> Function(BookmarkOp op, Map<String, Object?> params)? run,
-  final List<String?>? categories,
-}) async {
-  if (targets.isEmpty) return;
-  final chosen = await showDialog<_Choice>(
-    context: context,
-    builder: (_) => _BookmarkDialog(
-      title: tr('Add Bookmark'),
-      targets: targets,
-      categories: categories ?? SessionStorage().bookmarkCategories,
-    ),
+Bookmark? _existing(BookmarkTarget target, List<Bookmark> bookmarks) {
+  final destination = SessionStorage().bookmarkDestination(
+    target.kind,
+    target.params,
   );
-  if (chosen == null) return;
-  final params = {
-    ...chosen.target.params,
-    'kind': chosen.target.kind.name,
-    'customName': chosen.customName,
-    'comment': chosen.comment,
-    'category': chosen.category,
-  };
+  return destination == null
+      ? null
+      : bookmarks.where(destination.sameDestination).firstOrNull;
+}
+
+Future<void> _toggleBookmark(
+  BuildContext context,
+  List<BookmarkTarget> targets,
+  List<Bookmark> bookmarks, {
+  int initial = 0,
+  Future<void> Function(BookmarkOp op, Map<String, Object?> params)? run,
+  List<String?>? categories,
+}) async {
+  final saved = [for (final t in targets) _existing(t, bookmarks)];
+  Bookmark? remove = saved[initial];
+  Map<String, Object?> params = {};
+  if (targets.length > 1 || remove == null) {
+    final chosen = await showDialog<_Choice>(
+      context: context,
+      builder: (_) => _BookmarkDialog(
+        title: tr('Add Bookmark'),
+        targets: targets,
+        initial: initial,
+        saved: saved,
+        categories: categories ?? SessionStorage().bookmarkCategories,
+      ),
+    );
+    if (chosen == null) return;
+    remove = chosen.remove;
+    params = {
+      ...chosen.target.params,
+      'kind': chosen.target.kind.name,
+      'customName': chosen.customName,
+      'comment': chosen.comment,
+      'category': chosen.category,
+    };
+  }
   try {
-    await (run ?? BookmarkCommands.instance.run)(BookmarkOp.add, params);
+    final execute = run ?? BookmarkCommands.instance.run;
+    if (remove != null) {
+      await execute(BookmarkOp.remove, {'id': remove.id});
+    } else {
+      await execute(BookmarkOp.add, params);
+    }
   } on Object catch (error) {
     if (!context.mounted) return;
     ScaffoldMessenger.maybeOf(
@@ -86,17 +108,36 @@ Future<void> bookmarkTargets(
   }
 }
 
-/// A button which bookmarks one of [targets], see [bookmarkTargets].
+/// Toggle the displayed object, optionally choosing a related destination.
 class BookmarkButton extends StatelessWidget {
   const BookmarkButton({super.key, required this.targets});
 
   final List<BookmarkTarget> targets;
 
+  ({String label, IconData icon, VoidCallback? run}) action(
+    BuildContext context,
+  ) {
+    final bookmarks = SessionStorage().bookmarks;
+    final saved =
+        targets.isNotEmpty && _existing(targets.first, bookmarks) != null;
+    return (
+      label: saved ? tr('Remove Bookmark') : tr('Add Bookmark'),
+      icon: saved
+          ? Icons.bookmark_remove_outlined
+          : Icons.bookmark_add_outlined,
+      run: targets.isEmpty
+          ? null
+          : () => _toggleBookmark(context, targets, bookmarks),
+    );
+  }
+
   @override
-  Widget build(final BuildContext context) => IconButton(
-    tooltip: tr('Add Bookmark'),
-    icon: const Icon(Icons.bookmark_add_outlined),
-    onPressed: targets.isEmpty ? null : () => bookmarkTargets(context, targets),
+  Widget build(final BuildContext context) => ListenableBuilder(
+    listenable: SessionStorage(),
+    builder: (context, _) {
+      final a = action(context);
+      return IconButton(tooltip: a.label, icon: Icon(a.icon), onPressed: a.run);
+    },
   );
 }
 
@@ -257,9 +298,11 @@ class _BookmarksViewState extends State<BookmarksView> {
   String _name(final int category) =>
       bookmarkCategoryName(category, widget.categories);
 
-  Future<void> _add() => bookmarkTargets(
+  Future<void> _toggleHere() => _toggleBookmark(
     context,
     widget.here,
+    widget.bookmarks,
+    initial: widget.here.length - 1,
     run: widget.run,
     categories: widget.categories,
   );
@@ -365,6 +408,9 @@ class _BookmarksViewState extends State<BookmarksView> {
 
   @override
   Widget build(final BuildContext context) {
+    final savedHere =
+        widget.here.isNotEmpty &&
+        _existing(widget.here.last, widget.bookmarks) != null;
     final query = _search.text.trim().toLowerCase();
     final shown = [
       for (final b in widget.bookmarks)
@@ -394,9 +440,13 @@ class _BookmarksViewState extends State<BookmarksView> {
               ),
               HudToolButton(
                 key: const ValueKey('bookmark-here'),
-                icon: Icons.bookmark_add_outlined,
-                tooltip: tr('Bookmark where I am'),
-                onPressed: widget.here.isEmpty ? null : _add,
+                icon: savedHere
+                    ? Icons.bookmark_remove_outlined
+                    : Icons.bookmark_add_outlined,
+                tooltip: savedHere
+                    ? tr('Remove Bookmark')
+                    : tr('Bookmark where I am'),
+                onPressed: widget.here.isEmpty ? null : _toggleHere,
               ),
             ],
           ),
@@ -511,6 +561,7 @@ class _Dot extends StatelessWidget {
 /// What [_BookmarkDialog] pops: the target chosen, the name, comment and the
 /// category.
 typedef _Choice = ({
+  Bookmark? remove,
   BookmarkTarget target,
   String customName,
   String comment,
@@ -523,6 +574,8 @@ class _BookmarkDialog extends StatefulWidget {
   const _BookmarkDialog({
     required this.title,
     required this.targets,
+    this.initial = 0,
+    this.saved = const [],
     required this.categories,
     this.customName,
     this.comment = '',
@@ -530,6 +583,8 @@ class _BookmarkDialog extends StatefulWidget {
   });
 
   final String title;
+  final int initial;
+  final List<Bookmark?> saved;
   final List<BookmarkTarget> targets;
   final List<String?> categories;
   final String? customName;
@@ -546,8 +601,8 @@ class _BookmarkDialogState extends State<_BookmarkDialog> {
   );
   late final _comment = TextEditingController(text: widget.comment);
   late int _category = widget.category;
-  // The most particular of where the player is, by default.
-  late int _target = widget.targets.length - 1;
+  late int _target = widget.initial;
+  Bookmark? get _saved => widget.saved.isEmpty ? null : widget.saved[_target];
 
   @override
   void dispose() {
@@ -566,8 +621,9 @@ class _BookmarkDialogState extends State<_BookmarkDialog> {
 
   void _save() {
     final name = _customName.text.trim();
-    if (name.isEmpty) return;
+    if (_saved == null && name.isEmpty) return;
     Navigator.pop<_Choice>(context, (
+      remove: _saved,
       target: widget.targets[_target],
       customName: name,
       comment: _comment.text.trim(),
@@ -579,7 +635,7 @@ class _BookmarkDialogState extends State<_BookmarkDialog> {
   Widget build(final BuildContext context) {
     final target = widget.targets[_target];
     return AlertDialog(
-      title: Text(widget.title),
+      title: Text(_saved == null ? widget.title : tr('Remove Bookmark')),
       content: SizedBox(
         width: 440,
         child: SingleChildScrollView(
@@ -612,7 +668,11 @@ class _BookmarkDialogState extends State<_BookmarkDialog> {
                           value: i,
                           dense: true,
                           contentPadding: EdgeInsets.zero,
-                          secondary: Icon(bookmarkKindIcon(t.kind)),
+                          secondary: Icon(
+                            widget.saved[i] == null
+                                ? bookmarkKindIcon(t.kind)
+                                : Icons.bookmark_remove_outlined,
+                          ),
                           title: Text(t.label),
                           subtitle: Text(bookmarkKindName(t.kind)),
                         ),
@@ -620,43 +680,47 @@ class _BookmarkDialogState extends State<_BookmarkDialog> {
                   ),
                 ),
               const SizedBox(height: 12),
-              TextField(
-                key: const ValueKey('bookmark-name'),
-                controller: _customName,
-                autofocus: true,
-                decoration: InputDecoration(
-                  labelText: tr('Name'),
-                  isDense: true,
-                  border: const OutlineInputBorder(),
+              if (_saved case final saved?)
+                Text(saved.customName ?? target.label)
+              else ...[
+                TextField(
+                  key: const ValueKey('bookmark-name'),
+                  controller: _customName,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                    labelText: tr('Name'),
+                    isDense: true,
+                    border: const OutlineInputBorder(),
+                  ),
+                  onSubmitted: (_) => _save(),
                 ),
-                onSubmitted: (_) => _save(),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                key: const ValueKey('bookmark-comment'),
-                controller: _comment,
-                decoration: InputDecoration(
-                  labelText: tr('Comment (optional)'),
-                  isDense: true,
-                  border: const OutlineInputBorder(),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const ValueKey('bookmark-comment'),
+                  controller: _comment,
+                  decoration: InputDecoration(
+                    labelText: tr('Comment (optional)'),
+                    isDense: true,
+                    border: const OutlineInputBorder(),
+                  ),
+                  onSubmitted: (_) => _save(),
                 ),
-                onSubmitted: (_) => _save(),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (var i = 0; i < bookmarkCategoryCount; i++)
-                    ChoiceChip(
-                      key: ValueKey('bookmark-category-$i'),
-                      avatar: _Dot(bookmarkCategoryColor(i)),
-                      label: Text(bookmarkCategoryName(i, widget.categories)),
-                      selected: _category == i,
-                      onSelected: (_) => setState(() => _category = i),
-                    ),
-                ],
-              ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (var i = 0; i < bookmarkCategoryCount; i++)
+                      ChoiceChip(
+                        key: ValueKey('bookmark-category-$i'),
+                        avatar: _Dot(bookmarkCategoryColor(i)),
+                        label: Text(bookmarkCategoryName(i, widget.categories)),
+                        selected: _category == i,
+                        onSelected: (_) => setState(() => _category = i),
+                      ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
@@ -666,14 +730,17 @@ class _BookmarkDialogState extends State<_BookmarkDialog> {
           onPressed: () => Navigator.pop(context),
           child: Text(tr('Cancel')),
         ),
-        ValueListenableBuilder(
-          valueListenable: _customName,
-          builder: (_, value, _) => FilledButton(
-            key: const ValueKey('bookmark-save'),
-            onPressed: value.text.trim().isEmpty ? null : _save,
-            child: Text(tr('Save')),
+        if (_saved != null)
+          FilledButton(onPressed: _save, child: Text(tr('Remove Bookmark')))
+        else
+          ValueListenableBuilder(
+            valueListenable: _customName,
+            builder: (_, value, _) => FilledButton(
+              key: const ValueKey('bookmark-save'),
+              onPressed: value.text.trim().isEmpty ? null : _save,
+              child: Text(tr('Save')),
+            ),
           ),
-        ),
       ],
     );
   }

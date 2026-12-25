@@ -30,10 +30,16 @@ class ConstructionSupplies {
       (item.remaining - (hold[item.symbol] ?? 0) - (carrier?[item.symbol] ?? 0))
           .clamp(0, item.remaining);
 
+  Map<String, ({String name, int quantity})> needs(
+    Iterable<ConstructionResource> items,
+  ) => {
+    for (final item in items)
+      if (toBuy(item) > 0)
+        item.symbol: (name: item.name, quantity: toBuy(item)),
+  };
+
   /// System-wide demand is independent of the current market and site priority.
-  static List<ConstructionResource> systemDemand(
-    Iterable<ConstructionDepot> sites,
-  ) {
+  List<ConstructionResource> systemDemand(Iterable<ConstructionDepot> sites) {
     final totals = <String, ConstructionResource>{};
     for (final site in sites) {
       if (!site.active || !site.enabled) continue;
@@ -50,6 +56,8 @@ class ConstructionSupplies {
     }
     return totals.values.where((item) => item.remaining > 0).toList()
       ..sort((a, b) {
+        final byPurchase = toBuy(b).compareTo(toBuy(a));
+        if (byPurchase != 0) return byPurchase;
         final byMissing = b.remaining.compareTo(a.remaining);
         return byMissing != 0 ? byMissing : a.name.compareTo(b.name);
       });

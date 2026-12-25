@@ -437,7 +437,7 @@ void main() {
     );
   });
 
-  testWidgets('toasts use the page width even while only a spinner is shown', (
+  testWidgets('toasts stay top center even while only a spinner is shown', (
     tester,
   ) async {
     final feed = ValueNotifier<List<FeedEntry>>(const []);
@@ -462,7 +462,10 @@ void main() {
     feed.value = tracker.entries;
     await tester.pump();
     expect(tester.takeException(), isNull);
-    expect(tester.getTopRight(find.byType(InkWell).first).dx, 492);
+    expect(
+      tester.getRect(find.byType(InkWell).first).topCenter,
+      const Offset(250, 0),
+    );
     await show(32);
     expect(tester.takeException(), isNull);
     await show(500);
@@ -510,12 +513,21 @@ void main() {
     feed.value = t.entries;
     await tester.pump();
     expect(find.text('Heat warning'), findsNothing);
-    // Switched off on this device.
-    off.add('docking');
+    // These stay in the feed even with all combat and docking toasts enabled.
+    t.applyStatus(
+      inDanger: true,
+      beingInterdicted: false,
+      lowFuel: false,
+      now: now,
+    );
+    t.apply(ev('DockingGranted', {'StationName': 'X', 'LandingPad': 1}));
+    t.apply(ev('DockingDenied', {'StationName': 'X', 'Reason': 'NoSpace'}));
     t.apply(ev('DockingTimeout', {'StationName': 'X'}));
     feed.value = t.entries;
     await tester.pump();
-    expect(find.textContaining('timed out'), findsNothing);
+    expect(find.text('Danger'), findsNothing);
+    expect(find.textContaining('Docking'), findsNothing);
+    expect(find.text('Shields down'), findsOneWidget);
     // Gone after a while.
     await tester.pump(const Duration(seconds: 11));
     expect(find.text('Shields down'), findsNothing);

@@ -22,6 +22,7 @@ class InstallationsPanel extends StatelessWidget {
     this.onHover,
     this.onDragging,
     this.selectedSite,
+    this.destinationId,
     this.onSite,
     required this.selected,
     required this.onSelected,
@@ -35,6 +36,7 @@ class InstallationsPanel extends StatelessWidget {
   final void Function(int, bool)? onHover;
   final ValueChanged<bool>? onDragging;
   final int? selectedSite;
+  final int? destinationId;
   final ValueChanged<ConstructionDepot>? onSite;
   final SystemStation? selected;
   final ValueChanged<SystemStation> onSelected;
@@ -109,6 +111,7 @@ class InstallationsPanel extends StatelessWidget {
                     hovered: hovered == site.marketId,
                     onHover: (value) => onHover?.call(site.marketId, value),
                     selected: selectedSite == site.marketId,
+                    destination: destinationId == site.marketId,
                     onTap: () => onSite!(site),
                   ),
               ],
@@ -151,6 +154,7 @@ class InstallationsPanel extends StatelessWidget {
         tint: active || over ? Colors.white : null,
       ),
       selected: active,
+      destination: destinationId == station.marketId,
       onTap: () => onSelected(station),
     );
   }
@@ -187,6 +191,7 @@ class _FacilityRow extends StatelessWidget {
     this.callsign,
     this.warnings = const [],
     this.selected = false,
+    this.destination = false,
     this.hovered = false,
     this.onHover,
     this.onTap,
@@ -198,7 +203,7 @@ class _FacilityRow extends StatelessWidget {
   final Widget icon;
   final String? callsign;
   final List<String> warnings;
-  final bool selected, hovered;
+  final bool selected, hovered, destination;
   final ValueChanged<bool>? onHover;
   final VoidCallback? onTap;
   final FacilityDrag? drag;
@@ -236,6 +241,8 @@ class _FacilityRow extends StatelessWidget {
                     style: titleStyle,
                   ),
           ),
+          if (destination)
+            Icon(Icons.gps_fixed, size: 16, color: EdnaTheme.orange),
           if (warnings.isNotEmpty)
             Tooltip(
               message: warnings.join('\n\n'),
@@ -245,36 +252,41 @@ class _FacilityRow extends StatelessWidget {
         ],
       ),
     );
-    if (onTap == null) return row;
-    final entry = Semantics(
-      selected: selected,
-      button: true,
-      child: Ink(
-        color: selected
-            ? EdnaTheme.orange.withValues(alpha: .16)
-            : hovered
-            ? Colors.white.withValues(alpha: .12)
-            : null,
-        child: InkWell(
-          onHover: onHover,
-          onTap: onTap,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              border: selected
-                  ? Border(
-                      left: BorderSide(
-                        width: EdnaTheme.stripe,
-                        color: EdnaTheme.orange,
-                      ),
-                    )
-                  : null,
+    final target = drag;
+    if (target == null) return row;
+    final entry = FacilityContextMenu(
+      station: target.station,
+      site: target.site,
+      child: Semantics(
+        selected: selected,
+        button: true,
+        child: Ink(
+          color: selected
+              ? EdnaTheme.orange.withValues(alpha: .16)
+              : hovered
+              ? Colors.white.withValues(alpha: .12)
+              : null,
+          child: InkWell(
+            onHover: onHover,
+            onTap: onTap,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: selected
+                    ? Border(
+                        left: BorderSide(
+                          width: EdnaTheme.stripe,
+                          color: EdnaTheme.orange,
+                        ),
+                      )
+                    : null,
+              ),
+              child: row,
             ),
-            child: row,
           ),
         ),
       ),
     );
-    if (drag == null || onDragging == null) return entry;
+    if (onDragging == null) return entry;
     return Draggable<FacilityDrag>(
       data: drag,
       affinity: Axis.horizontal,

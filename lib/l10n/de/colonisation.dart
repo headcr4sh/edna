@@ -1,5 +1,20 @@
 /// The German texts for colonisation.
 const Map<String, String> deColonisation = {
+  'System information': 'Systeminformationen',
+  'Security level': 'Sicherheitsstufe',
+  'Primary economy': 'Primärwirtschaft',
+  'Secondary economy': 'Sekundärwirtschaft',
+  'Estimated colony stats': 'Geschätzte Koloniewerte',
+  'System score': 'Systempunktzahl',
+  'Population growth': 'Bevölkerungswachstum',
+  'Population capacity': 'Bevölkerungskapazität',
+  'Wealth': 'Wohlstand',
+  'Tech level': 'Technologiestufe',
+  'Standard of living': 'Lebensstandard',
+  'Development level': 'Entwicklungsstufe',
+  'No classified facilities.': 'Keine klassifizierten Einrichtungen.',
+  'Missing type or subtype. Excluded: {names}':
+      'Typ oder Untertyp fehlt. Nicht berücksichtigt: {names}',
   'Could not update system ownership.':
       'Die Systemzuordnung konnte nicht geändert werden.',
   'Not covered': 'Nicht abgedeckt',
@@ -7,6 +22,7 @@ const Map<String, String> deColonisation = {
   '{station} (on {body})': '{station} (auf {body})',
   'All results': 'Alle Treffer',
   'Suggested stops': 'Empfohlene Stopps',
+  'All': 'Alle',
   'Shopping list': 'Einkaufsliste',
   'To buy': 'Zu kaufen',
   'Claim system': 'System beanspruchen',
@@ -15,12 +31,14 @@ const Map<String, String> deColonisation = {
   'Subtype': 'Untertyp',
   'Layout': 'Bauform',
   'Primary port': 'Primärhafen',
+  'Estimated contribution': 'Geschätzter Beitrag',
+  'Focus in Orrery': 'Im Orrery zentrieren',
+  'Primary Port bonus': 'Primärhafen-Bonus',
+  'Primary Port penalty': 'Primärhafen-Abzug',
   'Link receiver': 'Empfänger starker Verbindungen',
   'Station type unknown.': 'Stationstyp unbekannt.',
   'Subtype unknown. Choose Edit to set it.':
       'Untertyp unbekannt. Wähle „Bearbeiten“, um ihn festzulegen.',
-  'No primary port selected. Mark the first port built as Primary port.':
-      'Kein Primärhafen ausgewählt. Markiere den zuerst gebauten Hafen als Primärhafen.',
   'Several ports have equal priority. Choose Edit on the first one built '
           'and select Link receiver.':
       'Mehrere Stationen sind gleichrangig. Wähle bei der zuerst gebauten '
@@ -54,10 +72,10 @@ const Map<String, String> deColonisation = {
   'Parent body unknown. Edit or drag on body.':
       'Zugeordneter Himmelskörper unbekannt. Wähle „Bearbeiten“ oder ziehe '
       'den Eintrag auf den Himmelskörper.',
-  'Construction complete. Dock at the new station or delete this site '
-          'manually.':
-      'Bau abgeschlossen. Docke an der neuen Station an oder lösche '
-      'diese Baustelle manuell.',
+  'Construction complete. Leave the construction site and dock at the primary port, or delete this entry.':
+      'Bau abgeschlossen. Baustelle verlassen und am Primärhafen andocken oder Eintrag löschen.',
+  'Construction complete. Leave the construction site and visit the new facility, or delete this entry.':
+      'Bau abgeschlossen. Baustelle verlassen und die neue Anlage besuchen oder Eintrag löschen.',
   'Orbital Construction Site': 'Orbitale Baustelle',
   'Planetary Construction Site': 'Planetare Baustelle',
   'System Colonisation Ship': 'Systemkolonisierungsschiff',

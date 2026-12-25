@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:convert' show jsonEncode;
 import 'dart:io' show Directory, File;
 
+import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/cargo/cargo_service.dart';
 import 'package:edna/edsm/edsm_api.dart' show EdsmApi;
 import 'package:edna/galaxy_map/galaxy_service.dart';
 import 'package:edna/galaxy_map/star_catalogue.dart';
 import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:edna/network/response_cache.dart' show ResponseCache;
+import 'package:edna/pilot_activity.dart' show PilotActivity;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/system_map/system_map_service.dart';
@@ -15,6 +17,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sqlite3/sqlite3.dart';
+
+import '../mock_preferences.dart';
 
 class _Source extends PlayerJournalEventRecordSource {
   final controller = StreamController<PlayerJournalEventRecord>.broadcast();
@@ -51,6 +55,9 @@ void main() {
   // looked up, once the replay is over.
   test('the replay of the journal asks EDSM about the current system '
       'only', () async {
+    mockPreferences();
+    final settings = await EdnaAppSettings().initialize();
+    settings.pilotActivity = PilotActivity.trading;
     final dir = Directory.systemTemp.createTempSync('edna_replay');
     final cache = ResponseCache(
       file: () => File('${dir.path}/edsm.db'),

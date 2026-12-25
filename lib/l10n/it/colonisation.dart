@@ -1,5 +1,20 @@
 /// The Italian texts for colonisation.
 const Map<String, String> itColonisation = {
+  'System information': 'Informazioni sul sistema',
+  'Security level': 'Livello di sicurezza',
+  'Primary economy': 'Economia primaria',
+  'Secondary economy': 'Economia secondaria',
+  'Estimated colony stats': 'Statistiche stimate della colonia',
+  'System score': 'Punteggio del sistema',
+  'Population growth': 'Crescita demografica',
+  'Population capacity': 'Capacità demografica',
+  'Wealth': 'Ricchezza',
+  'Tech level': 'Livello tecnologico',
+  'Standard of living': 'Tenore di vita',
+  'Development level': 'Livello di sviluppo',
+  'No classified facilities.': 'Nessuna struttura classificata.',
+  'Missing type or subtype. Excluded: {names}':
+      'Tipo o sottotipo mancante. Esclusi: {names}',
   'Could not update system ownership.':
       'Impossibile modificare il proprietario del sistema.',
   'Not covered': 'Quantità mancanti',
@@ -7,6 +22,7 @@ const Map<String, String> itColonisation = {
   '{station} (on {body})': '{station} (su {body})',
   'All results': 'Tutti i risultati',
   'Suggested stops': 'Tappe suggerite',
+  'All': 'Tutti',
   'Shopping list': 'Lista della spesa',
   'To buy': 'Da comprare',
   'Claim system': 'Rivendica il sistema',
@@ -15,12 +31,14 @@ const Map<String, String> itColonisation = {
   'Subtype': 'Sottotipo',
   'Layout': 'Configurazione',
   'Primary port': 'Porto principale',
+  'Estimated contribution': 'Contributo stimato',
+  'Focus in Orrery': 'Centra in Orrery',
+  'Primary Port bonus': 'Bonus del Primary Port',
+  'Primary Port penalty': 'Penalità del Primary Port',
   'Link receiver': 'Destinatario degli Strong Links',
   'Station type unknown.': 'Tipo di stazione sconosciuto.',
   'Subtype unknown. Choose Edit to set it.':
       'Sottotipo sconosciuto. Seleziona «Modifica» per impostarlo.',
-  'No primary port selected. Mark the first port built as Primary port.':
-      'Nessun porto principale selezionato. Imposta il primo porto costruito come porto principale.',
   'Several ports have equal priority. Choose Edit on the first one built '
           'and select Link receiver.':
       'Più porti hanno la stessa priorità. Scegli «Modifica» sul primo porto '
@@ -54,10 +72,10 @@ const Map<String, String> itColonisation = {
   'Parent body unknown. Edit or drag on body.':
       'Corpo di riferimento sconosciuto. Seleziona «Modifica» o trascina '
       'la voce sul corpo celeste.',
-  'Construction complete. Dock at the new station or delete this site '
-          'manually.':
-      'Costruzione completata. Attracca alla nuova stazione o elimina '
-      'manualmente questo cantiere.',
+  'Construction complete. Leave the construction site and dock at the primary port, or delete this entry.':
+      'Costruzione completata. Lascia il cantiere e attracca al porto principale oppure elimina questa voce.',
+  'Construction complete. Leave the construction site and visit the new facility, or delete this entry.':
+      'Costruzione completata. Lascia il cantiere e visita la nuova struttura oppure elimina questa voce.',
   'Orbital Construction Site': 'Orbital Construction Site',
   'Planetary Construction Site': 'Planetary Construction Site',
   'System Colonisation Ship': 'System Colonisation Ship',

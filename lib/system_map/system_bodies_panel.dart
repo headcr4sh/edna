@@ -28,11 +28,13 @@ class SystemBodiesPanel extends StatefulWidget {
     this.flightRoute = const [],
     this.carriers = const [],
     this.sites = const [],
+    this.colonising = false,
     this.manageColony = false,
     this.editClassification = false,
     this.surveyBodies = const [],
     this.showSurveyProgress = false,
     this.bodyRequest,
+    this.info,
     this.topCenter,
     this.topLeft,
     this.topRight,
@@ -54,11 +56,13 @@ class SystemBodiesPanel extends StatefulWidget {
   final List<SystemBody> flightRoute;
   final List<SurveySystemSignal> carriers;
   final List<ConstructionDepot> sites;
+  final bool colonising;
   final bool manageColony;
   final bool editClassification;
   final Iterable<SurveyBody> surveyBodies;
   final bool showSurveyProgress;
   final BodyRequest? bodyRequest;
+  final Widget Function(double detailsWidth)? info;
   final Widget? topCenter;
   final Widget? topLeft;
   final Widget? topRight;
@@ -136,7 +140,7 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
   @override
   Widget build(BuildContext context) {
     final map = widget.map;
-    final markers = BodyMarkers.forMap(map, widget.status);
+    final markers = BodyMarkers.forMap(map, widget.status, sites: widget.sites);
     final hasBodies = map.knownBodies > 0;
     final toolbar = hasBodies || widget.extraTools.isNotEmpty
         ? SystemToolbar.clearance
@@ -245,10 +249,11 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
           map: map,
           surveyBodies: widget.surveyBodies,
           request: widget.bodyRequest,
+          colonising: widget.colonising,
           sites: widget.sites,
           manageColony: widget.manageColony,
           editClassification: widget.editClassification,
-          builder: (details, selected, selectStation, siteId, selectSite) {
+          builder: (details, showing, selected, selectStation, siteId, selectSite) {
             final facilities = <int, List<FacilityMarker>>{};
             // Even an unlocated facility adds the settlement bars to the
             // diagram's landing arc. Only known coordinates get a marker.
@@ -307,11 +312,41 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Expanded(
-                    child: layout(
-                      details,
-                      facilities,
-                      surfaceFacilities,
-                      surfaceHighlights,
+                    child: LayoutBuilder(
+                      builder: (_, viewport) {
+                        // Reserve space for the system panel and its two 10 px margins.
+                        final width = widget.info == null
+                            ? BodyDetailsOverlay.panelWidth
+                            : math.min(
+                                BodyDetailsOverlay.panelWidth,
+                                math.max(0.0, viewport.maxWidth - 20) / 2,
+                              );
+                        return Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            layout(
+                              ConstrainedBox(
+                                constraints: BoxConstraints(maxWidth: width),
+                                child: details,
+                              ),
+                              facilities,
+                              surfaceFacilities,
+                              surfaceHighlights,
+                            ),
+                            if (widget.info case final info?)
+                              TweenAnimationBuilder<double>(
+                                tween: Tween(end: showing ? 1.0 : 0.0),
+                                duration: BodyDetailsOverlay.slideDuration(
+                                  context,
+                                ),
+                                builder: (_, progress, _) => info(
+                                  width *
+                                      Curves.easeOutCubic.transform(progress),
+                                ),
+                              ),
+                          ],
+                        );
+                      },
                     ),
                   ),
                   if (map.stations.isNotEmpty ||
@@ -326,6 +361,7 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
                         child: InstallationsPanel(
                           key: ValueKey(map.addressKey ?? map.name),
                           carriers: widget.carriers,
+                          destinationId: markers.facilityId,
                           hovered: _hovered,
                           onHover: _hover,
                           onDragging: _orrery || !hasBodies ? null : _drag,

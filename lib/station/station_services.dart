@@ -124,6 +124,7 @@ class StationServices {
     this.modulesFromFrontier = false,
     this.shipsFromFrontier = false,
     this.marketId,
+    this.marketUpdated,
   });
 
   final String? station;
@@ -140,6 +141,7 @@ class StationServices {
 
   /// The `MarketID` of the commodity offers in [market].
   final int? marketId;
+  final DateTime? marketUpdated;
 
   bool get isEmpty => modules.isEmpty && ships.isEmpty && market.isEmpty;
 
@@ -152,6 +154,7 @@ class StationServices {
     if (modulesFromFrontier) 'modulesFromFrontier': true,
     if (shipsFromFrontier) 'shipsFromFrontier': true,
     'marketId': ?marketId,
+    'marketUpdated': ?marketUpdated?.toUtc().toIso8601String(),
   };
 
   static StationServices? tryFromJson(final Object? j) {
@@ -174,6 +177,7 @@ class StationServices {
       modulesFromFrontier: j['modulesFromFrontier'] == true,
       shipsFromFrontier: j['shipsFromFrontier'] == true,
       marketId: j['marketId'] as int?,
+      marketUpdated: DateTime.tryParse(j['marketUpdated'] as String? ?? ''),
     );
   }
 }
@@ -212,6 +216,7 @@ class StationServicesTracker {
           market: _state.market,
           shipsFromFrontier: _state.shipsFromFrontier,
           marketId: _state.marketId,
+          marketUpdated: _state.marketUpdated,
         );
       case 'Shipyard':
         _state = StationServices(
@@ -221,6 +226,7 @@ class StationServicesTracker {
           market: _state.market,
           modulesFromFrontier: _state.modulesFromFrontier,
           marketId: _state.marketId,
+          marketUpdated: _state.marketUpdated,
           ships: [
             if (data['PriceList'] is List)
               for (final i in data['PriceList'] as List)
@@ -233,8 +239,54 @@ class StationServicesTracker {
                   ),
           ],
         );
+      case 'MarketBuy' || 'MarketSell':
+        if (_state.marketId == null || json['MarketID'] != _state.marketId) {
+          return false;
+        }
+        final at = DateTime.tryParse('${json['timestamp']}');
+        if (at == null || (_state.marketUpdated?.isAfter(at) ?? false)) {
+          return false;
+        }
+        final symbol = _s(json['Type'])?.toLowerCase();
+        final index = _state.market.indexWhere((item) => item.symbol == symbol);
+        if (index < 0) return false;
+        final item = _state.market[index];
+        final buying = json['event'] == 'MarketBuy';
+        final count = _n(json['Count']);
+        final market = [..._state.market];
+        market[index] = MarketItem(
+          symbol: item.symbol,
+          name: item.name,
+          category: item.category,
+          buyPrice: buying && json['BuyPrice'] is num
+              ? _n(json['BuyPrice'])
+              : item.buyPrice,
+          sellPrice: !buying && json['SellPrice'] is num
+              ? _n(json['SellPrice'])
+              : item.sellPrice,
+          meanPrice: item.meanPrice,
+          stock: buying
+              ? (item.stock - count).clamp(0, item.stock)
+              : item.stock + count,
+          demand: item.demand,
+        );
+        _state = StationServices(
+          station: _state.station,
+          system: _state.system,
+          marketId: _state.marketId,
+          market: market,
+          marketUpdated: at,
+          modules: _state.modules,
+          ships: _state.ships,
+          modulesFromFrontier: _state.modulesFromFrontier,
+          shipsFromFrontier: _state.shipsFromFrontier,
+        );
       case 'Market':
         final marketId = data['MarketID'] ?? json['MarketID'];
+        if (data['Items'] is! List ||
+            (json['MarketID'] != null && marketId != json['MarketID'])) {
+          return false;
+        }
         _state = StationServices(
           station: _s(data['StationName']),
           system: _s(data['StarSystem']),
@@ -242,6 +294,9 @@ class StationServicesTracker {
           ships: _state.ships,
           modulesFromFrontier: _state.modulesFromFrontier,
           shipsFromFrontier: _state.shipsFromFrontier,
+          marketUpdated: DateTime.tryParse(
+            '${data['timestamp'] ?? json['timestamp']}',
+          ),
           marketId: marketId is num ? marketId.toInt() : null,
           market: [
             if (data['Items'] is List)
@@ -290,6 +345,7 @@ class StationServicesTracker {
       modules: keepModules ? _state.modules : modules,
       ships: keepShips ? _state.ships : ships,
       market: sameStation ? _state.market : const [],
+      marketUpdated: sameStation ? _state.marketUpdated : null,
       marketId: sameStation ? _state.marketId : null,
       modulesFromFrontier: keepModules
           ? _state.modulesFromFrontier

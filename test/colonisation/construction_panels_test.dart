@@ -1,3 +1,4 @@
+import 'package:edna/colonisation/market_search_button.dart';
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/carrier/carrier_tracker.dart' show CarrierState;
 import 'package:edna/carrier/fleet_carrier_snapshot.dart'
@@ -15,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 ConstructionDepot _site({
+  final String system = 'Col 285 Sector PT-Q c5-24',
   final bool complete = false,
   final int? systemAddress,
 }) => ConstructionDepot(
@@ -22,7 +24,7 @@ ConstructionDepot _site({
   systemAddress: systemAddress,
   updated: DateTime.utc(2025, 4, 11, 8),
   station: 'Orbital Construction Site: Founders Rest',
-  system: 'Col 285 Sector PT-Q c5-24',
+  system: system,
   progress: complete ? 1 : 0.25,
   complete: complete,
   resources: const [
@@ -57,6 +59,99 @@ Widget _host(final Widget view) => MaterialApp(
 void main() {
   setUp(() => EdnaAppSettings().initialize());
 
+  testWidgets('shopping scope follows the map or persists a fixed selection', (
+    tester,
+  ) async {
+    addTearDown(() => EdnaAppSettings().shoppingSystem = 'current');
+    Widget panel(String system) => _host(
+      SystemShoppingPanel(
+        system: system,
+        colonies: ColonisationState(
+          depots: [
+            _site(system: 'Sol'),
+            _site(system: 'Achenar'),
+            _site(system: 'Achenar').copyWith(enabled: false),
+          ],
+        ),
+        supplies: const ConstructionSupplies(
+          hold: {'water': 10},
+          carrier: {'water': 20},
+          market: [],
+        ),
+        onClose: () {},
+      ),
+    );
+    Future<void> select(String option) async {
+      await tester.tap(find.byIcon(Icons.arrow_drop_down));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(option).last);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(panel('Sol'));
+    expect(find.text('Current'), findsOneWidget);
+    expect(find.text('70'), findsOneWidget);
+    await select('All');
+    expect(find.text('170'), findsOneWidget);
+    expect(
+      tester
+          .widget<MarketSearchButton>(find.byType(MarketSearchButton))
+          .needs['water']
+          ?.quantity,
+      170,
+    );
+    await select('Achenar');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(panel('Vega'));
+    expect(find.text('Achenar'), findsOneWidget);
+    expect(find.text('70'), findsOneWidget);
+    await select('Current');
+    expect(find.text('None'), findsOneWidget);
+  });
+
+  testWidgets('empty shopping panel fits both short and long system choices', (
+    tester,
+  ) async {
+    const name = 'Lyncis Sector KM-W c1-10';
+    addTearDown(() => EdnaAppSettings().shoppingSystem = 'current');
+    await tester.pumpWidget(
+      _host(
+        Center(
+          child: SystemShoppingPanel(
+            system: name,
+            colonies: ColonisationState(
+              depots: [_site(system: name).copyWith(enabled: false)],
+            ),
+            supplies: const ConstructionSupplies(
+              hold: {},
+              carrier: null,
+              market: [],
+            ),
+            onClose: () {},
+          ),
+        ),
+      ),
+    );
+    void checkSpacing(String choice) {
+      expect(find.text('None'), findsOneWidget);
+      final title = tester.getRect(find.text('Shopping list'));
+      final selected = tester.getRect(find.text(choice));
+      expect(selected.left - title.right, closeTo(20, 0.1));
+      expect(
+        tester.getRect(find.byType(MarketSearchButton)).left -
+            tester.getRect(find.byIcon(Icons.arrow_drop_down)).right,
+        closeTo(0, 0.1),
+      );
+    }
+
+    checkSpacing('Current');
+    await tester.tap(find.byIcon(Icons.arrow_drop_down));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(name));
+    await tester.pumpAndSettle();
+    checkSpacing(name);
+  });
+
   testWidgets('long shopping lists scroll in a narrow map', (tester) async {
     await tester.pumpWidget(
       _host(
@@ -65,20 +160,22 @@ void main() {
             width: 330,
             height: 240,
             child: SystemShoppingPanel(
-              system: 'Sol',
-              sites: [
-                _site().copyWith(
-                  resources: [
-                    for (var i = 0; i < 32; i++)
-                      ConstructionResource(
-                        symbol: 'item$i',
-                        name: 'Atmospheric Processors $i',
-                        required: 132 - i,
-                        provided: 1,
-                      ),
-                  ],
-                ),
-              ],
+              system: 'Col 285 Sector PT-Q c5-24',
+              colonies: ColonisationState(
+                depots: [
+                  _site().copyWith(
+                    resources: [
+                      for (var i = 0; i < 32; i++)
+                        ConstructionResource(
+                          symbol: 'item$i',
+                          name: 'Atmospheric Processors $i',
+                          required: 132 - i,
+                          provided: 1,
+                        ),
+                    ],
+                  ),
+                ],
+              ),
               supplies: const ConstructionSupplies(
                 hold: {},
                 carrier: null,
@@ -109,13 +206,15 @@ void main() {
       await tester.pumpWidget(
         _host(
           SystemShoppingPanel(
-            system: 'Sol',
-            sites: [
-              _site(),
-              _site(),
-              _site(complete: true),
-              _site().copyWith(enabled: false),
-            ],
+            system: 'Col 285 Sector PT-Q c5-24',
+            colonies: ColonisationState(
+              depots: [
+                _site(),
+                _site(),
+                _site(complete: true),
+                _site().copyWith(enabled: false),
+              ],
+            ),
             supplies: const ConstructionSupplies(
               hold: {'water': 30, 'steel': 9000},
               carrier: {'water': 45},
@@ -129,7 +228,13 @@ void main() {
       expect(find.text('Polymers'), findsNothing);
       expect(find.text('200'), findsOneWidget);
       expect(find.text('125'), findsOneWidget);
-      final water = tester.widgetList<StackedBar>(find.byType(StackedBar)).last;
+      expect(
+        tester.getTopLeft(find.text('Water')).dy,
+        lessThan(tester.getTopLeft(find.text('Steel')).dy),
+      );
+      final water = tester
+          .widgetList<StackedBar>(find.byType(StackedBar))
+          .first;
       expect(water.parts.skip(1), [
         (45 / 1400, EdnaTheme.info),
         (30 / 1400, EdnaTheme.ok),
@@ -146,6 +251,35 @@ void main() {
             .map((bar) => bar.height),
         [2, 2],
       );
+    },
+  );
+
+  testWidgets(
+    'ship cargo takes priority even when the carrier covers the entire shortfall',
+    (tester) async {
+      await tester.pumpWidget(
+        _host(
+          SystemShoppingPanel(
+            system: 'Col 285 Sector PT-Q c5-24',
+            colonies: ColonisationState(depots: [_site()]),
+            supplies: const ConstructionSupplies(
+              hold: {'water': 50, 'steel': 5000},
+              carrier: {'water': 1000, 'steel': 5000},
+              market: [],
+            ),
+            onClose: () {},
+          ),
+        ),
+      );
+      final bars = tester.widgetList<StackedBar>(find.byType(StackedBar));
+      expect(bars.last.parts.skip(1), [
+        (50 / 700, EdnaTheme.info),
+        (50 / 700, EdnaTheme.ok),
+      ]);
+      expect(bars.first.parts.skip(1), [
+        (0.0, EdnaTheme.info),
+        (4000 / 6000, EdnaTheme.ok),
+      ]);
     },
   );
 

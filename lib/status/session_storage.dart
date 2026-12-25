@@ -905,9 +905,7 @@ class SessionStorage with ChangeNotifier {
           case BookmarkOp.add:
             final kind = BookmarkKind.values.asNameMap()['${p['kind']}'];
             if (p['kind'] != null && kind == null) return;
-            final made = p['here'] == true
-                ? _bookmarkHere(kind, p)
-                : _bookmarkOf(kind ?? BookmarkKind.system, p);
+            final made = bookmarkDestination(kind, p);
             if (made == null) return;
             final title =
                 (name as String?) ??
@@ -927,6 +925,14 @@ class SessionStorage with ChangeNotifier {
             );
         }
       });
+
+  /// Resolve the same destination for the button and the add command.
+  Bookmark? bookmarkDestination(
+    BookmarkKind? kind,
+    Map<String, Object?> params,
+  ) => params['here'] == true
+      ? _bookmarkHere(kind, params)
+      : _bookmarkOf(kind ?? BookmarkKind.system, params);
 
   /// A bookmark of where the player is, as [kind] asks: the system, the
   /// body they are near, the spot on its surface, a species there, or what

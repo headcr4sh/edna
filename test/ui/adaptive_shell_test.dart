@@ -1,5 +1,6 @@
 import 'package:edna/adaptive_shell.dart';
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'package:edna/feed/feed_toasts.dart';
 import 'package:edna/preferences.dart' show forgetPreferences;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -68,6 +69,10 @@ void main() {
     await tester.pumpWidget(shell);
     final element = tester.element(find.byKey(page));
     final normal = rect(page);
+    expect(
+      tester.getRect(find.byType(FeedToasts)).topCenter,
+      const Offset(640, 0),
+    );
     expect(normal.left, 320);
     expect(normal.bottom, 740);
     await tester.tap(find.byIcon(Icons.open_in_full));

@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show compute;
 
 import 'package:edna/codex/codex.dart' show commodityNameOf;
 import 'package:edna/data/remote_data.dart';
+import 'package:edna/station/station_services.dart';
 import 'package:edna/network/protocol.dart' show DataKind;
 
 /// Keep all offers, so changing a shopping list can reuse the same cached
@@ -61,6 +62,7 @@ List<Object> compactMarkets(List<dynamic> results) {
 
 typedef SupplyOffer = ({String symbol, String name, int price, int stock});
 typedef SupplyMarket = ({
+  int? marketId,
   String station,
   String? surfaceBody,
   String system,
@@ -76,6 +78,75 @@ typedef MarketSearchResult = ({
   int stops,
   bool failed,
 });
+
+/// Keep the original stops and rows. Only the quantities assigned to those
+/// rows can change until the pilot runs another search.
+MarketSearchResult refreshMarkets(
+  MarketSearchResult plan,
+  Map<String, ({String name, int quantity})> needs,
+  Map<int, StationServices> visits,
+) {
+  final stations = <SupplyMarket>[];
+  for (final station in plan.stations) {
+    final visit = visits[station.marketId];
+    final fresh =
+        visit != null &&
+        visit.marketUpdated != null &&
+        !(station.updated?.isAfter(visit.marketUpdated!) ?? false);
+    final items = {
+      if (fresh)
+        for (final item in visit.market) item.symbol: item,
+    };
+    stations.add((
+      marketId: station.marketId,
+      station: fresh ? visit.station ?? station.station : station.station,
+      system: station.system,
+      surfaceBody: station.surfaceBody,
+      distance: station.distance,
+      arrival: station.arrival,
+      updated: fresh ? visit.marketUpdated : station.updated,
+      offers: fresh
+          ? [
+              for (final offer in station.offers)
+                (
+                  symbol: offer.symbol,
+                  name: offer.name,
+                  price: items[offer.symbol]?.buyPrice ?? 0,
+                  stock: items[offer.symbol]?.stock ?? 0,
+                ),
+            ]
+          : station.offers,
+      buy: {for (final key in station.buy.keys) key: 0},
+    ));
+  }
+  final left = {for (final e in needs.entries) e.key: e.value.quantity};
+  // Respect the planned split first, then use any spare stock at those stops.
+  for (final spare in [false, true]) {
+    for (var i = 0; i < plan.stops; i++) {
+      final station = stations[i];
+      for (final offer in station.offers) {
+        final key = offer.symbol;
+        final assigned = station.buy[key];
+        if (assigned == null || offer.price <= 0) continue;
+        final limit = spare
+            ? offer.stock
+            : min(offer.stock, plan.stations[i].buy[key]!);
+        final take = min(left[key] ?? 0, limit - assigned);
+        station.buy[key] = assigned + take;
+        left[key] = (left[key] ?? 0) - take;
+      }
+    }
+  }
+  return (
+    stations: stations,
+    stops: plan.stops,
+    failed: plan.failed,
+    shortfall: {
+      for (final e in left.entries)
+        if (e.value > 0) needs[e.key]!.name: e.value,
+    },
+  );
+}
 
 /// Exhaust orbital suppliers before considering surface markets for the deficit.
 Future<MarketSearchResult> findConstructionMarkets({
@@ -277,6 +348,7 @@ Future<MarketSearchResult> findConstructionMarkets({
           continue;
         }
         markets[id] = (
+          marketId: id is int ? id : null,
           station: r['name'] as String,
           surfaceBody:
               r['is_planetary'] == true &&

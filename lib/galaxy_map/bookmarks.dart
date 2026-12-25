@@ -110,6 +110,31 @@ class Bookmark {
   /// Whether it is a spot on a surface, see [nearBookmarks].
   bool get hasPosition => latitude != null && longitude != null;
 
+  /// Match the object even if the bookmark or the facility was renamed.
+  bool sameDestination(Bookmark other) {
+    if (kind.isStation) {
+      return other.kind.isStation &&
+          marketId != null &&
+          marketId == other.marketId;
+    }
+    if (kind != other.kind || systemAddress != other.systemAddress) {
+      return false;
+    }
+    if (kind == BookmarkKind.system) return true;
+    if (detail != other.detail) return false;
+    if (kind == BookmarkKind.codex) return bodyId == other.bodyId;
+    if (bodyId != null && other.bodyId != null
+        ? bodyId != other.bodyId
+        : body != other.body) {
+      return false;
+    }
+    // A species on a body and a sample at a particular spot are distinct.
+    if (kind == BookmarkKind.surface || kind == BookmarkKind.organic) {
+      return latitude == other.latitude && longitude == other.longitude;
+    }
+    return true;
+  }
+
   Bookmark copyWith({
     final String? system,
     final String? customName,

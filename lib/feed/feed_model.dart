@@ -12,7 +12,9 @@ enum FeedCategory {
   carrier,
   mining,
   factions,
-  camera,
+  camera;
+
+  bool get supportsToasts => this != docking;
 }
 
 /// How much a feed entry matters: it decides its colour.

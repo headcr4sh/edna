@@ -49,7 +49,10 @@ class SiteDetails extends StatelessWidget {
   final bool manageColony;
   final ConstructionDepot site;
 
-  Future<void> _remove(BuildContext context) async {
+  static Future<void> remove(
+    BuildContext context,
+    ConstructionDepot site,
+  ) async {
     if (await confirmSiteRemoval(context, site) != true || !context.mounted) {
       return;
     }
@@ -155,7 +158,7 @@ class SiteDetails extends StatelessWidget {
                 manageColony: manageColony,
               ),
               TextButton.icon(
-                onPressed: () => _remove(context),
+                onPressed: () => remove(context, site),
                 icon: const Icon(Icons.delete_outline),
                 label: Text(tr('Delete')),
                 style: TextButton.styleFrom(foregroundColor: EdnaTheme.danger),

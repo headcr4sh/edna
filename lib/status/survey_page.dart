@@ -25,6 +25,7 @@ import 'package:edna/system_map/body_details.dart';
 import 'package:edna/system_map/system_bodies_panel.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/system_map/system_editor.dart';
+import 'package:edna/system_map/system_info.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/icarus_icons.dart';
 import 'package:edna/widgets/animated_order_column.dart';
@@ -108,6 +109,7 @@ class SurveyView extends StatefulWidget {
 
 class _SurveyViewState extends State<SurveyView> {
   bool _shopping = false;
+  bool _info = false;
 
   SurveyOptions _options = EdnaAppSettings().surveyOptions;
   // The same button moves between the diagram and Orrery toolbars.
@@ -190,7 +192,28 @@ class _SurveyViewState extends State<SurveyView> {
   }
 
   Widget _bodies(BuildContext context, SystemSurvey survey, SystemMap? map) {
+    final info = _info && map != null
+        ? (double width) => Builder(
+            key: ValueKey(map.addressKey ?? map.name),
+            builder: (context) => SystemInfoDialog(
+              detailsWidth: width,
+              map: map,
+              colonising: widget.colonising,
+              onClose: () => setState(() => _info = false),
+              onStation: (station) =>
+                  BodyDetailsOverlay.openStation(context, station.marketId),
+            ),
+          )
+        : null;
     final systemTools = [
+      if (map != null)
+        IconButton(
+          key: const ValueKey('system-info'),
+          tooltip: tr('System information'),
+          icon: const Icon(Icons.info_outline),
+          color: _info ? Colors.white : null,
+          onPressed: () => setState(() => _info = !_info),
+        ),
       if (widget.onNews != null)
         IconButton(
           key: const ValueKey('system-local-news'),
@@ -237,6 +260,7 @@ class _SurveyViewState extends State<SurveyView> {
         map: map,
         status: widget.status,
         topCenter: widget.search,
+        info: info,
         bodyRequest: widget.bodyRequest,
         carriers: carriers,
         sites: widget.sites,
@@ -258,13 +282,15 @@ class _SurveyViewState extends State<SurveyView> {
                     ? SystemShoppingPanel(
                         key: ValueKey(map.addressKey ?? map.name),
                         system: map.name,
-                        sites: widget.sites,
+                        address: map.addressKey,
+                        colonies: SessionStorage().colonisation,
                         supplies: SessionStorage().constructionSupplies,
                         onClose: () => setState(() => _shopping = false),
                       )
                     : null,
               )
             : null,
+        colonising: widget.colonising,
         manageColony: widget.colonising && widget.colonyOwned,
         editClassification: widget.colonyOwned,
         bottomRight: widget.colonising
@@ -413,6 +439,7 @@ class _SurveyViewState extends State<SurveyView> {
       flightRoute: _stops,
       carriers: carriers,
       topCenter: widget.search,
+      info: info,
       bodyRequest: widget.bodyRequest,
       surveyBodies: s.bodies,
       showSurveyProgress: true,

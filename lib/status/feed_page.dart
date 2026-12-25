@@ -200,13 +200,15 @@ class FeedSettingsDialog extends StatelessWidget {
                     Expanded(child: Text(feedCategoryName(c))),
                     SizedBox(
                       width: 64,
-                      child: HudToggle(
-                        key: ValueKey('toast-${c.name}'),
-                        value: !noToast.contains(c.name),
-                        onChanged: (on) => settings.feedNoToast = on
-                            ? ({...noToast}..remove(c.name))
-                            : ({...noToast}..add(c.name)),
-                      ),
+                      child: !c.supportsToasts
+                          ? null
+                          : HudToggle(
+                              key: ValueKey('toast-${c.name}'),
+                              value: !noToast.contains(c.name),
+                              onChanged: (on) => settings.feedNoToast = on
+                                  ? ({...noToast}..remove(c.name))
+                                  : ({...noToast}..add(c.name)),
+                            ),
                     ),
                     SizedBox(
                       width: 64,

@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:edna/codex/codex.dart' show landingPadOf;
 import 'package:edna/colonisation/construction_markets.dart';
 import 'package:edna/colonisation/construction_prices.dart';
+import 'package:edna/station/station_services.dart';
 import 'package:edna/data/remote_data.dart';
 import 'package:edna/l10n/dates.dart';
 import 'package:edna/l10n/numbers.dart';
@@ -14,11 +17,15 @@ class MarketSearchButton extends StatefulWidget {
   const MarketSearchButton({
     super.key,
     required this.system,
+    this.address,
+    this.allSystems = false,
     required this.needs,
     this.data,
   });
+  final bool allSystems;
   final RemoteData? data;
   final String system;
+  final String? address;
   final Map<String, ({String name, int quantity})> needs;
 
   @override
@@ -32,9 +39,14 @@ class _MarketSearchButtonState extends State<MarketSearchButton> {
     setState(() => _loading = true);
     final system = widget.system;
     final needs = widget.needs;
+    final address = widget.address;
+    final allSystems = widget.allSystems;
     final route = ModalRoute.of(context);
     bool cancelled() =>
-        !mounted || widget.system != system || route?.isCurrent == false;
+        !mounted ||
+        widget.system != system ||
+        widget.allSystems != allSystems ||
+        route?.isCurrent == false;
     try {
       final result = await findConstructionMarkets(
         system: system,
@@ -46,7 +58,7 @@ class _MarketSearchButtonState extends State<MarketSearchButton> {
       if (!mounted || cancelled()) return;
       showDialog<void>(
         context: context,
-        builder: (_) => _MarketsDialog(system, result),
+        builder: (_) => _MarketsDialog(system, address, allSystems, result),
       );
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -68,10 +80,67 @@ class _MarketSearchButtonState extends State<MarketSearchButton> {
   );
 }
 
-class _MarketsDialog extends StatelessWidget {
-  const _MarketsDialog(this.system, this.result);
+class _MarketsDialog extends StatefulWidget {
+  const _MarketsDialog(this.system, this.address, this.allSystems, this.plan);
+  final bool allSystems;
   final String system;
-  final MarketSearchResult result;
+  final String? address;
+  final MarketSearchResult plan;
+
+  @override
+  State<_MarketsDialog> createState() => _MarketsDialogState();
+}
+
+class _MarketsDialogState extends State<_MarketsDialog> {
+  final session = SessionStorage();
+  final visits = <int, StationServices>{};
+  late final Timer _ageTimer;
+  Object? _previous;
+  late MarketSearchResult result;
+
+  @override
+  void initState() {
+    super.initState();
+    _ageTimer = Timer.periodic(
+      const Duration(minutes: 1),
+      (_) => setState(() {}),
+    );
+    session.addListener(_refresh);
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    _ageTimer.cancel();
+    session.removeListener(_refresh);
+    super.dispose();
+  }
+
+  void _refresh() {
+    final station = session.station;
+    final inputs = (
+      session.colonisation,
+      session.cargo,
+      session.fleetCarrier,
+      station,
+    );
+    if (_previous == inputs) return;
+    _previous = inputs;
+    final id = station.marketId;
+    if (id != null &&
+        station.marketUpdated != null &&
+        widget.plan.stations.any((s) => s.marketId == id) &&
+        !(visits[id]?.marketUpdated?.isAfter(station.marketUpdated!) ??
+            false)) {
+      visits[id] = station;
+    }
+    final sites = widget.allSystems
+        ? session.colonisation.depots
+        : session.colonisation.sitesFor(widget.system, widget.address);
+    final supplies = session.constructionSupplies;
+    final needs = supplies.needs(supplies.systemDemand(sites));
+    setState(() => result = refreshMarkets(widget.plan, needs, visits));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -92,7 +161,7 @@ class _MarketsDialog extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        '${tr('Shopping list')}  ·  $system',
+                        '${tr('Shopping list')}  ·  ${widget.system}',
                         style: Theme.of(context).textTheme.titleMedium
                             ?.copyWith(
                               color: EdnaTheme.orange,
@@ -230,7 +299,11 @@ class _MarketsDialog extends StatelessWidget {
                 tr('{ly} ly', {'ly': formatDecimal(station.distance)}),
                 if (station.arrival case final ls?)
                   '${formatNumber(ls.round())} ls',
-                age == null ? tr('Unknown') : formatAge(age, now),
+                age == null
+                    ? tr('Unknown')
+                    : now.difference(age).inMinutes < 1
+                    ? tr('Just now')
+                    : formatAge(age, now),
               ].join('  ·  '),
               style: Theme.of(context).textTheme.bodySmall,
             ),
@@ -258,7 +331,7 @@ class _MarketsDialog extends StatelessWidget {
                         offer.name,
                         if (suggested) formatNumber(buy[offer.symbol]!),
                         formatNumber(offer.stock),
-                        formatCredits(offer.price),
+                        offer.price > 0 ? formatCredits(offer.price) : '–',
                         if (constructionPrices[offer.symbol] case final mean?)
                           formatCredits(mean)
                         else

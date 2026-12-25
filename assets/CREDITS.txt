@@ -93,6 +93,10 @@
   source: https://newp.io/mining, https://pilotstradenetwork.com/ship-builds/, https://edastro.com/exploration/, https://spansh.co.uk/systems (extent of inhabited space) and others, see doc/activity-suitability.md
   author: E.D.N.A., after the outfitting advice of the authors of these guides
   license: no text or data taken over
+- filename: lib/colonisation/construction_prices.dart (Frontier Market.json MeanPrice)
+  source: https://edgalaxydata.space/EDDN/ and https://github.com/EDCD/EDDN
+  author: Frontier Developments, EDDN contributors and edgalaxydata.space
+  license: game data from public community observations
 - filename: honk-model.json (body prediction model)
   source: https://edgalaxydata.space/EDDN/ and https://github.com/EDCD/EDDN
   author: EDDN contributors and edgalaxydata.space for the training observations
@@ -217,7 +221,7 @@
   source: https://inara.cz (getCommanderProfile of the Inara API)
   author: the commanders who uploaded them to Inara
   license: theirs; not redistributed with E.D.N.A.
-- filename: lib/colonisation/facility_data.dart (facility and layout names)
+- filename: lib/colonisation/facility_data.dart and lib/colonisation/colony_stats.dart (facility names, layouts and points)
   source: https://github.com/njthomson/RavenColonialWeb/blob/main/src/site-data.ts
   author: njthomson and the Raven Colonial contributors
   license: game attributes and community measurements

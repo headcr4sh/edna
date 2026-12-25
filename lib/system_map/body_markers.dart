@@ -1,3 +1,5 @@
+import 'package:edna/colonisation/colonisation_tracker.dart'
+    show ConstructionDepot;
 import 'package:edna/player_journal/status.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,12 +7,19 @@ import 'package:material_ui/material_ui.dart';
 /// The commander's whereabouts and the game's navigation target, independent
 /// of the body selected for inspection in E.D.N.A.
 final class BodyMarkers {
-  const BodyMarkers({this.current, this.destination});
+  const BodyMarkers({this.current, this.destination, this.facilityId});
 
   final SystemBody? current;
-  final SystemBody? destination;
 
-  factory BodyMarkers.forMap(SystemMap map, Status? status) {
+  /// Fallback when the target facility has no visible marker at this zoom.
+  final SystemBody? destination;
+  final int? facilityId;
+
+  factory BodyMarkers.forMap(
+    SystemMap map,
+    Status? status, {
+    List<ConstructionDepot> sites = const [],
+  }) {
     SystemBody? resolve(int? id, String? name) {
       if (id == null && name == null) return null;
       final owner = ringOwnerName(name);
@@ -34,26 +43,46 @@ final class BodyMarkers {
     final target = live?.destination;
     // Body IDs are only unique within a system. A hyperspace target often
     // has the same body ID as the local arrival star.
-    final destination =
-        target != null && target.system != null && target.system == map.address
-        ? resolve(target.body, target.name)
-        : null;
+    if (target == null ||
+        target.system == null ||
+        target.system != map.address) {
+      return BodyMarkers(current: current);
+    }
+    // Destination.Body can be the host planet even for an orbital site.
+    // Match the full destination name before using that ID.
+    final name = target.name?.trim().toLowerCase();
+    final facility = name == null
+        ? null
+        : [
+            for (final s in map.stations)
+              if (s.name.toLowerCase() == name)
+                (id: s.marketId, parent: s.parentId),
+            for (final s in sites)
+              if (s.station?.toLowerCase() == name)
+                (id: s.marketId, parent: s.parentId),
+          ].singleOrNull;
+    final destination = resolve(facility?.parent ?? target.body, target.name);
     return BodyMarkers(
+      facilityId: facility?.id,
       current: current,
       destination: destination == current ? null : destination,
     );
   }
 
-  bool get isEmpty => current == null && destination == null;
+  bool get isEmpty =>
+      current == null && destination == null && facilityId == null;
   bool marks(SystemBody body) => body == current || body == destination;
 }
 
 /// Paint in screen space so the pins stay legible through zoom and the
 /// transition between the hierarchy and the projected orbits.
 final class BodyMarkerPainter extends CustomPainter {
-  BodyMarkerPainter(BodyMarkers markers, Map<SystemBody, Offset> centers)
-    : _current = centers[markers.current],
-      _destination = centers[markers.destination];
+  BodyMarkerPainter(
+    BodyMarkers markers,
+    Map<SystemBody, Offset> centers, {
+    Offset? facilityCenter,
+  }) : _current = centers[markers.current],
+       _destination = facilityCenter ?? centers[markers.destination];
 
   final Offset? _current;
   final Offset? _destination;

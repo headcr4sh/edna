@@ -113,16 +113,14 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
 
     // Reveal both bars on the same timeline. The panels keep their natural
     // thickness while the page takes up the space they vacate.
-    return TweenAnimationBuilder<double>(
+    final shell = TweenAnimationBuilder<double>(
       tween: Tween(end: _maximized ? 0.0 : 1.0),
       duration: MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
           : const Duration(milliseconds: 280),
       curve: Curves.easeInOutCubic,
       child: HostileAlert(
-        child: FeedToasts(
-          child: HoloReveal(key: ValueKey(widget.pageKey), child: widget.body),
-        ),
+        child: HoloReveal(key: ValueKey(widget.pageKey), child: widget.body),
       ),
       builder: (context, visible, body) => Row(
         children: [
@@ -155,5 +153,6 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
         ],
       ),
     );
+    return FeedToasts(child: shell);
   }
 }

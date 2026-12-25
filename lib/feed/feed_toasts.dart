@@ -112,6 +112,8 @@ class _FeedToastsState extends State<FeedToasts> {
       if (!reset && last > seen)
         for (final e in feed)
           if (e.id > seen &&
+              e.category.supportsToasts &&
+              e.kind != 'danger' &&
               !off.contains(e.category.name) &&
               now.difference(e.at).abs() < FeedToasts.fresh)
             e,
@@ -158,16 +160,15 @@ class _FeedToastsState extends State<FeedToasts> {
       // Leave space for the icon, close button and text during a resize.
       if (_shown.isNotEmpty && bounds.maxWidth >= 160)
         Positioned(
-          top: 8,
+          top: MediaQuery.paddingOf(context).top,
           right: 8,
           left: 8,
           child: Align(
-            alignment: Alignment.topRight,
+            alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 380),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   for (final e in _shown)
                     _Toast(

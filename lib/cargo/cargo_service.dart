@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/cargo/cargo_model.dart';
 import 'package:edna/edsm/edsm_api.dart' show EdsmApi, EdsmStation;
+import 'package:edna/pilot_activity.dart' show PilotActivity;
 import 'package:edna/status/session_storage.dart';
 
 /// Keeps `SessionStorage.cargo` current on the instance which reads the
@@ -9,7 +11,7 @@ import 'package:edna/status/session_storage.dart';
 /// the stations of the current system - exactly at the market the player
 /// opened (`Market.json`), and as EDSM last heard at the others.
 ///
-/// EDSM is only asked while there is cargo to sell, once per system and at
+/// EDSM is only asked in Trading with cargo to sell, once per visit and at
 /// most [maxStations] markets. Clients do not run this; they take the hold over
 /// from their server.
 class CargoService {
@@ -28,25 +30,44 @@ class CargoService {
   SessionStorage? _session;
 
   /// The system whose markets were asked for, and what came of it.
-  String? _pricedSystem;
+  String? _system;
+  List<EdsmStation>? _pending;
   CargoPrices _prices = CargoPrices.none;
   List<(EdsmStation, List<Map<String, dynamic>>)> _markets = const [];
 
   void start([final SessionStorage? session]) {
     stop();
     _session = session ?? SessionStorage();
+    EdnaAppSettings().addListener(_update);
     _session!.cargoChanges.addListener(_update);
     _session!.jumpLogChanges.addListener(_update);
     _update();
   }
 
   void stop() {
+    EdnaAppSettings().removeListener(_update);
     _session?.cargoChanges.removeListener(_update);
     _session?.jumpLogChanges.removeListener(_update);
     _session = null;
-    _pricedSystem = null;
+    _reset(null);
+  }
+
+  void _reset(String? system) {
+    _system = system;
+    _pending = null;
     _prices = CargoPrices.none;
-    _markets = const [];
+    _markets = [];
+  }
+
+  bool get _canFetch {
+    final session = _session;
+    return session != null &&
+        EdnaAppSettings().pilotActivity == PilotActivity.trading &&
+        !session.isLoading &&
+        session.jumpLog.currentPopulation != 0 &&
+        session.cargoTracker.items.any(
+          (i) => i.forSale && i.symbol != 'drones',
+        );
   }
 
   void _update() {
@@ -54,25 +75,8 @@ class CargoService {
     if (session == null) return;
     final tracker = session.cargoTracker;
     final system = session.jumpLog.current?.name;
-    final unpopulated = session.jumpLog.currentPopulation == 0;
-    // Keep limpets in the hold, but don't ask EDSM for buyers for them.
-    final needsPrices = tracker.items.any(
-      (i) => i.forSale && i.symbol != 'drones',
-    );
-    if (system != _pricedSystem ||
-        unpopulated ||
-        (!needsPrices && _prices == CargoPrices.loading)) {
-      _markets = const [];
-      _prices = CargoPrices.none;
-      _pricedSystem = null;
-    }
-    // Wait for replay to finish before looking up the current system.
-    if (system != null &&
-        !unpopulated &&
-        needsPrices &&
-        _pricedSystem == null &&
-        !session.isLoading) {
-      _pricedSystem = system;
+    if (system != _system) _reset(system);
+    if (system != null && _canFetch && _prices == CargoPrices.none) {
       _prices = CargoPrices.loading;
       unawaited(_fetch(system));
     }
@@ -137,37 +141,48 @@ class CargoService {
   }
 
   Future<void> _fetch(final String system) async {
-    final listed = await _api.marketStations(system);
-    if (_pricedSystem != system || _session == null) return;
-    if (listed == null) {
-      _prices = CargoPrices.unavailable;
-      _update();
-      return;
+    // A fresh list identifies each visit, even after jumping away and back.
+    final markets = _markets;
+    if (_pending == null) {
+      final listed = await _api.marketStations(system);
+      if (markets != _markets) return;
+      if (listed == null) {
+        _prices = CargoPrices.unavailable;
+        _update();
+        return;
+      }
+      // Fleet carriers come and go and are many; their markets are their
+      // owners' business.
+      final stations = listed.where((s) => s.type != 'Fleet Carrier').toList();
+      // The large stations first, the nearest of each kind first.
+      int rank(final EdsmStation s) =>
+          s.type == null || s.type!.contains('Settlement') ? 1 : 0;
+      stations.sort((a, b) {
+        final r = rank(a).compareTo(rank(b));
+        return r != 0 ? r : (a.distanceLs ?? 0).compareTo(b.distanceLs ?? 0);
+      });
+      if (stations.isEmpty) {
+        _prices = CargoPrices.known;
+        _update();
+        return;
+      }
+      _pending = stations.take(maxStations).toList();
     }
-    // Fleet carriers come and go and are many; their markets are their
-    // owners' business.
-    final stations = listed.where((s) => s.type != 'Fleet Carrier').toList();
-    // The large stations first, the nearest of each kind first.
-    int rank(final EdsmStation s) =>
-        s.type == null || s.type!.contains('Settlement') ? 1 : 0;
-    stations.sort((a, b) {
-      final r = rank(a).compareTo(rank(b));
-      return r != 0 ? r : (a.distanceLs ?? 0).compareTo(b.distanceLs ?? 0);
-    });
-    final markets = <(EdsmStation, List<Map<String, dynamic>>)>[];
-    var answered = false;
-    for (final station in stations.take(maxStations)) {
-      if (_pricedSystem != system || _session == null) return;
+    final pending = _pending!;
+    while (pending.isNotEmpty) {
+      // Finish the in-flight request, then resume at the next station
+      // when the pilot returns to Trading.
+      if (!_canFetch) {
+        _prices = CargoPrices.none;
+        _update();
+        return;
+      }
+      final station = pending.removeAt(0);
       final commodities = await _api.market(system, station.name);
-      if (commodities == null) continue;
-      answered = true;
-      markets.add((station, commodities));
+      if (markets != _markets) return;
+      if (commodities != null) markets.add((station, commodities));
     }
-    if (_pricedSystem != system || _session == null) return;
-    _markets = markets;
-    _prices = answered || stations.isEmpty
-        ? CargoPrices.known
-        : CargoPrices.unavailable;
+    _prices = markets.isNotEmpty ? CargoPrices.known : CargoPrices.unavailable;
     _update();
   }
 }

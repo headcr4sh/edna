@@ -349,6 +349,20 @@ class _OrreryViewState extends State<OrreryView>
     _fit(node);
   }
 
+  void _bodyMenu(OrreryScene scene, Offset global, Offset local) {
+    final hit = scene.pick(local);
+    if (hit == null || hit.orbit) return;
+    final body = hit.node.body;
+    BodyDetailsOverlay.showBodyMenu(
+      context,
+      global,
+      (body: body, name: body.name, ring: hit.ring, survey: null),
+      () {
+        if (mounted) _select(hit, true);
+      },
+    );
+  }
+
   void _select(OrreryHit? hit, bool center) {
     if (hit == null) {
       BodyDetailsOverlay.close(context);
@@ -472,10 +486,17 @@ class _OrreryViewState extends State<OrreryView>
                       _select(scene.pick(point), center);
                     }
                   },
-                  child: RepaintBoundary(
-                    child: CustomPaint(
-                      painter: scene,
-                      child: _facilities(scene),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onSecondaryTapUp: (e) =>
+                        _bodyMenu(scene, e.globalPosition, e.localPosition),
+                    onLongPressStart: (e) =>
+                        _bodyMenu(scene, e.globalPosition, e.localPosition),
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        painter: scene,
+                        child: _facilities(scene),
+                      ),
                     ),
                   ),
                 ),

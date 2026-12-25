@@ -52,10 +52,13 @@ List<String> siteWarnings(
   required bool manageColony,
 }) => [
   if (site.complete)
-    tr(
-      'Construction complete. Dock at the new station '
-      'or delete this site manually.',
-    ),
+    site.primaryPort
+        ? tr(
+            'Construction complete. Leave the construction site and dock at the primary port, or delete this entry.',
+          )
+        : tr(
+            'Construction complete. Leave the construction site and visit the new facility, or delete this entry.',
+          ),
   if (manageColony) ...[
     if (site.parentId == null) _parentWarning(),
     ?_classificationWarning(site.plan.type, site.plan.subtype),

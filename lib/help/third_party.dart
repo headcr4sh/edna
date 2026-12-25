@@ -246,6 +246,12 @@ const List<ThirdPartyCredit> bundledAssets = [
         'https://files.digitalcombatsimulator.com/upload/iblock/2a9/ckxobes0oo88mz624nb430011trt1wfp/x52pro_template.jpg',
   ),
   ThirdPartyCredit(
+    name: 'Commodity mean prices',
+    author: 'Frontier Developments, EDDN contributors and edgalaxydata.space',
+    license: 'Game data from public community observations',
+    url: 'https://edgalaxydata.space/EDDN/',
+  ),
+  ThirdPartyCredit(
     name: 'EDDN observations for body prediction',
     author: 'EDDN contributors and edgalaxydata.space',
     license: 'Community observations used for model training',
@@ -469,7 +475,7 @@ const List<ThirdPartyCredit> dataServices = [
     url: 'https://iniv.space',
   ),
   ThirdPartyCredit(
-    name: 'Raven Colonial (station types and layouts)',
+    name: 'Raven Colonial (station types, layouts and colony points)',
     author: 'njthomson',
     license: 'Game data',
     url:

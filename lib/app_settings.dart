@@ -114,6 +114,7 @@ const _hudSchemeKey = 'hud.scheme';
 const _hudRememberedKey = 'hud.remembered';
 const _lastPageKey = 'navigation.lastPage';
 const _contentMaximizedKey = 'navigation.contentMaximized';
+const _shoppingSystemKey = 'colonisation.shoppingSystem';
 const _pilotActivityKey = 'navigation.activity';
 const _mcpTokenKey = 'mcp.token';
 const _feedNoToastKey = 'feed.noToast';
@@ -941,6 +942,16 @@ class EdnaAppSettings with ChangeNotifier {
   set contentMaximized(bool maximized) {
     if (!_isInitialized || maximized == contentMaximized) return;
     unawaited(_preferences.setBool(_contentMaximizedKey, maximized));
+  }
+
+  /// Local shopping filter: current map, all sites or a named system.
+  String get shoppingSystem =>
+      (_isInitialized ? _preferences.getString(_shoppingSystemKey) : null) ??
+      'current';
+
+  set shoppingSystem(String value) {
+    if (!_isInitialized || value == shoppingSystem) return;
+    unawaited(_preferences.setString(_shoppingSystemKey, value));
   }
 
   /// The activity the pilot chose on this device.
