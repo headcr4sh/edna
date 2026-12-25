@@ -170,7 +170,7 @@ final class ConstructionDepot {
 
   final String? system;
 
-  /// The `SystemAddress` of [system], which names it at Raven Colonial.
+  /// The `SystemAddress` of [system].
   final int? systemAddress;
 
   /// Whether this depot belongs to the colonisation ship of the primary port.
@@ -183,6 +183,7 @@ final class ConstructionDepot {
 
   /// Whether this depot participates in cargo planning.
   final bool enabled;
+  bool get paused => active && !enabled;
   final List<ConstructionResource> resources;
 
   /// Tons the commander delivered, by commodity symbol.

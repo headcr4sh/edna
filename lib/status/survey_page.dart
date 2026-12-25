@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:edna/colonisation/colonisation_commands.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
+import 'package:edna/colonisation/system_shopping_panel.dart';
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/exploration/bio_signal_details.dart';
 import 'package:edna/exploration/honk_model.dart' show HonkPrediction;
@@ -106,6 +107,8 @@ class SurveyView extends StatefulWidget {
 }
 
 class _SurveyViewState extends State<SurveyView> {
+  bool _shopping = false;
+
   SurveyOptions _options = EdnaAppSettings().surveyOptions;
   // The same button moves between the diagram and Orrery toolbars.
   final _optionsAnchor = GlobalKey();
@@ -237,6 +240,31 @@ class _SurveyViewState extends State<SurveyView> {
         bodyRequest: widget.bodyRequest,
         carriers: carriers,
         sites: widget.sites,
+        leftPanel: widget.colonising
+            ? AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeOutCubic,
+                transitionBuilder: (child, animation) => ClipRect(
+                  child: SlideTransition(
+                    position: Tween(
+                      begin: const Offset(-1, 0),
+                      end: Offset.zero,
+                    ).animate(animation),
+                    child: child,
+                  ),
+                ),
+                child: _shopping
+                    ? SystemShoppingPanel(
+                        key: ValueKey(map.addressKey ?? map.name),
+                        system: map.name,
+                        sites: widget.sites,
+                        supplies: SessionStorage().constructionSupplies,
+                        onClose: () => setState(() => _shopping = false),
+                      )
+                    : null,
+              )
+            : null,
         manageColony: widget.colonising && widget.colonyOwned,
         editClassification: widget.colonyOwned,
         bottomRight: widget.colonising
@@ -250,6 +278,13 @@ class _SurveyViewState extends State<SurveyView> {
         ],
         extraTools: [
           ...systemTools,
+          if (widget.colonising)
+            IconButton(
+              tooltip: tr('Shopping list'),
+              icon: const Icon(Icons.shopping_cart_outlined),
+              color: _shopping ? Colors.white : null,
+              onPressed: () => setState(() => _shopping = !_shopping),
+            ),
           if (widget.colonising)
             IconButton(
               key: const ValueKey('system-claim'),

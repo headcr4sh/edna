@@ -763,21 +763,6 @@ enum DataKind {
   /// `offset`, `limit`; the answer is Frontier's.
   frontierNews,
 
-  /// The colonisation project at Raven Colonial for a construction site,
-  /// params `systemAddress` and `marketId`. With `linkOnly: true`, returns
-  /// just the project ID. Older clients receive their project view fields.
-  /// Returns `null` if no project is tracked there.
-  ravenProject,
-
-  /// Raven's published construction type identifiers and names.
-  ravenBuildTypes,
-
-  /// Registration choices for a locally tracked construction depot.
-  ravenRegistration,
-
-  /// Register one tracked construction depot after confirmation.
-  ravenRegister,
-
   /// When the system `systemAddress` ticked last and is expected to tick
   /// next, as EDCAS tells (see `edcasTickFields`); `null` if it knows too
   /// little. Servers answer with an error while the player has not allowed
@@ -820,13 +805,12 @@ enum DataKind {
   editSystemReserves,
 
   /// Remove a single record from the server's cached EDSM response.
-  deleteEdsmBody;
+  deleteEdsmBody,
 
-  /// Registration may require several rate-limited lookups before one write.
-  Duration get requestTimeout => switch (this) {
-    ravenRegistration || ravenRegister => const Duration(seconds: 90),
-    _ => const Duration(seconds: 30),
-  };
+  /// Station search with only stocked offers kept for the shopping list.
+  spanshMarkets;
+
+  Duration get requestTimeout => const Duration(seconds: 30);
 }
 
 /// A client asking its server for data of [kind], answered by the

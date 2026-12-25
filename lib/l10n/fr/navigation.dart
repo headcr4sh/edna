@@ -369,7 +369,6 @@ const Map<String, String> frNavigation = {
       'Vous êtes à pied : les commandes du vaisseau sont désactivées '
       'jusqu’à votre retour à bord.',
   'Overview': 'Vue d’ensemble',
-  'Construction Sites & Supplies': 'Chantiers et matériaux',
   'Exploration, Mining & Hunting': 'Exploration, minage et chasse',
   'The carrier changed during the refresh. Try again.':
       'Les données du porte-vaisseaux ont changé pendant l’actualisation. Réessayez.',
@@ -402,8 +401,6 @@ const Map<String, String> frNavigation = {
   'Market profit': 'Bénéfice du marché',
   'Black market profit': 'Bénéfice du marché noir',
   'Allocated to buy orders': 'Réservé aux ordres d’achat',
-  'Open Carrier › Cargo to check your carrier inventory.':
-      'Consultez Porte-vaisseaux › Cargaison pour vérifier le stock.',
   'Log in at Frontier in the settings of the E.D.N.A. instance which reads the journal to see all your ships.':
       'Connectez-vous à Frontier dans les paramètres de l’instance E.D.N.A. qui lit le journal pour voir tous vos vaisseaux.',
   'Cargo, Market & History': 'Cargaison, marché et historique',

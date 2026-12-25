@@ -7,22 +7,11 @@ import 'dart:ui' show Locale;
 
 import 'package:edna/carrier/carrier_data_stub.dart'
     if (dart.library.io) 'package:edna/carrier/carrier_data_io.dart';
-import 'package:edna/colonisation/raven_colonial.dart'
-    show
-        RavenBuildTypes,
-        RavenRegistrationException,
-        ravenBuildTypesUrl,
-        ravenColonialApiHost,
-        ravenColonialLimiter,
-        ravenProjectFields,
-        rememberRavenProject;
-import 'package:edna/colonisation/colonisation_tracker.dart'
-    show ConstructionDepot;
-import 'package:edna/colonisation/raven_colonial_sync.dart'
-    show RavenColonialSync;
+import 'package:edna/colonisation/construction_markets.dart'
+    show decodeConstructionMarkets;
+import 'package:flutter/foundation.dart' show compute;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/commander_match.dart' show commanderKey, sameCommander;
-import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/edastro/edastro.dart'
     as edastro
     show edastroHost, edastroLimiter, edastroPoiFields;
@@ -117,7 +106,7 @@ String _cmsLanguage(final String language, final String? country) {
         };
 }
 
-/// Fetches data from Galnet, EDSM, Spansh, I.N.T.R.A., Raven Colonial,
+/// Fetches data from Galnet, EDSM, Spansh, I.N.T.R.A.,
 /// EDCAS and EDAstro.
 /// Only servers do this, see
 /// [ExternalAccess]; clients ask their server for it.
@@ -126,8 +115,6 @@ class DirectFetchers {
     final http.Client? client,
     this.edsmHost = 'www.edsm.net',
     this.spanshHost = 'spansh.co.uk',
-    this.ravenHost = ravenColonialApiHost,
-    final RateLimiter? ravenLimiter,
     this.edcasHost = edcasApiHost,
     final bool Function()? edcasAllowed,
     final bool Function()? coloniesAllowed,
@@ -150,7 +137,6 @@ class DirectFetchers {
        _edastroLimiter = edastroLimiter ?? edastro.edastroLimiter,
        _spanshLimiter = RateLimiter('Spansh', minGap: minGap, clock: clock),
        _intraLimiter = RateLimiter('I.N.T.R.A.', minGap: minGap, clock: clock),
-       _ravenLimiter = ravenLimiter ?? ravenColonialLimiter,
        // The `Crawl-delay` of its robots.txt.
        _edcasLimiter = RateLimiter('EDCAS', minGap: minGap * 5, clock: clock);
 
@@ -163,7 +149,6 @@ class DirectFetchers {
   final http.Client _plain;
   final String edsmHost;
   final String spanshHost;
-  final String ravenHost;
   final String edcasHost;
   final String edastroHost;
 
@@ -190,9 +175,6 @@ class DirectFetchers {
   late final http.Client _spansh = RateLimitedClient(_plain, _spanshLimiter);
   late final http.Client _intra = RateLimitedClient(_plain, _intraLimiter);
 
-  /// Raven Colonial publishes no limits either: two seconds apart at most.
-  final RateLimiter _ravenLimiter;
-  late final http.Client _raven = RateLimitedClient(_plain, _ravenLimiter);
 
   /// EDCAS publishes no API for other tools: five seconds apart at most.
   final RateLimiter _edcasLimiter;
@@ -252,6 +234,7 @@ class DirectFetchers {
       DataKind.frontierNews => 'Frontier news',
       DataKind.carrierRefresh => 'Frontier Companion API',
       DataKind.intraSearch => 'I.N.T.R.A.',
+      DataKind.spanshMarkets ||
       DataKind.spanshStations ||
       DataKind.spanshSystems ||
       DataKind.spanshRoute => 'Spansh',
@@ -265,10 +248,6 @@ class DirectFetchers {
       DataKind.systemScans ||
       DataKind.carrierHistory => 'the galaxy database',
       DataKind.carrierRefreshStatus => 'the Carrier refresh status',
-      DataKind.ravenProject ||
-      DataKind.ravenBuildTypes ||
-      DataKind.ravenRegistration ||
-      DataKind.ravenRegister => 'Raven Colonial',
       DataKind.edcasTick => 'EDCAS',
       DataKind.edastroSystem => 'EDAstro',
       DataKind.inaraCommander => 'Inara',
@@ -388,12 +367,14 @@ class DirectFetchers {
               ? const []
               : SystemMap.mergeBodies(answer.bodies, const []),
         ).toJson();
+      case DataKind.spanshMarkets:
       case DataKind.spanshStations:
         return _postJson(
           Uri.https(spanshHost, '/api/stations/search'),
           params,
           const Duration(seconds: 30),
           client: _spansh,
+          markets: kind == DataKind.spanshMarkets,
         );
       case DataKind.spanshSystems:
         if (isColonySearch(params) && !_coloniesAllowed()) {
@@ -424,39 +405,6 @@ class DirectFetchers {
           const Duration(seconds: 30),
           client: _intra,
         );
-      case DataKind.ravenProject:
-        return _ravenProject(params);
-      case DataKind.ravenBuildTypes:
-        final rows = await _get(
-          Uri.parse(ravenBuildTypesUrl),
-          const Duration(seconds: 15),
-        );
-        if (rows is! List) {
-          throw const FormatException('Invalid Raven build types');
-        }
-        return {
-          for (final row in rows)
-            if (row case {
-              'buildType': final String id,
-              'displayName': final String name,
-              'location': final String location,
-            })
-              id: {
-                'name': name,
-                'orbital': location == 'orbital',
-                'layouts': switch (row['layouts']) {
-                  final List<Object?> layouts =>
-                    layouts.whereType<String>().toList(),
-                  _ => const <String>[],
-                },
-              },
-        };
-      case DataKind.ravenRegistration || DataKind.ravenRegister:
-        // Clients may run a different build than their server.
-        if (!EdnaAppSettings.communityUploads) {
-          throw UnsupportedError('Raven Colonial registration is disabled');
-        }
-        return _ravenRegistration(kind, params);
       case DataKind.edcasTick:
         return _edcasTick(params);
       case DataKind.edastroSystem:
@@ -502,109 +450,6 @@ class DirectFetchers {
       case DataKind.carrierHistory:
         return readCarrierHistory(params);
     }
-  }
-
-  Future<Object?> _ravenRegistration(
-    final DataKind kind,
-    final Map<String, Object?> params,
-  ) async {
-    final market = params['marketId'];
-    ConstructionDepot? trackedDepot() => SessionStorage().colonisation.depots
-        .where((d) => d.marketId == market && d.active)
-        .firstOrNull;
-
-    try {
-      final depot = trackedDepot();
-      if (depot == null) {
-        throw const RavenRegistrationException('depotUnavailable');
-      }
-      final sync = RavenColonialSync.instance;
-      if (kind == DataKind.ravenRegistration) {
-        final options = await sync.registrationOptions(depot, _ravenBuildTypes);
-        if (options.project case final project?) {
-          await rememberRavenProject(depot, project);
-        }
-        return options.toJson();
-      }
-      final project = await sync.register(
-        trackedDepot,
-        _ravenBuildTypes,
-        buildName: params['buildName'] as String? ?? '',
-        buildType: params['buildType'] as String?,
-        planId: params['planId'] as String?,
-      );
-      await rememberRavenProject(depot, project);
-      return project.toJson();
-    } on RavenRegistrationException catch (error) {
-      return {'error': error.reason};
-    }
-  }
-
-  Future<RavenBuildTypes> _ravenBuildTypes() async {
-    final data = await RemoteData.instance.get(DataKind.ravenBuildTypes, {});
-    if (data is! Map || data.isEmpty) {
-      throw const FormatException('No Raven build types');
-    }
-    return {
-      for (final entry in data.entries)
-        if ((entry.key, entry.value) case (
-          final String id,
-          {
-            'name': final String name,
-            'orbital': final bool orbital,
-            'layouts': final List<Object?> layouts,
-          },
-        ))
-          id: (
-            name: name,
-            orbital: orbital,
-            layouts: layouts
-                .whereType<String>()
-                .map((s) => s.toLowerCase())
-                .toSet(),
-          ),
-    };
-  }
-
-  /// The project at a construction site, `null` if Raven Colonial tracks
-  /// none there. The current view asks for the ID only. Older clients
-  /// still receive the fields their project panel displays.
-  Future<Object?> _ravenProject(final Map<String, Object?> params) async {
-    final system = (params['systemAddress'] as num?)?.toInt();
-    final market = (params['marketId'] as num?)?.toInt();
-    if (system == null || market == null) {
-      throw ArgumentError('Unknown Raven Colonial request: $params');
-    }
-    final uri = Uri.https(ravenHost, '/api/System/$system/$market');
-    final response = await _raven
-        .get(uri, headers: {..._headers, 'Accept': 'application/json'})
-        .timeout(const Duration(seconds: 15));
-    if (response.statusCode == 404) {
-      // Its answer for "no project here": Raven Colonial is well.
-      _ravenLimiter.succeeded();
-      return null;
-    }
-    // Raven Colonial failing is a reason to ask it less, not again soon;
-    // a 503 the limiter saw itself.
-    final status = response.statusCode;
-    if (status >= 500 && status != 503) _ravenLimiter.failed();
-    final body = response.statusCode == 200 ? _tryJson(response.body) : null;
-    if (body is! Map) {
-      throw failureOf(uri, response.statusCode);
-    }
-    if (params['linkOnly'] == true) return {'buildId': body['buildId']};
-    final carriers = body['linkedFC'];
-    return {
-      for (final field in ravenProjectFields)
-        if (body.containsKey(field)) field: body[field],
-      // Of the carriers, their names.
-      if (carriers is List)
-        'linkedFC': [
-          for (final fc in carriers)
-            if (fc is Map)
-              {'displayName': ?fc['displayName'], 'name': ?fc['name']},
-        ],
-    };
   }
 
   /// The tick prediction of a system, `null` if EDCAS knows too little -
@@ -725,6 +570,7 @@ class DirectFetchers {
     final Object? body,
     final Duration timeout, {
     final http.Client? client,
+    bool markets = false,
   }) async {
     final response = await (client ?? _client)
         .post(
@@ -736,6 +582,7 @@ class DirectFetchers {
     if (response.statusCode != 200) {
       throw failureOf(uri, response.statusCode);
     }
+    if (markets) return compute(decodeConstructionMarkets, response.body);
     return jsonDecode(response.body);
   }
 

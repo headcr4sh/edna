@@ -369,8 +369,6 @@ const Map<String, String> deApp = {
       'Beobachtet das Journal auf interessante Funde und meldet sie.',
   'Tracks on-foot materials, engineering blueprints and wishlists.':
       'Verwaltet Materialien zu Fuß, Engineering-Baupläne und Wunschlisten.',
-  'Plans colonised systems and tracks construction sites and fleet carrier cargo, together with other commanders.':
-      'Plant kolonisierte Systeme und verfolgt Baustellen und Carrier-Fracht, gemeinsam mit anderen Commandern.',
   'Copilot for route planning, voice alerts and trading; free and open source, for Windows (Linux in alpha).':
       'Copilot für Routenplanung, Sprachwarnungen und Handel; kostenlos und quelloffen, für Windows (Linux im Alpha-Stadium).',
   'Ship builder: outfitting, engineering and the resulting performance.':

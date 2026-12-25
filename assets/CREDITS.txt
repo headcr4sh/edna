@@ -221,14 +221,6 @@
   source: https://github.com/njthomson/RavenColonialWeb/blob/main/src/site-data.ts
   author: njthomson and the Raven Colonial contributors
   license: game attributes and community measurements
-- filename: (not bundled) construction projects and build type names on the Colonies page, see doc/ravencolonial.md
-  source: https://ravencolonial.com (API https://ravencolonial.net and catalogue https://github.com/njthomson/RavenColonialWeb/blob/main/src/assets/colonization-costs2.json)
-  author: njthomson (https://github.com/njthomson/RavenColonialWeb) and the commanders who plan their projects there
-  license: theirs; looked up, not redistributed with E.D.N.A.
-- filename: (not bundled) documentation for syncing construction depots and delivery history
-  source: https://github.com/Fenris159/ravencolonial_edmc/blob/main/docs/ACTION_MAP_API_FLOWS.md
-  author: the Raven Colonial EDMC plugin contributors
-  license: MIT (referenced for interoperability)
 - filename: (not bundled) EDAstro system reports and nearest Galactic Exploration Catalog destination requested by connected clients, see doc/edastro.md
   source: https://edastro.com/api-details.html (/api/starsystem, /gec/json/id64, /gec/json/nearest)
   author: CMDR Orvidius, EDAstro and the commanders who send it their finds
@@ -313,3 +305,7 @@
   source: EDTS, https://bitbucket.org/Esvandiary/edts/src/5d65cb65a53c/edtslib/
   author: Andy Martin
   license: BSD 3-Clause (see assets/licenses/EDTS-BSD-3-Clause.txt)
+- filename: lib/colonisation/construction_prices.dart (construction commodity reference prices)
+  source: Elite Dangerous Market.json
+  author: Frontier Developments
+  license: game market data

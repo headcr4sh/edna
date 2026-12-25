@@ -22,10 +22,6 @@ enum BookmarkKind {
   /// when it is finished and renamed.
   constructionSite,
 
-  /// A fleet carrier, by [Bookmark.marketId]; it moves, see
-  /// `SessionStorage` for how its system is followed.
-  carrier,
-
   /// A position on the surface of [Bookmark.body].
   surface,
 
@@ -38,10 +34,7 @@ enum BookmarkKind {
 
   /// Kept by the market id, as stations are renamed.
   bool get isStation =>
-      this == station ||
-      this == settlement ||
-      this == constructionSite ||
-      this == carrier;
+      this == station || this == settlement || this == constructionSite;
 }
 
 /// How many categories bookmarks are sorted into: fixed, the player may
@@ -65,6 +58,7 @@ class Bookmark {
     this.latitude,
     this.longitude,
     this.planetRadius,
+    this.customName,
     this.comment,
     this.category = 0,
   });
@@ -77,7 +71,7 @@ class Bookmark {
   final String? system;
   final String? station;
 
-  /// The `MarketID` of a station, settlement, construction site or carrier.
+  /// The `MarketID` of a station, settlement or construction site.
   final int? marketId;
   final String? body;
 
@@ -93,6 +87,9 @@ class Bookmark {
 
   /// Meters, to measure distances on the surface.
   final double? planetRadius;
+
+  /// A title chosen by the player, independent of the destination.
+  final String? customName;
   final String? comment;
 
   /// 0 to [bookmarkCategoryCount] - 1.
@@ -115,14 +112,14 @@ class Bookmark {
 
   Bookmark copyWith({
     final String? system,
-    final String? systemAddress,
+    final String? customName,
     final String? comment,
     final bool clearComment = false,
     final int? category,
   }) => Bookmark(
     id: id,
     type: type,
-    systemAddress: systemAddress ?? this.systemAddress,
+    systemAddress: systemAddress,
     system: system ?? this.system,
     station: station,
     marketId: marketId,
@@ -132,6 +129,7 @@ class Bookmark {
     latitude: latitude,
     longitude: longitude,
     planetRadius: planetRadius,
+    customName: _text(customName) ?? this.customName,
     comment: clearComment ? null : comment ?? this.comment,
     category: category ?? this.category,
   );
@@ -149,6 +147,7 @@ class Bookmark {
     'lat': ?latitude,
     'lon': ?longitude,
     'radius': ?planetRadius,
+    'customName': ?customName,
     'comment': ?comment,
     if (category != 0) 'category': category,
   };
@@ -160,6 +159,7 @@ class Bookmark {
   static Bookmark? tryFromJson(final Object? json) {
     if (json is! Map ||
         json['id'] is! String ||
+        json['type'] == 'carrier' ||
         json.containsKey('system') ||
         json.containsKey('pos') ||
         json['systemAddress'] is! String ||
@@ -183,6 +183,7 @@ class Bookmark {
       latitude: (json['lat'] as num?)?.toDouble(),
       longitude: (json['lon'] as num?)?.toDouble(),
       planetRadius: (json['radius'] as num?)?.toDouble(),
+      customName: _text(json['customName']),
       comment:
           _text(json['comment']) ??
           _text(json['note']) ??
@@ -214,9 +215,9 @@ List<String?> bookmarkCategoriesFromJson(final Object? json) => [
 
 /// What a station the player docked at is, by the `StationType` and the
 /// name the journal gives.
-BookmarkKind stationBookmarkKind(final String? type, final String? name) =>
+BookmarkKind? stationBookmarkKind(final String? type, final String? name) =>
     switch (type) {
-      'FleetCarrier' => BookmarkKind.carrier,
+      'FleetCarrier' || 'SquadronCarrier' => null,
       'OnFootSettlement' => BookmarkKind.settlement,
       _
           when (type ?? '').contains('Construction') ||

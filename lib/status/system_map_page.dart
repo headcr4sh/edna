@@ -42,7 +42,7 @@ class _SystemMapPageState extends State<SystemMapPage> {
     setState(() => _request = null);
   }
 
-  /// The body to open, and the map it belongs to.
+  /// The body or facility to open, and the map it belongs to.
   ({String name, String? address, BodyRequest body})? _request;
 
   @override
@@ -72,7 +72,7 @@ class _SystemMapPageState extends State<SystemMapPage> {
     if (!mounted || target == null) return;
     final request = ++_selectionRequest;
     systemMapFocus.value = null;
-    final (:name, :address, :body) = target;
+    final (:name, :address, :body, :bodyId, :marketId) = target;
     final live = SessionStorage().systemMap;
     GalaxySystem? star;
     if (live == null || !_same(name, address, live.name, live.addressKey)) {
@@ -98,9 +98,13 @@ class _SystemMapPageState extends State<SystemMapPage> {
     }
     selectOnGalaxyMap(context, star);
     setState(() {
-      _request = body == null
+      _request = body == null && bodyId == null && marketId == null
           ? null
-          : (name: name, address: address, body: BodyRequest(body));
+          : (
+              name: name,
+              address: address,
+              body: BodyRequest(body, bodyId: bodyId, marketId: marketId),
+            );
     });
   }
 

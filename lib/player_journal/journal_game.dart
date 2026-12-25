@@ -1,6 +1,6 @@
 /// Which game the journal is of: its version, and - since game 4.5 - whether
 /// the player is in the galaxy or in an instance of its own. What the uploads
-/// (EDSM, EDAstro, Inara, Raven Colonial) need to leave out what is not the
+/// (EDSM, EDAstro, Inara) need to leave out what is not the
 /// live galaxy; EDDN keeps the same in `EddnMessageBuilder`.
 final class JournalGame {
   /// `gameversion` of `Fileheader` or `LoadGame`.

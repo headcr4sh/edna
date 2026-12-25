@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -11,13 +10,6 @@ import 'package:edna/status/bookmarks_page.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-class _Source extends PlayerJournalEventRecordSource {
-  final controller = StreamController<PlayerJournalEventRecord>.broadcast();
-
-  @override
-  Stream<PlayerJournalEventRecord> stream() => controller.stream;
-}
 
 const surface = Bookmark(
   id: '1',
@@ -37,6 +29,14 @@ void main() {
   tearDown(() {
     dir.deleteSync(recursive: true);
     TrLocale.language = null;
+  });
+
+  test('different destinations can share a name', () async {
+    final store = BookmarkStore(null);
+    for (final id in ['1', '2']) {
+      await store.add(Bookmark(id: id, systemAddress: id, customName: 'TEST'));
+    }
+    expect(store.bookmarks.map((b) => b.customName), ['TEST', 'TEST']);
   });
 
   test('great circle distances', () {
@@ -225,6 +225,7 @@ void main() {
           'systemName': 'Colonia',
           'systemAddress': '3',
           'station': 'Jaques Station',
+          'customName': ' My base ',
           'comment': ' Home ',
           'category': 4,
         }),
@@ -238,16 +239,30 @@ void main() {
       expect(storage.bookmarks, hasLength(1));
       final id = storage.bookmarks.single.id;
       expect(
+        Bookmark.tryFromJson(storage.bookmarks.single.toJson())!.customName,
+        'My base',
+      );
+      expect(
         (storage.bookmarks.single.comment, storage.bookmarks.single.category),
         ('Home', 4),
       );
       await storage.handleBookmark(
         BookmarkRequestMessage(BookmarkOp.update, {
           'id': id,
+          'customName': '   ',
+        }),
+      );
+      expect(storage.bookmarks.single.customName, 'My base');
+      await storage.handleBookmark(
+        BookmarkRequestMessage(BookmarkOp.update, {
+          'id': id,
+          'customName': 'Main base',
           'comment': '',
           'category': 7,
         }),
       );
+      expect(storage.bookmarks.single.customName, 'Main base');
+      expect(storage.bookmarks.single.system, 'Colonia');
       expect(
         (storage.bookmarks.single.comment, storage.bookmarks.single.category),
         (null, 7),
@@ -304,8 +319,7 @@ void main() {
     },
   );
 
-  test('the server bookmarks what pages show, one per thing, and follows '
-      'carriers', () async {
+  test('the server bookmarks what pages show, one per thing', () async {
     final storage = SessionStorage()
       ..bookmarkStore = BookmarkStore(File('${dir.path}/kinds.json'));
     Future<void> add(final Map<String, Object?> p) =>
@@ -356,7 +370,6 @@ void main() {
       BookmarkKind.organic,
       BookmarkKind.codex,
       BookmarkKind.constructionSite,
-      BookmarkKind.carrier,
     ]);
     final site = storage.bookmarks[4];
     expect(
@@ -372,37 +385,21 @@ void main() {
         (b.kind, b.marketId, b.bodyId, b.detail),
     ]);
 
-    // Docked at the carrier elsewhere: it is there now.
-    final source = _Source();
-    storage.listenTo(source);
-    addTearDown(storage.clear);
-    source.controller.add(
-      PlayerJournalEventRecord.fromJson({
-        'timestamp': '2026-12-21T12:00:00Z',
-        'event': 'Docked',
-        'StationName': 'X1X-11X',
-        'StationType': 'FleetCarrier',
-        'StarSystem': 'Colonia',
-        'SystemAddress': 3238296097059,
-        'MarketID': 77,
-      }),
-    );
-    for (
-      var i = 0;
-      i < 100 && storage.bookmarks.last.system != 'Colonia';
-      i++
-    ) {
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-    }
-    final carrier = storage.bookmarks.last;
     expect(
-      (carrier.system, carrier.systemAddress),
-      ('Colonia', '3238296097059'),
+      Bookmark.tryFromJson({
+        'id': 'market:77',
+        'type': 'carrier',
+        'systemAddress': '10',
+        'station': 'X1X-11X',
+        'marketId': 77,
+      }),
+      isNull,
     );
   });
 
   test('station types', () {
-    expect(stationBookmarkKind('FleetCarrier', 'X'), BookmarkKind.carrier);
+    expect(stationBookmarkKind('FleetCarrier', 'X'), isNull);
+    expect(stationBookmarkKind('SquadronCarrier', 'X'), isNull);
     expect(
       stationBookmarkKind('OnFootSettlement', 'X'),
       BookmarkKind.settlement,
@@ -530,8 +527,25 @@ void main() {
     expect(calls, hasLength(1));
     await tester.tap(find.byKey(const ValueKey('bookmark-here')));
     await tester.pumpAndSettle();
+    final nameField = find.byKey(const ValueKey('bookmark-name'));
+    String name() => tester.widget<TextField>(nameField).controller!.text;
+    expect(name(), 'Abraham Lincoln');
     // The most particular is chosen first; the system instead.
     await tester.tap(find.byKey(const ValueKey('bookmark-target-0')));
+    await tester.pump();
+    expect(name(), 'Sol');
+    await tester.enterText(nameField, '   ');
+    await tester.pump();
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const ValueKey('bookmark-save')))
+          .onPressed,
+      isNull,
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(calls, hasLength(1));
+    await tester.enterText(nameField, ' Base ');
     await tester.enterText(
       find.byKey(const ValueKey('bookmark-comment')),
       ' Spot ',
@@ -544,6 +558,7 @@ void main() {
     expect(calls.last.$2, {
       'here': true,
       'kind': 'system',
+      'customName': 'Base',
       'comment': 'Spot',
       'category': 3,
     });
@@ -558,12 +573,19 @@ void main() {
           .text,
       'Crashed ship',
     );
+    expect(name(), isNotEmpty);
+    await tester.enterText(nameField, 'Base');
     await tester.enterText(find.byKey(const ValueKey('bookmark-comment')), '');
     await tester.tap(find.byKey(const ValueKey('bookmark-category-0')));
     await tester.tap(find.byKey(const ValueKey('bookmark-save')));
     await tester.pumpAndSettle();
     expect(calls.last.$1, BookmarkOp.update);
-    expect(calls.last.$2, {'id': '1', 'comment': '', 'category': 0});
+    expect(calls.last.$2, {
+      'id': '1',
+      'customName': 'Base',
+      'comment': '',
+      'category': 0,
+    });
 
     await tester.tap(find.byKey(const ValueKey('bookmark-1')));
     expect(shown, '1');

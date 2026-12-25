@@ -1,11 +1,9 @@
 import 'package:edna/colonisation/colonisation_commands.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
-import 'package:edna/colonisation/construction_supplies.dart';
 import 'package:edna/colonisation/facility_editor.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
-import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -70,10 +68,6 @@ class SiteDetails extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final session = SessionStorage();
-    final stock = session.constructionSupplies.allocate(
-      session.colonisation.depots,
-    )[site.marketId];
     final header = Theme.of(
       context,
     ).textTheme.labelMedium?.copyWith(color: EdnaTheme.orange);
@@ -131,16 +125,12 @@ class SiteDetails extends StatelessWidget {
         if (site.active && missing.isNotEmpty) ...[
           const SizedBox(height: 14),
           Table(
-            columnWidths: const {
-              1: IntrinsicColumnWidth(),
-              2: IntrinsicColumnWidth(),
-            },
+            columnWidths: const {1: IntrinsicColumnWidth()},
             children: [
               TableRow(
                 children: [
                   Text(tr('Commodity'), style: header),
                   number(tr('Missing'), style: header),
-                  if (stock != null) number(tr('To buy'), style: header),
                 ],
               ),
               for (final item in missing)
@@ -148,15 +138,6 @@ class SiteDetails extends StatelessWidget {
                   children: [
                     Text(item.name),
                     number(formatNumber(item.remaining)),
-                    if (stock != null)
-                      number(
-                        formatNumber(
-                          constructionAmountToBuy(
-                            item,
-                            stock[item.symbol] ?? emptyConstructionCargo,
-                          ),
-                        ),
-                      ),
                   ],
                 ),
             ],

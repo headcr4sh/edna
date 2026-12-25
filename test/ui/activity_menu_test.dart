@@ -70,7 +70,7 @@ void main() {
         appBar: AppBar(title: EdnaAppBarTitle(page: page)),
       ),
     );
-    await tester.pumpWidget(app('colonisation'));
+    await tester.pumpWidget(app('galaxy_map'));
     final rule = find.byType(HudVerticalRule);
     final text = find.descendant(
       of: find.byType(EdnaAppBarTitle),

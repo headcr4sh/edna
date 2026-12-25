@@ -415,10 +415,6 @@ const Map<String, String> esApp = {
   'Tracks on-foot materials, engineering blueprints and wishlists.':
       'Controla los materiales a pie, los planos de ingeniería y las listas '
       'de deseos.',
-  'Plans colonised systems and tracks construction sites and fleet '
-          'carrier cargo, together with other commanders.':
-      'Planifica sistemas colonizados y sigue obras y la carga de '
-      'portanaves, junto con otros comandantes.',
   'Copilot for route planning, voice alerts and trading; free and '
           'open source, for Windows (Linux in alpha).':
       'Copiloto para planificar rutas, alertas por voz y comercio; gratuito '

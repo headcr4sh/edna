@@ -256,6 +256,46 @@ class ResponseCache {
     }
   }
 
+  /// Replace whole snapshots atomically using the source timestamp. Keep
+  /// missing metadata, but never merge a previous inventory into a new one.
+  Future<void> writeSnapshots(
+    Map<String, ({DateTime at, Map<String, Object?> data})> rows,
+  ) async {
+    if (rows.isEmpty) return;
+    final db = await _database();
+    if (db == null) return;
+    try {
+      final batch = db.batch();
+      for (final e in rows.entries) {
+        batch.rawInsert(
+          '''
+          INSERT INTO $table (cache_key,body,fetched_at) VALUES (?,?,?)
+          ON CONFLICT(cache_key) DO UPDATE SET
+          body=json_patch(json_remove(body,'\$.offers'),excluded.body),
+          fetched_at=excluded.fetched_at
+          WHERE excluded.fetched_at>fetched_at
+        ''',
+          [e.key, jsonEncode(e.value.data), e.value.at.millisecondsSinceEpoch],
+        );
+      }
+      await batch.commit(noResult: true);
+    } on Object catch (error) {
+      debugPrint('E.D.N.A. cache: cannot save snapshots: $error');
+    }
+  }
+
+  Future<List<Object?>> snapshots(String prefix) async {
+    final db = await _database();
+    if (db == null) return [];
+    final rows = await db.query(
+      table,
+      columns: ['body'],
+      where: 'cache_key GLOB ? AND fetched_at >= ?',
+      whereArgs: ['$prefix*', _clock().subtract(maxAge).millisecondsSinceEpoch],
+    );
+    return [for (final row in rows) jsonDecode(row['body'] as String)];
+  }
+
   /// Keeps that the service refused the request of [key] with [status]:
   /// believed like an answer, see [refusal]. An answer kept for [key] stays,
   /// for when nothing better is to be had.

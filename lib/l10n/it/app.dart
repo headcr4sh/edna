@@ -403,10 +403,6 @@ const Map<String, String> itApp = {
   'Tracks on-foot materials, engineering blueprints and wishlists.':
       'Tiene traccia dei materiali a piedi, dei blueprint di engineering e '
       'delle liste dei desideri.',
-  'Plans colonised systems and tracks construction sites and fleet carrier '
-          'cargo, together with other commanders.':
-      'Pianifica sistemi colonizzati e tiene traccia di cantieri e carico dei '
-      'Fleet Carrier, insieme ad altri commander.',
   'Copilot for route planning, voice alerts and trading; free and open '
           'source, for Windows (Linux in alpha).':
       'Copilota per pianificazione di rotte, avvisi vocali e commercio; '

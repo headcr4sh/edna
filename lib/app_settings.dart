@@ -92,8 +92,6 @@ const _inaraTopicsOffKey = 'inara.topicsOff';
 const _inaraPausedUntilKey = 'inara.pausedUntil';
 const _edsmSentUntilKey = 'edsm.sentUntil';
 const _edsmApiKey = 'edsm.apiKey';
-const _ravenApiKey = 'ravenColonial.apiKey';
-const _ravenSyncKey = 'ravenColonial.sync';
 const _edsmSendDataKey = 'edsm.sendData';
 const _edsmSendDataSinceKey = 'edsm.sendDataSince';
 const _edsmQueueKey = 'edsm.journalQueue';
@@ -117,7 +115,6 @@ const _hudRememberedKey = 'hud.remembered';
 const _lastPageKey = 'navigation.lastPage';
 const _contentMaximizedKey = 'navigation.contentMaximized';
 const _pilotActivityKey = 'navigation.activity';
-const _collapsedConstructionSitesKey = 'colonisation.collapsedSites';
 const _mcpTokenKey = 'mcp.token';
 const _feedNoToastKey = 'feed.noToast';
 const _feedHiddenKey = 'feed.hidden';
@@ -133,7 +130,6 @@ const _materialsSortKey = 'materials.sort';
 const settingsSecretKeys = [
   _inaraApiKey,
   _edsmApiKey,
-  _ravenApiKey,
   _mcpTokenKey,
   _telemetryHeadersKey,
 ];
@@ -341,20 +337,6 @@ class EdnaAppSettings with ChangeNotifier {
   String? get edsmApiKey => Secrets.instance[_edsmApiKey];
 
   set edsmApiKey(final String? apiKey) => _secret(_edsmApiKey, apiKey?.trim());
-
-  String? get ravenApiKey => Secrets.instance[_ravenApiKey];
-
-  set ravenApiKey(final String? value) => _secret(_ravenApiKey, value?.trim());
-
-  bool get ravenSync =>
-      communityUploads &&
-      _isInitialized &&
-      (_preferences.getBool(_ravenSyncKey) ?? false);
-
-  set ravenSync(final bool value) {
-    if (!_isInitialized || value == ravenSync) return;
-    _save([_preferences.setBool(_ravenSyncKey, value)]);
-  }
 
   /// What the player set up for a rescue group (`fuelRats`, `hullSeals`),
   /// by [field]: `nickname`, the one registered with their account at the
@@ -973,25 +955,6 @@ class EdnaAppSettings with ChangeNotifier {
   set pilotActivity(final PilotActivity activity) {
     if (!_isInitialized || activity == pilotActivity) return;
     _save([_preferences.setString(_pilotActivityKey, activity.name)]);
-  }
-
-  /// The construction site panels this device keeps collapsed, by market ID.
-  Set<int> get collapsedConstructionSites => _isInitialized
-      ? {
-          for (final value
-              in _preferences.getStringList(_collapsedConstructionSitesKey) ??
-                  const <String>[])
-            ?int.tryParse(value),
-        }
-      : const {};
-
-  set collapsedConstructionSites(final Set<int> ids) {
-    if (!_isInitialized) return;
-    unawaited(
-      _preferences.setStringList(_collapsedConstructionSitesKey, [
-        for (final id in ids.toList()..sort()) id.toString(),
-      ]),
-    );
   }
 
   /// Whether a server instance lets AI assistants on this computer read the

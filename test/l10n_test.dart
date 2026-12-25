@@ -140,7 +140,7 @@ void main() {
       'Logitech X52 Pro',
       'Razer Chroma',
       'QMK',
-      'be quiet!',
+      'Dark Mount',
       'OpenTelemetry',
       'OTLP/HTTP',
     };

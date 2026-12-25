@@ -76,7 +76,6 @@ String appBarText(final String page, {String? selectedSystem}) {
       ?system,
     ],
     'survey' => [?pageTitle(page)],
-    'colonisation' => [?pageTitle(page)],
     'powerplay' => [
       ?session.powerplay.system?.system,
       if (session.powerplay.sessionMerits != 0)
@@ -107,7 +106,6 @@ String? pageTitle(final String page) => switch (page) {
   'missions' => tr('Missions'),
   'route' => tr('Route'),
   'mining' => tr('Mining'),
-  'colonisation' => tr('Colonies'),
   'powerplay' => tr('Powerplay'),
   'codex' => tr('Codex'),
   'emergency' => tr('Emergency'),
@@ -542,17 +540,33 @@ void showMessagesInComms(final String name) {
   pageRequest.value = 'comms';
 }
 
-/// A system the system map should show, with the details of [body] open.
+/// A system the system map should show, optionally opening a body or facility.
 final systemMapFocus =
-    ValueNotifier<({String name, String? address, String? body})?>(null);
+    ValueNotifier<
+      ({
+        String name,
+        String? address,
+        String? body,
+        int? bodyId,
+        int? marketId,
+      })?
+    >(null);
 
 /// Opens the system map on the system [name].
 void showSystemOnSystemMap(
   final String name, {
   final String? address,
   final String? body,
+  final int? bodyId,
+  final int? marketId,
 }) {
-  systemMapFocus.value = (name: name, address: address, body: body);
+  systemMapFocus.value = (
+    name: name,
+    address: address,
+    body: body,
+    bodyId: bodyId,
+    marketId: marketId,
+  );
   pageRequest.value = 'system_map';
 }
 

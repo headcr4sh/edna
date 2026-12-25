@@ -26,19 +26,28 @@ import 'package:edna/galaxy_map/view/scene.dart';
 import 'package:edna/galaxy_map/view/search.dart';
 import 'package:edna/l10n/numbers.dart' show formatLightYears;
 import 'package:edna/navigation.dart'
-    show EdnaAppBarTitle, appBarSubtext, appBarText, systemMapFocus;
+    show
+        EdnaAppBarTitle,
+        appBarSubtext,
+        appBarText,
+        galaxyMapFocus,
+        pageRequest,
+        systemMapFocus;
 import 'package:edna/network/protocol.dart';
 import 'package:edna/network/response_cache.dart' show ResponseCache;
 import 'package:edna/network/websocket_server.dart' show WebsocketServer;
 import 'package:edna/pilot_activity.dart';
 import 'package:edna/player_journal/player_journal.dart'
     show PlayerJournal, PlayerJournalEventRecord;
+import 'package:edna/status/bookmarks_page.dart'
+    show BookmarkButton, showBookmark;
 import 'package:edna/status/galaxy_map_page.dart';
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/status/system_map_page.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/system_map/orrery_view.dart';
 import 'package:edna/system_map/system_body.dart';
+import 'package:edna/system_map/system_station.dart';
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
@@ -233,12 +242,28 @@ void main() {
     final session = SessionStorage()..clear();
     addTearDown(session.clear);
     session.bookmarks = const [
-      Bookmark(id: '1', systemAddress: '2', comment: 'Home'),
+      Bookmark(id: '1', systemAddress: '2', customName: 'Home'),
     ];
     addTearDown(() => session.bookmarks = const []);
     const earth = SystemBody(id: 3, name: 'Earth', kind: BodyKind.planet);
     const next = SystemBody(id: 1, name: 'Next 1', kind: BodyKind.planet);
-    const here = SystemMap(name: 'Sol', address: 1, bodies: [earth]);
+    final here = SystemMap(
+      name: 'Sol',
+      address: 1,
+      bodies: const [earth],
+      stations: [
+        SystemStation.fromJson({
+          'market_id': 77,
+          'name': 'New name',
+          'station_type': 'Installation',
+        }),
+        SystemStation.fromJson({
+          'market_id': 78,
+          'name': 'Village',
+          'station_type': 'OnFootSettlement',
+        }),
+      ],
+    );
     session.setSystemMap(here);
     final data = RemoteData.instance;
     final previous = data.remote;
@@ -269,9 +294,24 @@ void main() {
     );
     SystemMap map() =>
         tester.widget<SystemMapView>(find.byType(SystemMapView)).map;
+    addTearDown(() {
+      pageRequest.value = null;
+      galaxyMapFocus.value = null;
+    });
+    showBookmark(
+      const Bookmark(id: 'system:1', systemAddress: '1', system: 'Sol'),
+    );
+    expect(pageRequest.value, 'galaxy_map');
+    expect(galaxyMapFocus.value?.address, '1');
     final open = find.byKey(const ValueKey('body-bookmark'));
     Future<void> ask(String name, String address, String? body) async {
-      systemMapFocus.value = (name: name, address: address, body: body);
+      systemMapFocus.value = (
+        name: name,
+        address: address,
+        body: body,
+        bodyId: null,
+        marketId: null,
+      );
       for (var i = 0; i < 5; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
@@ -281,6 +321,55 @@ void main() {
     await ask('Sol', '1', 'Earth');
     expect(map(), same(here));
     expect(open, findsOneWidget);
+    showBookmark(
+      const Bookmark(
+        id: 'market:77',
+        system: 'Sol',
+        systemAddress: '1',
+        station: 'Old name',
+        marketId: 77,
+        type: BookmarkKind.station,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    final station = tester.widget<BookmarkButton>(open).targets.single;
+    expect(station.kind, BookmarkKind.station);
+    expect(station.params['marketId'], 77);
+    expect(station.label, 'New name');
+    expect(pageRequest.value, 'system_map');
+    showBookmark(
+      const Bookmark(
+        id: 'market:78',
+        system: 'Sol',
+        systemAddress: '1',
+        station: 'Village',
+        marketId: 78,
+        type: BookmarkKind.settlement,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(
+      tester.widget<BookmarkButton>(open).targets.single.kind,
+      BookmarkKind.settlement,
+    );
+    showBookmark(
+      const Bookmark(
+        id: 'body:1:3',
+        system: 'Sol',
+        systemAddress: '1',
+        body: 'Earth',
+        bodyId: 3,
+        type: BookmarkKind.body,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(
+      tester.widget<BookmarkButton>(open).targets.single.kind,
+      BookmarkKind.body,
+    );
     await ask('Next', '2', 'Next 1');
     expect(map().address, 2);
     expect(

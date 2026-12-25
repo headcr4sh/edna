@@ -1,3 +1,6 @@
+import 'package:edna/colonisation/construction_markets.dart'
+    show compactMarkets;
+import 'package:edna/colonisation/market_cache.dart';
 import 'dart:async';
 import 'dart:convert' show jsonDecode, jsonEncode, utf8;
 
@@ -35,7 +38,8 @@ Duration dataTtl(
   // Its data changes daily; an hour spares it repeated questions.
   DataKind.intraSearch => const Duration(hours: 1),
   // Markets and services change slowly; stations come and go with the BGS.
-  DataKind.spanshStations => const Duration(minutes: 30),
+  DataKind.spanshStations ||
+  DataKind.spanshMarkets => const Duration(minutes: 30),
   // Colonies are founded over days and weeks, and the map asks for them
   // wherever it rests: a new one may be missing for a week.
   DataKind.spanshSystems when isColonySearch(params) => const Duration(days: 7),
@@ -46,9 +50,6 @@ Duration dataTtl(
   DataKind.screenshot => const Duration(days: 30),
   // Frontier posts a few times a month; update notes are long.
   DataKind.frontierNews => const Duration(hours: 1),
-  // Commanders deliver all day long; Raven Colonial counts as they go.
-  DataKind.ravenProject => const Duration(minutes: 5),
-  DataKind.ravenBuildTypes => const Duration(days: 1),
   // Systems tick once or twice a day; the estimate moves after a tick.
   DataKind.edcasTick => const Duration(minutes: 30),
   // Commanders report organisms and codex finds over weeks; the catalog
@@ -61,8 +62,6 @@ Duration dataTtl(
   DataKind.carrierRefresh ||
   DataKind.carrierRefreshStatus ||
   DataKind.carrierHistory ||
-  DataKind.ravenRegistration ||
-  DataKind.ravenRegister ||
   DataKind.logs ||
   DataKind.galaxyStars ||
   DataKind.editStation ||
@@ -123,6 +122,10 @@ class RemoteData {
   /// otherwise from the source - and from an outdated cache entry if the
   /// source cannot be reached. Throws if there is nothing at all.
   Future<Object?> get(final DataKind kind, final Map<String, Object?> params) {
+    if (kind == DataKind.spanshMarkets && params['cacheOnly'] == true) {
+      if (remote != null) return _fetch(kind, params);
+      return cache?.snapshots(marketPrefix) ?? Future.value(const []);
+    }
     // A previous request may belong to another active commander or have
     // started before a new scan was committed.
     if (kind == DataKind.systemScans ||
@@ -249,7 +252,22 @@ class RemoteData {
             : 'Not connected to the E.D.N.A. server.',
       );
     }
-    return fetch(kind, params);
+    final answer = fetch(kind, params);
+    if (remote == null && cache != null && kind == DataKind.spanshStations) {
+      return answer.then((response) async {
+        if (response case {'results': List<dynamic> rows}) {
+          await rememberMarkets(cache, compactMarkets(rows));
+        }
+        return response;
+      });
+    }
+    if (remote == null && kind == DataKind.spanshMarkets) {
+      return answer.then((rows) async {
+        if (rows is List) await rememberMarkets(cache, rows);
+        return rows;
+      });
+    }
+    return answer;
   }
 
   Future<({Object? value})?> _read(final String key, final Duration age) async {

@@ -457,6 +457,16 @@ final class OrreryScene extends CustomPainter {
 
   // Stations have a parent, but no measured orbit. Use a single schematic
   // equatorial track, independent of the system fit and the planet's moons.
+  static OrbitPoint orbitalDirection(
+    OrbitAxes axes,
+    double phase,
+    int index,
+    int count,
+  ) {
+    final angle = phase + 2 * math.pi * index / count;
+    return axes.p * math.cos(angle) + axes.q * math.sin(angle);
+  }
+
   void _placeFacilities(_Symbol host, List<FacilityMarker> markers) {
     const factor = 1.7;
     final node = host.node;
@@ -507,8 +517,7 @@ final class OrreryScene extends CustomPainter {
     final phase = rotationAngle(node.body.rotationPeriodDays, time);
     markersLoop:
     for (final (i, marker) in ordered.indexed) {
-      final angle = phase + 2 * math.pi * i / ordered.length;
-      final direction = axes.p * math.cos(angle) + axes.q * math.sin(angle);
+      final direction = orbitalDirection(axes, phase, i, ordered.length);
       final position = center + direction * orbit;
       final start = diagramStations[marker.marketId];
       if (start == null && opacity == 0) continue;

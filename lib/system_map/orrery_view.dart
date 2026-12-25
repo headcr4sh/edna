@@ -9,6 +9,7 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/system_map/body_details.dart';
 import 'package:edna/system_map/body_glyph.dart';
 import 'package:edna/system_map/body_markers.dart';
+import 'package:edna/system_map/body_surface.dart' show rotationAngle;
 import 'package:edna/system_map/kepler_orbit.dart';
 import 'package:edna/system_map/orrery_model.dart';
 import 'package:edna/system_map/orrery_scene.dart';
@@ -23,10 +24,11 @@ import 'package:material_ui/material_ui.dart';
 
 /// Each double click is a new camera request, even for the same body.
 final class OrreryFocus {
-  OrreryFocus(this.body, {this.belt, this.closeUp = false});
+  OrreryFocus(this.body, {this.belt, this.facilityId, this.closeUp = false});
 
   final SystemBody body;
   final BodyRing? belt;
+  final int? facilityId;
   final bool closeUp;
 }
 
@@ -197,10 +199,39 @@ class _OrreryViewState extends State<OrreryView>
       _fit(
         node,
         belt: request.belt,
+        facilityId: request.facilityId,
         closeUp: request.closeUp,
         toggleZoom: !request.closeUp,
       );
     }
+  }
+
+  // Look along the facility's radius so it projects onto the disc centre.
+  OrbitPoint? _facilityDirection(OrreryNode node, int id) {
+    final parent = node.body.id;
+    final axes = node.equator;
+    final period = node.body.rotationPeriodDays;
+    for (final marker
+        in widget.surfaceFacilities[parent] ?? const <FacilityMarker>[]) {
+      if (marker.marketId != id) continue;
+      final station = marker.station!;
+      const rad = math.pi / 180;
+      return axes.surfaceNormal(
+        station.latitude! * rad,
+        station.longitude! * rad + rotationAngle(period, _time),
+      );
+    }
+    final markers = widget.facilities[parent];
+    if (markers == null) return null;
+    final ordered = FacilityMarker.orbitOrder(markers, parent);
+    final index = ordered.indexWhere((m) => m.marketId == id);
+    if (index < 0) return null;
+    return OrreryScene.orbitalDirection(
+      axes,
+      rotationAngle(period, _time),
+      index,
+      ordered.length,
+    );
   }
 
   void _scheduleFit() {
@@ -229,6 +260,7 @@ class _OrreryViewState extends State<OrreryView>
     bool toggleZoom = false,
     bool closeUp = false,
     BodyRing? belt,
+    int? facilityId,
   }) {
     final old = _anchor;
     _target = target;
@@ -265,6 +297,13 @@ class _OrreryViewState extends State<OrreryView>
           math.tan(elevation) * math.sqrt((1 - up.y) / (1 + up.y)),
         );
         azimuth = yaw + (math.sin(azimuth - yaw) < 0 ? -offset : offset);
+      }
+    }
+    if (target != null && facilityId != null) {
+      final direction = _facilityDirection(target, facilityId);
+      if (direction != null) {
+        azimuth = math.atan2(direction.x, -direction.z);
+        elevation = math.asin(direction.y.clamp(-1.0, 1.0));
       }
     }
     final km = anchor?.body.physicalRadiusKm;

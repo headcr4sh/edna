@@ -197,12 +197,6 @@ const List<EdnaLinkSection> ednaLinks = [
           'history. From the data of EDCAS.',
       'https://edservertick.de/',
     ),
-    EdnaLink(
-      'Raven Colonial',
-      'Plans colonised systems and tracks construction sites and fleet '
-          'carrier cargo, together with other commanders.',
-      'https://ravencolonial.com/',
-    ),
   ]),
 ];
 

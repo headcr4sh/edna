@@ -44,6 +44,12 @@ class StationGlyph extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final glyph = _glyph(context);
+    if (site?.paused != true) return glyph;
+    return CustomPaint(foregroundPainter: const _PauseBadge(), child: glyph);
+  }
+
+  Widget _glyph(BuildContext context) {
     final color = tint ?? normal;
     final type = station?.resolvedType ?? site?.plan.type;
     if (type == null && site != null) {
@@ -68,6 +74,31 @@ class StationGlyph extends StatelessWidget {
       ),
     );
   }
+}
+
+class _PauseBadge extends CustomPainter {
+  const _PauseBadge();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final radius = size.shortestSide * .32;
+    final center = size.bottomRight(Offset.zero) - Offset(radius, radius);
+    canvas.drawCircle(center, radius, Paint()..color = Colors.black);
+    final pen = Paint()..color = EdnaTheme.orange;
+    for (final dx in [-.3, .3]) {
+      canvas.drawRect(
+        Rect.fromCenter(
+          center: center.translate(dx * radius, 0),
+          width: radius * .36,
+          height: radius * 1.16,
+        ),
+        pen,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PauseBadge oldDelegate) => false;
 }
 
 /// The orbital installation in the navigation panel has four identical
@@ -221,6 +252,7 @@ class FacilityMarker extends StatefulWidget {
     station?.resolvedType,
     site?.plan.type,
     site != null,
+    site?.paused == true,
     hovered && !selected,
     selected,
     _spriteGlyph._icon,
@@ -286,6 +318,7 @@ class FacilityMarker extends StatefulWidget {
       Shadow(offset: Offset(0, .45)),
       Shadow(offset: Offset(0, -.45)),
     ];
+    canvas.save();
     if ((station?.resolvedType ?? site?.plan.type) == 'Installation') {
       canvas.translate((extent - side) / 2, (extent - side) / 2);
       _InstallationPainter(color, shadows).paint(canvas, Size.square(side));
@@ -310,6 +343,11 @@ class FacilityMarker extends StatefulWidget {
         Offset((span - painter.width) / 2, (span - painter.height) / 2),
       );
       painter.dispose();
+    }
+    canvas.restore();
+    if (site?.paused == true) {
+      canvas.translate((span - side) / 2, (span - side) / 2);
+      const _PauseBadge().paint(canvas, Size.square(side));
     }
     final picture = recorder.endRecording();
     try {

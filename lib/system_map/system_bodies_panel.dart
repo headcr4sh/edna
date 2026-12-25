@@ -39,6 +39,7 @@ class SystemBodiesPanel extends StatefulWidget {
     this.topRightNotice,
     this.notice,
     this.extraTools = const [],
+    this.leftPanel,
     this.bottomLeft,
     this.aboveBottomRight,
     this.bottomRight,
@@ -70,6 +71,7 @@ class SystemBodiesPanel extends StatefulWidget {
 
   /// Toolbar actions available in both views, even before the first scan.
   final List<Widget> extraTools;
+  final Widget? leftPanel;
   final Widget? bottomLeft;
   final Widget? aboveBottomRight;
   final Widget? bottomRight;
@@ -119,9 +121,14 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
     });
   }
 
-  void _focusBody(SystemBody body, BodyRing? belt) {
+  void _focusBody(SystemBody body, BodyRing? belt, {int? facilityId}) {
     setState(() {
-      _focus = OrreryFocus(body, belt: belt, closeUp: !_orrery);
+      _focus = OrreryFocus(
+        body,
+        belt: belt,
+        facilityId: facilityId,
+        closeUp: !_orrery || facilityId != null,
+      );
       _orrery = true;
     });
   }
@@ -210,6 +217,8 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
           LayoutId(id: _Slot.upperRight, child: upper),
         if (widget.bottomRight case final right?)
           LayoutId(id: _Slot.right, child: right),
+        if (widget.leftPanel case final panel?)
+          LayoutId(id: _Slot.leftPanel, child: panel),
         LayoutId(
           id: _Slot.details,
           child: Visibility(
@@ -257,15 +266,7 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
                 } else if (_hovered == station.marketId) {
                   surfaceHighlights[parent] ??= StationGlyph.normal;
                 }
-                final lat = station.latitude, lon = station.longitude;
-                if (lat == null ||
-                    !lat.isFinite ||
-                    lat.abs() > 90 ||
-                    lon == null ||
-                    !lon.isFinite ||
-                    lon.abs() > 180) {
-                  continue;
-                }
+                if (!station.hasCoordinates) continue;
               }
               slots.add(
                 FacilityMarker(
@@ -358,6 +359,7 @@ enum _Slot {
   left,
   upperRight,
   right,
+  leftPanel,
   details,
 }
 
@@ -613,6 +615,15 @@ class _OverlayLayout extends RenderBox
     }
     layoutChild(_Slot.map, _Viewport(size, top, controls, dimmedAreas));
     positionChild(_Slot.map, Offset.zero);
+
+    if (hasChild(_Slot.leftPanel)) {
+      final room = math.max(0.0, size.height - toolbar);
+      final panel = layoutChild(
+        _Slot.leftPanel,
+        BoxConstraints(maxWidth: size.width, maxHeight: math.max(0, room - 20)),
+      );
+      positionChild(_Slot.leftPanel, Offset(0, (room - panel.height) / 2));
+    }
 
     // The details panel floats above all overlays.
     final details = layoutChild(_Slot.details, BoxConstraints.loose(size));

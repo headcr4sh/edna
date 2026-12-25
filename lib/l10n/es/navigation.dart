@@ -371,7 +371,6 @@ const Map<String, String> esNavigation = {
       'Estás a pie: los controles de la nave están desactivados hasta que '
       'vuelvas a una nave.',
   'Overview': 'Resumen',
-  'Construction Sites & Supplies': 'Obras y suministros',
   'Exploration, Mining & Hunting': 'Exploración, minería y caza',
   'The carrier changed during the refresh. Try again.':
       'Los datos del portanaves cambiaron durante la actualización. Inténtalo de nuevo.',
@@ -404,8 +403,6 @@ const Map<String, String> esNavigation = {
   'Market profit': 'Beneficio del mercado',
   'Black market profit': 'Beneficio del mercado negro',
   'Allocated to buy orders': 'Reservado para órdenes de compra',
-  'Open Carrier › Cargo to check your carrier inventory.':
-      'Abre Portanaves › Carga para comprobar las existencias.',
   'Log in at Frontier in the settings of the E.D.N.A. instance which reads the journal to see all your ships.':
       'Inicia sesión en Frontier en los ajustes de la instancia de E.D.N.A. que lee el diario para ver todas tus naves.',
   'Cargo, Market & History': 'Carga, mercado e historial',

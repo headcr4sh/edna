@@ -3,7 +3,8 @@ import 'package:edna/galaxy_map/bookmarks.dart';
 import 'package:edna/galaxy_map/view/bookmark_colors.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
-import 'package:edna/navigation.dart' show showSystemOnGalaxyMap;
+import 'package:edna/navigation.dart'
+    show showSystemOnGalaxyMap, showSystemOnSystemMap;
 import 'package:edna/exploration/survey_tracker.dart' show SurveyGenus;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/session_storage.dart';
@@ -33,7 +34,6 @@ String bookmarkKindName(final BookmarkKind kind) => switch (kind) {
   BookmarkKind.station => tr('Station'),
   BookmarkKind.settlement => tr('Settlement'),
   BookmarkKind.constructionSite => tr('Construction site'),
-  BookmarkKind.carrier => tr('Fleet carrier'),
   BookmarkKind.surface => tr('Surface spot'),
   BookmarkKind.organic => tr('Biological find'),
   BookmarkKind.codex => tr('Codex entry'),
@@ -46,7 +46,6 @@ IconData bookmarkKindIcon(final BookmarkKind kind) => switch (kind) {
   BookmarkKind.station => Icons.apartment,
   BookmarkKind.settlement => Icons.holiday_village_outlined,
   BookmarkKind.constructionSite => Icons.construction,
-  BookmarkKind.carrier => Icons.directions_boat_outlined,
   BookmarkKind.surface => Icons.place,
   BookmarkKind.organic => Icons.eco_outlined,
   BookmarkKind.codex => Icons.menu_book_outlined,
@@ -73,6 +72,7 @@ Future<void> bookmarkTargets(
   final params = {
     ...chosen.target.params,
     'kind': chosen.target.kind.name,
+    'customName': chosen.customName,
     'comment': chosen.comment,
     'category': chosen.category,
   };
@@ -124,13 +124,14 @@ List<BookmarkTarget> bookmarkTargetsHere(
                 ?.genuses ??
             const []
       : const <SurveyGenus>[];
+  final stationKind = stationBookmarkKind(
+    session.docked?.stationtype ?? session.location?.stationtype,
+    session.station.station,
+  );
   return [
     here(BookmarkKind.system, system!.name),
-    if (status.docked)
-      here(
-        BookmarkKind.station,
-        session.station.station ?? tr('Where I am docked'),
-      ),
+    if (status.docked && stationKind != null)
+      here(stationKind, session.station.station ?? tr('Where I am docked')),
     if (body != null) here(BookmarkKind.body, body),
     if (onSurface)
       here(
@@ -146,6 +147,24 @@ List<BookmarkTarget> bookmarkTargetsHere(
         genus.identifiedName ?? genus.name,
       ),
   ];
+}
+
+/// Open the exact destination when the bookmark identifies one.
+void showBookmark(Bookmark bookmark) {
+  final name = bookmark.system ?? '';
+  if (bookmark.kind.isStation ||
+      bookmark.body != null ||
+      bookmark.bodyId != null) {
+    showSystemOnSystemMap(
+      name,
+      address: bookmark.systemAddress,
+      body: bookmark.body,
+      bodyId: bookmark.bodyId,
+      marketId: bookmark.marketId,
+    );
+  } else {
+    showSystemOnGalaxyMap(name, address: bookmark.systemAddress);
+  }
 }
 
 /// The places the player wants to find again.
@@ -174,14 +193,7 @@ class BookmarksPage extends StatelessWidget {
               planetRadius: status.planetRadius,
             ),
             here: bookmarkTargetsHere(session, status),
-            ownCarrier: (
-              id: session.carrier.id,
-              system: session.carrier.systemAt(DateTime.now()),
-            ),
-            onShow: (bookmark) => showSystemOnGalaxyMap(
-              bookmark.system ?? '',
-              address: bookmark.systemAddress,
-            ),
+            onShow: showBookmark,
           );
         },
       ),
@@ -196,7 +208,6 @@ class BookmarksView extends StatefulWidget {
     this.categories = const [],
     this.near = const [],
     this.here = const [],
-    this.ownCarrier,
     this.onShow,
     this.run,
   });
@@ -214,9 +225,6 @@ class BookmarksView extends StatefulWidget {
   /// [bookmarkTargetsHere].
   final List<BookmarkTarget> here;
 
-  /// The player's own carrier and where it is now: a bookmark of it shows
-  /// that rather than where the journal last saw it.
-  final ({int? id, String? system})? ownCarrier;
   final ValueChanged<Bookmark>? onShow;
   final Future<void> Function(BookmarkOp op, Map<String, Object?> params)? run;
 
@@ -262,6 +270,7 @@ class _BookmarksViewState extends State<BookmarksView> {
       builder: (_) => _BookmarkDialog(
         title: tr('Edit bookmark'),
         targets: [(kind: b.kind, label: _location(b), params: const {})],
+        customName: _title(b),
         comment: b.comment ?? '',
         category: b.category,
         categories: widget.categories,
@@ -270,6 +279,7 @@ class _BookmarksViewState extends State<BookmarksView> {
     if (chosen == null) return;
     await _run(BookmarkOp.update, {
       'id': b.id,
+      'customName': chosen.customName,
       'comment': chosen.comment,
       'category': chosen.category,
     });
@@ -287,15 +297,7 @@ class _BookmarksViewState extends State<BookmarksView> {
   /// Where [b] is: system, then station, body or ring, the position on a
   /// surface and the species or codex entry.
   String _location(final Bookmark b) {
-    final carrier = widget.ownCarrier;
-    final system =
-        (b.kind == BookmarkKind.carrier &&
-                carrier?.id != null &&
-                carrier?.id == b.marketId
-            ? carrier?.system
-            : null) ??
-        b.system ??
-        tr('Unknown system');
+    final system = b.system ?? tr('Unknown system');
     return [
       system,
       ?b.station,
@@ -308,6 +310,15 @@ class _BookmarksViewState extends State<BookmarksView> {
     ].join(' · ');
   }
 
+  // Older bookmarks have no separate title.
+  String _title(Bookmark b) => b.customName ?? _location(b);
+
+  String? _subtitle(Bookmark b) {
+    final location = _location(b);
+    if (b.customName == null || b.customName == location) return b.comment;
+    return [location, ?b.comment].join('\n');
+  }
+
   bool _matches(final Bookmark b, final String query) =>
       !_hidden.contains(b.category) &&
       (query.isEmpty ||
@@ -316,6 +327,7 @@ class _BookmarksViewState extends State<BookmarksView> {
             ?b.station,
             ?b.body,
             ?b.detail,
+            ?b.customName,
             ?b.comment,
             _name(b.category),
             bookmarkKindName(b.kind),
@@ -406,7 +418,7 @@ class _BookmarksViewState extends State<BookmarksView> {
                       leading: Icon(Icons.near_me, color: EdnaTheme.orange),
                       title: Text(
                         tr('Near bookmark: {name}', {
-                          'name': b.comment ?? _location(b),
+                          'name': b.customName ?? b.comment ?? _location(b),
                         }),
                       ),
                       subtitle: !b.hasPosition
@@ -441,15 +453,16 @@ class _BookmarksViewState extends State<BookmarksView> {
                         color: bookmarkCategoryColor(b.category),
                       ),
                     ),
-                    title: Text(_location(b)),
-                    subtitle: b.comment == null
-                        ? null
-                        : Text(
-                            b.comment!,
-                            style: text.bodyMedium?.copyWith(
-                              color: EdnaTheme.textHighEmphasis,
-                            ),
-                          ),
+                    title: Text(_title(b)),
+                    subtitle: switch (_subtitle(b)) {
+                      null => null,
+                      final subtitle => Text(
+                        subtitle,
+                        style: text.bodyMedium?.copyWith(
+                          color: EdnaTheme.textHighEmphasis,
+                        ),
+                      ),
+                    },
                     onTap: widget.onShow == null
                         ? null
                         : () => widget.onShow!(b),
@@ -495,9 +508,14 @@ class _Dot extends StatelessWidget {
   );
 }
 
-/// What [_BookmarkDialog] pops: the target chosen, the comment and the
+/// What [_BookmarkDialog] pops: the target chosen, the name, comment and the
 /// category.
-typedef _Choice = ({BookmarkTarget target, String comment, int category});
+typedef _Choice = ({
+  BookmarkTarget target,
+  String customName,
+  String comment,
+  int category,
+});
 
 /// Asks which of [targets] to bookmark - if more than one - with a comment
 /// and a category; pops the [_Choice], or nothing when cancelled.
@@ -506,6 +524,7 @@ class _BookmarkDialog extends StatefulWidget {
     required this.title,
     required this.targets,
     required this.categories,
+    this.customName,
     this.comment = '',
     this.category = 0,
   });
@@ -513,6 +532,7 @@ class _BookmarkDialog extends StatefulWidget {
   final String title;
   final List<BookmarkTarget> targets;
   final List<String?> categories;
+  final String? customName;
   final String comment;
   final int category;
 
@@ -521,6 +541,9 @@ class _BookmarkDialog extends StatefulWidget {
 }
 
 class _BookmarkDialogState extends State<_BookmarkDialog> {
+  late final _customName = TextEditingController(
+    text: widget.customName ?? widget.targets[_target].label,
+  );
   late final _comment = TextEditingController(text: widget.comment);
   late int _category = widget.category;
   // The most particular of where the player is, by default.
@@ -528,15 +551,29 @@ class _BookmarkDialogState extends State<_BookmarkDialog> {
 
   @override
   void dispose() {
+    _customName.dispose();
     _comment.dispose();
     super.dispose();
   }
 
-  void _save() => Navigator.pop<_Choice>(context, (
-    target: widget.targets[_target],
-    comment: _comment.text.trim(),
-    category: _category,
-  ));
+  void _changeTarget(int? index) {
+    if (index == null) return;
+    if (_customName.text == widget.targets[_target].label) {
+      _customName.text = widget.targets[index].label;
+    }
+    setState(() => _target = index);
+  }
+
+  void _save() {
+    final name = _customName.text.trim();
+    if (name.isEmpty) return;
+    Navigator.pop<_Choice>(context, (
+      target: widget.targets[_target],
+      customName: name,
+      comment: _comment.text.trim(),
+      category: _category,
+    ));
+  }
 
   @override
   Widget build(final BuildContext context) {
@@ -566,7 +603,7 @@ class _BookmarkDialogState extends State<_BookmarkDialog> {
               else
                 RadioGroup<int>(
                   groupValue: _target,
-                  onChanged: (i) => setState(() => _target = i ?? _target),
+                  onChanged: _changeTarget,
                   child: Column(
                     children: [
                       for (final (i, t) in widget.targets.indexed)
@@ -584,9 +621,20 @@ class _BookmarkDialogState extends State<_BookmarkDialog> {
                 ),
               const SizedBox(height: 12),
               TextField(
+                key: const ValueKey('bookmark-name'),
+                controller: _customName,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: tr('Name'),
+                  isDense: true,
+                  border: const OutlineInputBorder(),
+                ),
+                onSubmitted: (_) => _save(),
+              ),
+              const SizedBox(height: 12),
+              TextField(
                 key: const ValueKey('bookmark-comment'),
                 controller: _comment,
-                autofocus: true,
                 decoration: InputDecoration(
                   labelText: tr('Comment (optional)'),
                   isDense: true,
@@ -618,10 +666,13 @@ class _BookmarkDialogState extends State<_BookmarkDialog> {
           onPressed: () => Navigator.pop(context),
           child: Text(tr('Cancel')),
         ),
-        FilledButton(
-          key: const ValueKey('bookmark-save'),
-          onPressed: _save,
-          child: Text(tr('Save')),
+        ValueListenableBuilder(
+          valueListenable: _customName,
+          builder: (_, value, _) => FilledButton(
+            key: const ValueKey('bookmark-save'),
+            onPressed: value.text.trim().isEmpty ? null : _save,
+            child: Text(tr('Save')),
+          ),
         ),
       ],
     );

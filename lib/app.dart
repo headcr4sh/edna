@@ -81,12 +81,9 @@ import 'package:edna/status/cargo_page.dart';
 import 'package:edna/status/bookmarks_page.dart';
 import 'package:edna/status/carrier_page.dart';
 import 'package:edna/status/station_page.dart';
-import 'package:edna/status/colonisation_page.dart';
 import 'package:edna/codex/codex_page.dart';
 import 'package:edna/status/emergency_page.dart';
 import 'package:edna/colonisation/colonisation_commands.dart';
-import 'package:edna/colonisation/raven_colonial_sync.dart'
-    show RavenColonialSync;
 import 'package:edna/hostile/hostile_commands.dart';
 import 'package:edna/status/powerplay_page.dart';
 import 'package:edna/status/survey_page.dart';
@@ -129,7 +126,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     'missions': () => const MissionsPage(),
     'route': () => const RoutePage(),
     'mining': () => const MiningPage(),
-    'colonisation': () => const ColonisationPage(),
     'powerplay': () => const PowerplayPage(),
     'codex': () => const CodexPage(),
     'emergency': () => const EmergencyPage(),
@@ -202,7 +198,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     'missions',
     'route',
     'mining',
-    'colonisation',
     'powerplay',
     'wing',
     'gallery',
@@ -246,7 +241,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   /// journal says (where the player is, their depots): shown only once the
   /// journal has been caught up on, or they would ask about places passed
   /// long ago.
-  static const _journalPages = {'bounty_hunting', 'colonisation', 'system_map'};
+  static const _journalPages = {'bounty_hunting', 'system_map'};
 
   /// The control pages of the ship, of an SRV and on foot. They are mutually
   /// exclusive: only the one of the location the player is at is shown, see
@@ -352,7 +347,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   Future<void> _prepareExit() async {
     // Disconnecting the X52 can notify the mode listener synchronously.
     _quitting = true;
-    RavenColonialSync.instance.stop();
     _gameOverlay.dispose();
     X52Display.instance.configure(enabled: false);
     X52Mouse.instance.configure(enabled: false);
@@ -594,7 +588,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
         CargoService.instance.stop();
         EdsmAccount.instance.stop();
         EdsmJournalUpload.instance.stop();
-        RavenColonialSync.instance.stop();
         EddnUpload.instance.stop();
         EdastroUpload.instance.stop();
         CapiService.instance.stop();
@@ -628,7 +621,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
           inara.listenTo(_eventRecordSource);
           EdsmAccount.instance.start();
           EdsmJournalUpload.instance.listenTo(_eventRecordSource);
-          RavenColonialSync.instance.listenTo(_eventRecordSource);
           EddnUpload.instance.listenTo(_eventRecordSource);
           EdastroUpload.instance.listenTo(_eventRecordSource);
         }
@@ -683,7 +675,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    RavenColonialSync.instance.stop();
     WidgetsBinding.instance.removeObserver(this);
     Inara().removeListener(_onCommanderMatch);
     EdsmAccount.instance.removeListener(_onCommanderMatch);

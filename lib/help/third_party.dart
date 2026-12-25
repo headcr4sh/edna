@@ -468,26 +468,12 @@ const List<ThirdPartyCredit> dataServices = [
     license: 'API',
     url: 'https://iniv.space',
   ),
-  // The projects of construction sites, on the colonisation page, see
-  // doc/ravencolonial.md.
-  ThirdPartyCredit(
-    name: 'Raven Colonial (construction projects and build type catalogue)',
-    author: 'njthomson and the commanders who plan there',
-    license: 'API',
-    url: 'https://ravencolonial.com',
-  ),
   ThirdPartyCredit(
     name: 'Raven Colonial (station types and layouts)',
     author: 'njthomson',
     license: 'Game data',
     url:
         'https://github.com/njthomson/RavenColonialWeb/blob/main/src/site-data.ts',
-  ),
-  ThirdPartyCredit(
-    name: 'Raven Colonial EDMC plugin (sync documentation)',
-    author: 'Fenris159 and the plugin contributors',
-    license: 'MIT',
-    url: 'https://github.com/Fenris159/ravencolonial_edmc',
   ),
   // The RES nearest to the player, on the mining page, see doc/edtools.md.
   ThirdPartyCredit(

@@ -12,7 +12,6 @@ enum ExternalService {
   inara,
   eddn,
   intra,
-  ravenColonial,
   edcas,
   rescue;
 
@@ -29,9 +28,6 @@ enum ExternalService {
     if (at('inara.cz')) return inara;
     if (at('edcd.io')) return eddn;
     if (at('iniv.space')) return intra;
-    if (at('ravencolonial.com') || at('ravencolonial.net')) {
-      return ravenColonial;
-    }
     if (at('edcas.de')) return edcas;
     if (at('fuelrats.com') || at('hullseals.space')) return rescue;
     return null;
@@ -54,7 +50,6 @@ enum ExternalService {
     inara => 'Inara',
     eddn => 'EDDN',
     intra => 'I.N.T.R.A.',
-    ravenColonial => 'Raven Colonial',
     edcas => 'EDCAS',
     rescue => tr('Rescue groups'),
   };

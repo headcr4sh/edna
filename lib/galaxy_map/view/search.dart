@@ -13,8 +13,9 @@ final class _SearchOption {
 
   final GalaxyCompletion hit;
 
-  String get label =>
-      hit.alias == null ? hit.system.name : '${hit.system.name} (${hit.alias})';
+  String get label => hit.alias == null || hit.alias == hit.system.name
+      ? hit.system.name
+      : '${hit.system.name} (${hit.alias})';
 }
 
 /// Shared catalogue search and return to the commander's system.
@@ -111,28 +112,29 @@ class _GalaxySearchState extends State<GalaxySearch> {
     try {
       final catalogue = widget.catalogue;
       final query = prefix.toLowerCase();
-      final comments = <String, Set<String>>{};
+      final aliases = <String, Set<String>>{};
       for (final bookmark in widget.bookmarks) {
-        final comment = bookmark.comment?.trim();
-        if (comment != null && comment.toLowerCase().contains(query)) {
-          (comments[bookmark.systemAddress] ??= {}).add(comment);
+        for (final alias in [bookmark.customName, bookmark.comment]) {
+          if (alias != null && alias.toLowerCase().contains(query)) {
+            (aliases[bookmark.systemAddress] ??= {}).add(alias);
+          }
         }
       }
       final hits = await catalogue.complete(prefix);
-      if (comments.isEmpty || !mounted || prefix != _prefix) return hits;
+      if (aliases.isEmpty || !mounted || prefix != _prefix) return hits;
       final systems = {
         for (final hit in hits) hit.system.addressKey: hit.system,
       };
-      final missing = comments.keys.where((id) => !systems.containsKey(id));
+      final missing = aliases.keys.where((id) => !systems.containsKey(id));
       for (final star in await catalogue.byAddresses(missing)) {
         systems[star.addressKey] = star;
       }
       return [
-        for (final entry in comments.entries)
+        for (final entry in aliases.entries)
           if (systems[entry.key] case final system?)
-            for (final comment in entry.value) (system: system, alias: comment),
+            for (final alias in entry.value) (system: system, alias: alias),
         for (final hit in hits)
-          if (!comments.containsKey(hit.system.addressKey)) hit,
+          if (!aliases.containsKey(hit.system.addressKey)) hit,
       ];
     } catch (error, stack) {
       app.log('Galaxy search unavailable', error: error, stackTrace: stack);

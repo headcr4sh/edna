@@ -16,7 +16,6 @@ enum NavSection {
   cmdr,
   vehicle,
   carrier,
-  colonies,
   activities,
   nav,
   comms,
@@ -63,9 +62,6 @@ const Map<NavSection, List<NavItem>> navItems = {
     NavItem('mining', Icons.diamond_outlined, 'Mining'),
     NavItem('bounty_hunting', Icons.gps_fixed, 'Hunting'),
   ],
-  NavSection.colonies: [
-    NavItem('colonisation', IcarusIcons.settlement, 'Colonies'),
-  ],
   NavSection.carrier: [
     NavItem('carrier', IcarusIcons.fleetCarrier, 'Overview'),
     NavItem('carrier_cargo', IcarusIcons.cargo, 'Cargo'),
@@ -77,8 +73,8 @@ const Map<NavSection, List<NavItem>> navItems = {
   NavSection.nav: [
     NavItem('galaxy_map', Icons.blur_circular, 'Galaxy'),
     NavItem('system_map', IcarusIcons.systemOrbits, 'System'),
-    NavItem('route', IcarusIcons.route, 'Route'),
     NavItem('bookmarks', Icons.bookmarks_outlined, 'Bookmarks'),
+    NavItem('route', IcarusIcons.route, 'Route'),
     NavItem('station', IcarusIcons.coriolisStarport, 'Station'),
   ],
   NavSection.comms: [
@@ -112,6 +108,7 @@ NavSection? navSectionOf(final String page) {
 /// page of the ship controls.
 String navPageId(final String page) => switch (page) {
   'srv' || 'on_foot' => 'ship_controls',
+  'colonisation' => 'system_map',
   'carrier_services' => 'carrier',
   'carrier_jumps' => 'carrier_history',
   // Remembered from when clients could control the camera.
@@ -162,7 +159,6 @@ String sectionTitle(final NavSection s, final PlayerLocation location) =>
       NavSection.vehicle => vehicleSectionTitle(location),
       NavSection.carrier => tr('Carrier'),
       NavSection.activities => tr('Activities'),
-      NavSection.colonies => tr('Colonies'),
       NavSection.nav => tr('Nav'),
       NavSection.comms => tr('Comms'),
       NavSection.camera => tr('Camera Suite'),
@@ -181,7 +177,6 @@ String sectionSubtitle(final NavSection s, final PlayerLocation location) =>
       },
       NavSection.carrier => tr('Cargo, Market & History'),
       NavSection.activities => tr('Exploration, Mining & Hunting'),
-      NavSection.colonies => tr('Construction Sites & Supplies'),
       NavSection.nav => tr('Galaxy, System, Route & Bookmarks'),
       NavSection.comms => tr('Messages & Feed'),
       NavSection.camera => tr('Gallery'),
@@ -196,7 +191,6 @@ IconData sectionIcon(final NavSection s, final PlayerLocation location) =>
       NavSection.vehicle => vehicleSectionIcon(location),
       NavSection.carrier => IcarusIcons.fleetCarrier,
       NavSection.activities => Icons.work_outline,
-      NavSection.colonies => IcarusIcons.settlement,
       NavSection.nav => Icons.explore_outlined,
       NavSection.comms => Icons.forum_outlined,
       NavSection.camera => Icons.photo_camera,

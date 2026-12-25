@@ -79,6 +79,28 @@ clients ask their server.
   carry `is_colonised`; it is a field of the search alone (checked
   2026-12-17).
 
+### System shopping list
+- Search starts only on request, with up to 100 nearby orbital markets
+  within 10,000 ls of arrival, filtered by station type and pad. Search
+  for the first outstanding commodity, checking every reply against the
+  whole list. Continue in pages of 100 while necessary and available
+  (up to 100 pages per commodity). Only look for surface markets for
+  quantities that orbital markets could not supply.
+- The server caches station details and stocked offers for 30 minutes.
+  Each market counts once. After collection, compare combinations locally
+  by stop count, summed distances from the selected system in ly, summed
+  distances from arrival in ls and total purchase cost, in that order.
+  Allocate each item cheapest first within the chosen stops, respecting
+  stocks. For fragmented supplies keep the best plan found within 150,000
+  search nodes per pool. See `lib/colonisation/construction_markets.dart`
+  for the planner.
+- In addition to caching responses, keep one timestamped inventory per
+  MarketID in the server's remote data cache for 30 days. Use Spansh's
+  market_updated_at or the timestamp of a matching Market.json. Newer
+  inventories replace all offers, including when a market sells out.
+  Recalculate distances for the selected system. Exclude offers above
+  the fixed Frontier Market.json MeanPrice in construction_prices.dart.
+
 ### Ask one thing at a time
 - The API and the static download host have separate limiters (`RateLimiter`, `lib/network/rate_limiter.dart`). Requests to each host start at least one second apart.
 - After `429` or `503` the affected host has a one-minute pause, doubling up to 30 minutes on repeated failures. A longer `Retry-After` in seconds or as an HTTP date extends this pause up to one day. During the pause, searches fall back to the cache and the existing star catalogue stays available.

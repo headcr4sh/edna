@@ -14,7 +14,6 @@ import 'dart:async' show unawaited;
 import 'package:edna/app_settings.dart';
 import 'package:edna/camera/screenshot_converter.dart' show ScreenshotProgress;
 import 'package:edna/camera/screenshot_format.dart';
-import 'package:edna/colonisation/raven_colonial_sync.dart';
 import 'package:edna/emergency/open_link.dart' show openLink;
 import 'package:edna/emergency/rescue_accounts.dart';
 import 'package:edna/status/session_storage.dart' show SessionStorage;
@@ -137,7 +136,7 @@ class _SettingsPageState extends State<SettingsPage> {
   final _settings = EdnaAppSettings();
   final _playerJournal = PlayerJournal();
 
-  /// The page shown of the hardware category: X52, Razer Chroma, QMK or be quiet!
+  /// The page shown of the hardware category: X52, Razer Chroma, QMK or Dark Mount.
   int _hardwareTab = 0;
 
   /// Whether Razer devices are lit through Synapse, see `RazerChromaSdk`.
@@ -348,20 +347,6 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
               credits: [_credit('edsm.net')],
               build: _edsmPanels,
-            ),
-          if (server && EdnaAppSettings.communityUploads)
-            PreferenceCategory(
-              id: 'ravencolonial',
-              icon: Icons.construction_outlined,
-              title: ExternalService.ravenColonial.label,
-              subtitle: tr('Construction Sync'),
-              explanation: tr(
-                'Sends live material requirements and deliveries for '
-                'linked projects. Use one Raven Colonial uploader per '
-                'commander to avoid counting deliveries twice.',
-              ),
-              credits: [_credit('ravencolonial.com')],
-              build: _ravenColonialPanels,
             ),
           if (server)
             PreferenceCategory(
@@ -1210,70 +1195,6 @@ class _SettingsPageState extends State<SettingsPage> {
     ),
   ];
 
-  List<Widget> _ravenColonialPanels() => [
-    const _NoCredentialStore(),
-    PreferenceGroup(
-      title: tr('Account'),
-      children: [
-        _SettingTile(
-          leading: const Icon(Icons.key_outlined),
-          title: tr('API Key'),
-          value: _settings.ravenApiKey == null
-              ? tr('Not configured')
-              : tr('Configured'),
-          onTap: () => _showTextDialog(
-            title: tr('Raven Colonial API Key'),
-            hint: tr('Key from your Raven Colonial account settings'),
-            value: _settings.ravenApiKey,
-            obscure: true,
-            save: (value) => _settings.ravenApiKey = value,
-          ),
-        ),
-      ],
-    ),
-    PreferenceGroup(
-      title: tr('Sharing'),
-      children: [
-        ListenableBuilder(
-          listenable: RavenColonialSync.instance,
-          builder: (_, _) {
-            final sync = RavenColonialSync.instance;
-            final match = sync.match;
-            return _SettingTile(
-              leading: const Icon(Icons.upload_outlined),
-              title: tr('Sync Construction Sites'),
-              value: !_settings.ravenSync
-                  ? null
-                  : switch (sync.result) {
-                      RavenSyncResult.idle => null,
-                      RavenSyncResult.waiting => tr('Waiting to sync'),
-                      RavenSyncResult.sent => tr('Update sent'),
-                      RavenSyncResult.failed => tr('Update failed'),
-                    },
-              description:
-                  _settings.ravenSync && match != CommanderMatch.checking
-                  ? Text(
-                      match.describe(
-                        'Raven Colonial',
-                        journal: sync.commander,
-                        account: sync.account,
-                      ),
-                    )
-                  : null,
-              trailing: HudToggle(
-                key: const ValueKey('raven-sync'),
-                value: _settings.ravenSync,
-                onChanged: _settings.ravenApiKey != null || _settings.ravenSync
-                    ? (enabled) => setState(() => _settings.ravenSync = enabled)
-                    : null,
-              ),
-            );
-          },
-        ),
-      ],
-    ),
-  ];
-
   List<Widget> _spanshPanels() => [
     PreferenceGroup(
       children: [
@@ -1837,7 +1758,7 @@ class _SettingsPageState extends State<SettingsPage> {
           HudTab(
             key: ValueKey('hardware-tab-bequiet'),
             icon: Icons.keyboard_alt_outlined,
-            label: 'be quiet!',
+            label: 'Dark Mount',
           ),
         ],
       ),

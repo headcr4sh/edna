@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:edna/colonisation/colonisation_commands.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/facility_editor.dart';
 import 'package:edna/colonisation/facility_warnings.dart';
@@ -67,8 +68,9 @@ typedef BodySelection = ({
 
 /// Each request opens the details once, even for the same body.
 final class BodyRequest {
-  const BodyRequest(this.name);
-  final String name;
+  const BodyRequest(this.name, {this.bodyId, this.marketId});
+  final String? name;
+  final int? bodyId, marketId;
 }
 
 typedef _BodyTap = ({Object source, TapUpDetails up});
@@ -175,11 +177,12 @@ class BodyDetailsOverlay extends StatefulWidget {
   )
   builder;
   final bool orrery;
-  final void Function(SystemBody body, BodyRing? belt) onFocus;
+  final void Function(SystemBody body, BodyRing? belt, {int? facilityId})
+  onFocus;
   final SystemMap map;
   final Iterable<SurveyBody> surveyBodies;
 
-  /// A body to open as soon as the map knows it.
+  /// A body or facility to open as soon as the map knows it.
   final BodyRequest? request;
 
   /// Both views and the survey lists share one selection.
@@ -229,6 +232,9 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
   ConstructionDepot? _site;
   bool get _showing => _selection != null || _station != null || _site != null;
   BodySelection? _candidate;
+  int? _firstFacility;
+  SystemStation? _candidateStation;
+  ConstructionDepot? _candidateSite;
   Timer? _confirmation;
   _BodyTap? _firstTap;
   late BodyRequest? _pending = widget.request;
@@ -247,11 +253,30 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
   }
 
   void _openRequested() {
-    final name = _pending?.name;
-    if (name == null) return;
+    final request = _pending;
+    if (request == null) return;
+    if (request.marketId case final id?) {
+      final station = widget.map.stations
+          .where((s) => s.marketId == id)
+          .firstOrNull;
+      final site = station == null
+          ? widget.sites.where((s) => s.marketId == id).firstOrNull
+          : null;
+      if (station == null && site == null) return;
+      _pending = null;
+      _clearPreview();
+      _selection = null;
+      _station = station;
+      _site = site;
+      return;
+    }
     for (final body in widget.map.bodies) {
-      final ring = body.rings.where((r) => r.name == name).firstOrNull;
-      if (ring == null && body.name != name) continue;
+      final ring = body.rings.where((r) => r.name == request.name).firstOrNull;
+      final matches = request.bodyId != null
+          ? body.id == request.bodyId
+          : ring != null || body.name == request.name;
+      if (!matches) continue;
+      final name = ring?.name ?? body.name;
       _pending = null;
       _clearPreview();
       _station = null;
@@ -297,12 +322,28 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
 
   // Only the highlight follows the first release. Keep the existing details
   // until the click is confirmed, even when toggling off an active row.
-  void _preview(BodySelection? next, {_BodyTap? tap}) {
-    _confirmation?.cancel();
+  void _preview(
+    BodySelection? next, {
+    _BodyTap? tap,
+    int? facilityId,
+    SystemStation? station,
+    ConstructionDepot? site,
+  }) {
+    _clearPreview();
     setState(() {
       _candidate = next;
       _firstTap = tap;
-      _confirmation = Timer(kDoubleTapTimeout, () => _commit(_candidate));
+      _firstFacility = facilityId;
+      _candidateStation = station;
+      _candidateSite = site;
+      _confirmation = Timer(
+        kDoubleTapTimeout,
+        () => _commit(
+          _candidate,
+          station: _candidateStation,
+          site: _candidateSite,
+        ),
+      );
     });
   }
 
@@ -311,21 +352,36 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
     _confirmation = null;
     _candidate = null;
     _firstTap = null;
+    _firstFacility = null;
+    _candidateStation = null;
+    _candidateSite = null;
   }
 
   void _cancelPreview() {
     if (_confirmation != null) setState(_clearPreview);
   }
 
-  void _selectStation(SystemStation station) {
-    _commit(
-      null,
-      station: _station?.marketId == station.marketId ? null : station,
-    );
-  }
-
-  void _selectSite(ConstructionDepot site) {
-    _commit(null, site: _site?.marketId == site.marketId ? null : site);
+  void _selectFacility(
+    int id,
+    int? parentId, {
+    SystemStation? station,
+    ConstructionDepot? site,
+  }) {
+    final parent = parentId == null
+        ? null
+        : widget.map.bodies.where((b) => b.id == parentId).firstOrNull;
+    final nextStation = _station?.marketId == id ? null : station;
+    final nextSite = _site?.marketId == id ? null : site;
+    if (parent == null ||
+        site?.surface == true ||
+        (station != null && station.surface && !station.hasCoordinates)) {
+      _commit(null, station: nextStation, site: nextSite);
+    } else if (_firstFacility == id) {
+      _cancelPreview();
+      widget.onFocus(parent, null, facilityId: id);
+    } else {
+      _preview(null, facilityId: id, station: nextStation, site: nextSite);
+    }
   }
 
   void _commit(
@@ -375,6 +431,18 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
           .where((s) => s.marketId == selected.marketId)
           .firstOrNull;
     }
+    if (_candidateStation case final candidate?) {
+      _candidateStation = map.stations
+          .where((s) => s.marketId == candidate.marketId)
+          .firstOrNull;
+      if (_candidateStation == null) _clearPreview();
+    }
+    if (_candidateSite case final candidate?) {
+      _candidateSite = widget.sites
+          .where((s) => s.marketId == candidate.marketId)
+          .firstOrNull;
+      if (_candidateSite == null) _clearPreview();
+    }
     if (_selection case final selected?) _selection = _refresh(selected, old);
     if (_candidate case final candidate?) {
       _candidate = _refresh(candidate, old);
@@ -405,12 +473,40 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
     );
   }
 
+  List<BookmarkTarget> _facilityBookmarks(
+    BookmarkKind kind,
+    int marketId,
+    String name,
+  ) {
+    final map = widget.map;
+    final address = map.addressKey;
+    if (address == null) return const [];
+    return [
+      (
+        kind: kind,
+        label: name,
+        params: {
+          'systemAddress': address,
+          'systemName': map.name,
+          'station': name,
+          'marketId': marketId,
+        },
+      ),
+    ];
+  }
+
   Widget? _details() {
     if (_site case final site?) {
+      final name = site.siteName ?? tr(site.siteType);
       return _BodyCard(
+        bookmarks: _facilityBookmarks(
+          BookmarkKind.constructionSite,
+          site.marketId,
+          name,
+        ),
         manageColony: widget.manageColony,
         bodies: widget.map.bodies,
-        name: site.siteName ?? tr(site.siteType),
+        name: name,
         warnings: siteWarnings(site, manageColony: widget.manageColony),
         site: site,
         onClose: _close,
@@ -427,6 +523,13 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
         bodies: widget.map.bodies,
         editClassification: widget.editClassification,
         name: station.name,
+        bookmarks: _facilityBookmarks(
+          station.group == StationGroup.settlements
+              ? BookmarkKind.settlement
+              : BookmarkKind.station,
+          station.marketId,
+          station.name,
+        ),
         warnings: stationWarnings(
           station,
           widget.map.stations,
@@ -521,10 +624,10 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
             child: _details(),
           ),
         ),
-        _station,
-        _selectStation,
-        _site?.marketId,
-        _selectSite,
+        _confirmation == null ? _station : _candidateStation,
+        (s) => _selectFacility(s.marketId, s.parentId, station: s),
+        (_confirmation == null ? _site : _candidateSite)?.marketId,
+        (s) => _selectFacility(s.marketId, s.parentId, site: s),
       ),
     ),
   );
@@ -731,6 +834,15 @@ class _BodyCardState extends State<_BodyCard> {
                   ),
                 ),
               ),
+              if (widget.site case final site? when site.active)
+                IconButton(
+                  tooltip: site.enabled ? tr('Pause') : tr('Resume'),
+                  icon: Icon(site.enabled ? Icons.pause : Icons.play_arrow),
+                  onPressed: () => ColonisationCommands.instance.run(
+                    ColonisationOp.setEnabled,
+                    {'marketId': site.marketId, 'enabled': !site.enabled},
+                  ),
+                ),
               if (widget.bookmarks.isNotEmpty)
                 BookmarkButton(
                   key: const ValueKey('body-bookmark'),

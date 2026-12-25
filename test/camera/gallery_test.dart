@@ -478,12 +478,20 @@ void main() {
     expect(find.text('Show on the galaxy map'), findsNothing);
     await follow(find.text('Sol'));
     expect(pageRequest.value, 'system_map');
-    expect(systemMapFocus.value, (name: 'Sol', address: address, body: null));
+    expect(systemMapFocus.value, (
+      name: 'Sol',
+      address: address,
+      body: null,
+      bodyId: null,
+      marketId: null,
+    ));
     await follow(find.text('Earth').last);
     expect(systemMapFocus.value, (
       name: 'Sol',
       address: address,
       body: 'Earth',
+      bodyId: null,
+      marketId: null,
     ));
     await follow(find.text('Show on the galaxy map'));
     expect(pageRequest.value, 'galaxy_map');

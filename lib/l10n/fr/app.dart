@@ -395,9 +395,6 @@ const Map<String, String> frApp = {
   'Tracks on-foot materials, engineering blueprints and wishlists.':
       'Suit les matériaux à pied, les plans d’ingénierie et les listes de '
       'souhaits.',
-  'Plans colonised systems and tracks construction sites and fleet carrier cargo, together with other commanders.':
-      'Planifie les systèmes colonisés et suit les chantiers de construction '
-      'et la cargaison des porte-vaisseaux, avec d’autres commandants.',
   'Copilot for route planning, voice alerts and trading; free and open source, for Windows (Linux in alpha).':
       'Copilote pour la planification d’itinéraires, les alertes vocales et '
       'le commerce ; libre et open source, pour Windows (Linux en alpha).',

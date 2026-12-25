@@ -7,8 +7,6 @@ import 'package:edna/l10n/dates.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show showSystemOnGalaxyMap;
-import 'package:edna/galaxy_map/bookmarks.dart' show BookmarkKind;
-import 'package:edna/status/bookmarks_page.dart' show BookmarkButton;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/status/carrier_history_page.dart';
 import 'package:edna/status/carrier_labels.dart';
@@ -36,10 +34,6 @@ class CarrierPage extends StatelessWidget {
             snapshot: state.snapshot,
             tab: tab,
             onShowSystem: showSystemOnGalaxyMap,
-            systemAddress: SessionStorage().fleetLocations
-                .where((f) => f.carrier)
-                .firstOrNull
-                ?.address,
           ),
   );
 }
@@ -52,7 +46,6 @@ class CarrierView extends StatelessWidget {
     this.tab = CarrierTab.overview,
     this.onShowSystem,
     this.now,
-    this.systemAddress,
   });
 
   final CarrierState carrier;
@@ -62,9 +55,6 @@ class CarrierView extends StatelessWidget {
 
   /// The time to count down from; the clock if not given.
   final DateTime? now;
-
-  /// Of the system the carrier was last seen in, to bookmark it.
-  final String? systemAddress;
 
   TextStyle get _valueStyle => TextStyle(
     color: EdnaTheme.orange,
@@ -200,26 +190,8 @@ class CarrierView extends StatelessWidget {
     final c = carrier;
     final system = c.systemAt(at);
     final info = snapshot;
-    final address = systemAddress;
     return EdnaPanel(
       title: tr('Carrier details'),
-      trailing: c.id == null || address == null
-          ? null
-          : BookmarkButton(
-              key: const ValueKey('carrier-bookmark'),
-              targets: [
-                (
-                  kind: BookmarkKind.carrier,
-                  label: [?(c.name ?? c.callsign), ?c.system].join(' · '),
-                  params: {
-                    'systemAddress': address,
-                    'systemName': ?c.system,
-                    'station': ?(c.name ?? c.callsign),
-                    'marketId': c.id,
-                  },
-                ),
-              ],
-            ),
       children: [
         InkWell(
           onTap: system == null ? null : () => onShowSystem?.call(system),

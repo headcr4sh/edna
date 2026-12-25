@@ -1,3 +1,4 @@
+import 'package:edna/colonisation/market_cache.dart';
 import 'package:edna/network/service_health.dart' show ServiceHealth;
 import 'dart:async';
 import 'dart:convert' show jsonEncode;
@@ -879,6 +880,8 @@ class SessionStorage with ChangeNotifier {
   Future<void> handleBookmark(final BookmarkRequestMessage request) =>
       _changeBookmarks((store) async {
         final p = request.params;
+        final name = p['customName'];
+        if (name != null && (name is! String || name.trim().isEmpty)) return;
         switch (request.op) {
           case BookmarkOp.remove:
             await store.remove('${p['id']}');
@@ -893,6 +896,7 @@ class SessionStorage with ChangeNotifier {
             final comment = '${p['comment'] ?? ''}'.trim();
             await store.add(
               old.copyWith(
+                customName: name as String?,
                 comment: comment,
                 clearComment: comment.isEmpty,
                 category: _bookmarkCategory(p['category']),
@@ -900,13 +904,22 @@ class SessionStorage with ChangeNotifier {
             );
           case BookmarkOp.add:
             final kind = BookmarkKind.values.asNameMap()['${p['kind']}'];
+            if (p['kind'] != null && kind == null) return;
             final made = p['here'] == true
                 ? _bookmarkHere(kind, p)
                 : _bookmarkOf(kind ?? BookmarkKind.system, p);
             if (made == null) return;
+            final title =
+                (name as String?) ??
+                made.detail ??
+                made.station ??
+                made.body ??
+                made.system;
+            if (title == null || title.trim().isEmpty) return;
             final comment = '${p['comment'] ?? ''}'.trim();
             await store.add(
               made.copyWith(
+                customName: title,
                 comment: comment,
                 clearComment: comment.isEmpty,
                 category: _bookmarkCategory(p['category']),
@@ -917,8 +930,8 @@ class SessionStorage with ChangeNotifier {
 
   /// A bookmark of where the player is, as [kind] asks: the system, the
   /// body they are near, the spot on its surface, a species there, or what
-  /// they are docked at - station, settlement, construction site or
-  /// carrier, as the journal tells. Without [kind], the spot if on a
+  /// they are docked at - station, settlement or construction
+  /// site, as the journal tells. Without [kind], the spot if on a
   /// surface, else what they are docked at, else the system.
   Bookmark? _bookmarkHere(BookmarkKind? kind, final Map<String, Object?> p) {
     final address = currentGalaxySystem?.addressKey;
@@ -956,6 +969,7 @@ class SessionStorage with ChangeNotifier {
     if (kind.isStation) {
       if (dockedAt == null) return null;
       kind = stationBookmarkKind(dockedAt.$2, dockedAt.$1);
+      if (kind == null) return null;
     }
     final detail = '${p['detail'] ?? ''}'.trim();
     final spot = kind == BookmarkKind.surface || kind == BookmarkKind.organic;
@@ -1051,39 +1065,6 @@ class SessionStorage with ChangeNotifier {
     _ when kind.isStation => 'market:$marketId',
     _ => [kind.name, address, bodyId ?? body, ?detail].join(':'),
   };
-
-  /// A carrier bookmarked is where the journal last saw it: docked at it,
-  /// jumping with it, or the player's own one where `CarrierLocation`
-  /// says. Only where the bookmarks are kept.
-  void _followCarrier(final Map<String, dynamic> json) {
-    final (marketId, system, address) = switch (json['event']) {
-      'Docked' || 'Location' || 'CarrierJump' => (
-        json['MarketID'],
-        json['StarSystem'],
-        json['SystemAddress'],
-      ),
-      'CarrierLocation' => (
-        json['CarrierID'],
-        json['StarSystem'],
-        json['SystemAddress'],
-      ),
-      _ => (null, null, null),
-    };
-    if (marketId is! int || system is! String || address is! int) return;
-    final key = '$address';
-    bool moved(final Bookmark b) =>
-        b.kind == BookmarkKind.carrier &&
-        b.marketId == marketId &&
-        b.systemAddress != key;
-    if (bookmarkStore == null || !bookmarks.any(moved)) return;
-    unawaited(
-      _changeBookmarks((store) async {
-        for (final b in store.bookmarks.where(moved)) {
-          await store.add(b.copyWith(system: system, systemAddress: key));
-        }
-      }),
-    );
-  }
 
   static int _bookmarkCategory(final Object? value) =>
       value is int && value >= 0 && value < bookmarkCategoryCount ? value : 0;
@@ -2219,6 +2200,19 @@ class SessionStorage with ChangeNotifier {
             CarrierTracker.events.contains(event.event))) {
       galaxyJournalChanges.value++;
     }
+    if (event.event == 'Market' &&
+        event.companion != null &&
+        ExternalAccess.allowed) {
+      final snapshot = visitedMarket(
+        event.rawJson,
+        event.companion,
+        docked?.rawJson ?? location?.rawJson,
+        currentGalaxySystem,
+      );
+      if (snapshot != null) {
+        unawaited(rememberMarkets(RemoteData.instance.cache, [snapshot]));
+      }
+    }
     if (cargoTracker.apply(event.rawJson, companion: event.companion) &&
         !_isLoading) {
       cargoChanges.value++;
@@ -2228,7 +2222,6 @@ class SessionStorage with ChangeNotifier {
       mapChanged = true;
     }
     if (_store(event)) updated = true;
-    _followCarrier(event.rawJson);
     final identifying =
         event.event == 'Commander' ||
         event.event == 'NewCommander' ||

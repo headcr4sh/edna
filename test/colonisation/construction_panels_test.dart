@@ -1,0 +1,205 @@
+import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'package:edna/carrier/carrier_tracker.dart' show CarrierState;
+import 'package:edna/carrier/fleet_carrier_snapshot.dart'
+    show FleetCarrierSnapshot;
+import 'package:edna/colonisation/colonisation_tracker.dart';
+import 'package:edna/colonisation/construction_supplies.dart';
+import 'package:edna/colonisation/system_shopping_panel.dart';
+import 'package:edna/colonisation/site_details.dart';
+import 'package:edna/station/station_services.dart'
+    show StationServices, StationServicesTracker;
+import 'package:edna/status/session_storage.dart' show SessionStorage;
+import 'package:edna/theme/edna_theme.dart' show EdnaTheme;
+import 'package:edna/widgets/stacked_bar.dart' show StackedBar;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+ConstructionDepot _site({
+  final bool complete = false,
+  final int? systemAddress,
+}) => ConstructionDepot(
+  marketId: 7,
+  systemAddress: systemAddress,
+  updated: DateTime.utc(2025, 4, 11, 8),
+  station: 'Orbital Construction Site: Founders Rest',
+  system: 'Col 285 Sector PT-Q c5-24',
+  progress: complete ? 1 : 0.25,
+  complete: complete,
+  resources: const [
+    ConstructionResource(
+      symbol: 'steel',
+      name: 'Steel',
+      required: 6000,
+      provided: 2000,
+      payment: 5057,
+    ),
+    ConstructionResource(
+      symbol: 'water',
+      name: 'Water',
+      required: 700,
+      provided: 600,
+    ),
+    ConstructionResource(
+      symbol: 'polymers',
+      name: 'Polymers',
+      required: 500,
+      provided: 500,
+    ),
+  ],
+  contributed: const {'steel': 300},
+);
+
+Widget _host(final Widget view) => MaterialApp(
+  theme: EdnaTheme.darkTheme,
+  home: Scaffold(body: view),
+);
+
+void main() {
+  setUp(() => EdnaAppSettings().initialize());
+
+  testWidgets('long shopping lists scroll in a narrow map', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        Center(
+          child: SizedBox(
+            width: 330,
+            height: 240,
+            child: SystemShoppingPanel(
+              system: 'Sol',
+              sites: [
+                _site().copyWith(
+                  resources: [
+                    for (var i = 0; i < 32; i++)
+                      ConstructionResource(
+                        symbol: 'item$i',
+                        name: 'Atmospheric Processors $i',
+                        required: 132 - i,
+                        provided: 1,
+                      ),
+                  ],
+                ),
+              ],
+              supplies: const ConstructionSupplies(
+                hold: {},
+                carrier: null,
+                market: [],
+              ),
+              onClose: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    await tester.drag(
+      find.text('Atmospheric Processors 0'),
+      const Offset(0, -1100),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Atmospheric Processors 31').hitTestable(),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Close').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets(
+    'system shopping list counts inventory once across active sites',
+    (tester) async {
+      await tester.pumpWidget(
+        _host(
+          SystemShoppingPanel(
+            system: 'Sol',
+            sites: [
+              _site(),
+              _site(),
+              _site(complete: true),
+              _site().copyWith(enabled: false),
+            ],
+            supplies: const ConstructionSupplies(
+              hold: {'water': 30, 'steel': 9000},
+              carrier: {'water': 45},
+              market: [],
+            ),
+            onClose: () {},
+          ),
+        ),
+      );
+      expect(find.text('Steel'), findsOneWidget);
+      expect(find.text('Polymers'), findsNothing);
+      expect(find.text('200'), findsOneWidget);
+      expect(find.text('125'), findsOneWidget);
+      final water = tester.widgetList<StackedBar>(find.byType(StackedBar)).last;
+      expect(water.parts.skip(1), [
+        (45 / 1400, EdnaTheme.info),
+        (30 / 1400, EdnaTheme.ok),
+      ]);
+      final ship = tester.getRect(find.text('Ship'));
+      final buy = tester.getRect(find.text('To buy'));
+      expect(buy.left - ship.right, closeTo(16, 0.01));
+      expect(tester.getRect(find.text('125')).right, buy.right);
+      expect(ship.width, lessThan(tester.getRect(find.text('Missing')).width));
+      expect(find.text('0'), findsNWidgets(2));
+      expect(
+        tester
+            .widgetList<StackedBar>(find.byType(StackedBar))
+            .map((bar) => bar.height),
+        [2, 2],
+      );
+    },
+  );
+
+  testWidgets('site details show only outstanding deliveries', (tester) async {
+    await tester.pumpWidget(
+      _host(SiteDetails(_site(), bodies: const [], manageColony: false)),
+    );
+    expect(find.text('Polymers'), findsNothing);
+    expect(find.text('Water'), findsOneWidget);
+    expect(find.text('100'), findsOneWidget);
+    expect(
+      tester.widget<Table>(find.byType(Table)).children.first.children,
+      hasLength(2),
+    );
+  });
+
+  testWidgets('Buy here skips the commander’s carrier market', (tester) async {
+    final session = SessionStorage();
+    final previousCarrier = session.carrier;
+    final previousInventory = session.fleetCarrier;
+    final previousStation = session.station;
+    final previousColonisation = session.colonisation;
+    addTearDown(() {
+      session.carrier = previousCarrier;
+      session.fleetCarrier = previousInventory;
+      session.station = previousStation;
+      session.colonisation = previousColonisation;
+    });
+    const ownCarrier = CarrierState(id: 42, callsign: 'ABC-123');
+    session.carrier = ownCarrier;
+    session.fleetCarrier = const FleetCarrierSnapshot(
+      carrier: ownCarrier,
+      cargo: {'steel': 400},
+    );
+    session.colonisation = ColonisationState(depots: [_site()]);
+
+    void showMarket(final int id, final String name) {
+      final tracker = StationServicesTracker()
+        ..apply(
+          {'event': 'Market', 'MarketID': id, 'StationName': name},
+          companion: {
+            'StationName': name,
+            'Items': [
+              {'Name': 'steel', 'Stock': 10000, 'BuyPrice': 4900},
+            ],
+          },
+        )
+        ..apply({'event': 'Shipyard', 'StationName': name});
+      session.station = StationServices.tryFromJson(tracker.state.toJson())!;
+    }
+
+    showMarket(42, 'Own carrier');
+    expect(session.constructionShoppingList(), isEmpty);
+    showMarket(43, 'DEF-456');
+    expect(session.constructionShoppingList().single.need, 3600);
+  });
+}

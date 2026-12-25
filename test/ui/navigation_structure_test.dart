@@ -33,7 +33,8 @@ void main() {
     expect(navSectionOf('srv'), NavSection.vehicle);
     expect(navSectionOf('on_foot'), NavSection.vehicle);
     expect(navSectionOf('route'), NavSection.nav);
-    expect(navSectionOf('colonisation'), NavSection.colonies);
+    expect(navPageId('colonisation'), 'system_map');
+    expect(navSectionOf('colonisation'), NavSection.nav);
     expect(navSectionOf('preferences'), isNull);
     expect(navPageId('srv'), 'ship_controls');
     // Earnings moved into the pilot dossier.
@@ -178,7 +179,6 @@ void main() {
       'CMDR',
       'ON FOOT',
       'ACTIVITIES',
-      'COLONIES',
       'NAV',
       'COMMS',
       'CAMERA SUITE',
@@ -186,6 +186,7 @@ void main() {
     ]) {
       expect(find.text(t), findsOneWidget, reason: t);
     }
+    expect(find.text('COLONIES'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('nav-section-comms')));
     expect(chosen, NavSection.comms);
     TrLocale.language = 'de';

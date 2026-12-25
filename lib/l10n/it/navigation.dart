@@ -365,7 +365,6 @@ const Map<String, String> itNavigation = {
       'Sei a piedi: i comandi della nave sono disattivati finché non torni a '
       'bordo di una nave.',
   'Overview': 'Panoramica',
-  'Construction Sites & Supplies': 'Cantieri e forniture',
   'Exploration, Mining & Hunting': 'Esplorazione, estrazione e caccia',
   'The carrier changed during the refresh. Try again.':
       'I dati del Fleet Carrier sono cambiati durante l’aggiornamento. Riprova.',
@@ -398,8 +397,6 @@ const Map<String, String> itNavigation = {
   'Market profit': 'Profitto di mercato',
   'Black market profit': 'Profitto del mercato nero',
   'Allocated to buy orders': 'Riservato agli ordini di acquisto',
-  'Open Carrier › Cargo to check your carrier inventory.':
-      'Apri Fleet Carrier › Cargo per verificare l’inventario.',
   'Log in at Frontier in the settings of the E.D.N.A. instance which reads the journal to see all your ships.':
       'Accedi a Frontier nelle impostazioni dell’istanza E.D.N.A. che legge il journal per vedere tutte le tue navi.',
   'Cargo, Market & History': 'Cargo, mercato e cronologia',

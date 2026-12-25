@@ -55,6 +55,10 @@ final class SystemStation {
   num? get distanceLs => _data['distance_ls'] as num?;
   num? get latitude => _data['latitude'] as num?;
   num? get longitude => _data['longitude'] as num?;
+  bool get hasCoordinates =>
+      (latitude?.abs() ?? double.infinity) <= 90 &&
+      (longitude?.abs() ?? double.infinity) <= 180;
+
   int? get small => _data['pads_small'] as int?;
   int? get medium => _data['pads_medium'] as int?;
   int? get large => _data['pads_large'] as int?;

@@ -26,6 +26,35 @@ class ConstructionSupplies {
   final Map<String, int>? carrier;
   final List<MarketItem> market;
 
+  int toBuy(ConstructionResource item) =>
+      (item.remaining - (hold[item.symbol] ?? 0) - (carrier?[item.symbol] ?? 0))
+          .clamp(0, item.remaining);
+
+  /// System-wide demand is independent of the current market and site priority.
+  static List<ConstructionResource> systemDemand(
+    Iterable<ConstructionDepot> sites,
+  ) {
+    final totals = <String, ConstructionResource>{};
+    for (final site in sites) {
+      if (!site.active || !site.enabled) continue;
+      for (final item in site.resources) {
+        final previous = totals[item.symbol];
+        totals[item.symbol] = ConstructionResource(
+          symbol: item.symbol,
+          name: item.name,
+          required: (previous?.required ?? 0) + item.required,
+          provided:
+              (previous?.provided ?? 0) + item.provided.clamp(0, item.required),
+        );
+      }
+    }
+    return totals.values.where((item) => item.remaining > 0).toList()
+      ..sort((a, b) {
+        final byMissing = b.remaining.compareTo(a.remaining);
+        return byMissing != 0 ? byMissing : a.name.compareTo(b.name);
+      });
+  }
+
   /// Each enabled site draws from the remaining inventory before the next one.
   Map<int, ConstructionSiteCargo> allocate(
     final List<ConstructionDepot> depots,
