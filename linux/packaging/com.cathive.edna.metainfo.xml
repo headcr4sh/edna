@@ -100,5 +100,8 @@
   <categories>
     <category>Game</category>
   </categories>
+  <keywords>
+    <keyword translate="no">EDNA</keyword>
+  </keywords>
   <content_rating type="oars-1.1"/>
 </component>

@@ -50,7 +50,10 @@
             Description="Elite Dangerous Navigation Assistant"
             WorkingDirectory="INSTALLFOLDER"
             Icon="edna.ico"
-            Advertise="yes" />
+            Advertise="yes">
+            <!-- Found in the Start menu without typing the dots, too. -->
+            <ShortcutProperty Key="System.Keywords" Value="EDNA" />
+          </Shortcut>
         </File>
       </Component>
       <ComponentGroupRef Id="Bundle" />
