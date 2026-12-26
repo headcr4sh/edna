@@ -120,7 +120,8 @@ class SiteDetails extends StatelessWidget {
             if (site.plan.layout case final v?)
               (tr('Layout'), facilityLabel(v)),
           ],
-          if (parent != null) (tr('Parent body'), parent.name),
+          if (parent != null)
+            (tr('Parent body'), parentBodyLabel(parent.name, site.system)),
         ])
           Padding(
             padding: const EdgeInsets.only(top: 6),

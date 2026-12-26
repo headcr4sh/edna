@@ -772,7 +772,6 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
                 .where((b) => b.id == station.parentId && canParentFacility(b))
                 .firstOrNull;
       final parentName = parent?.name ?? station.parentName;
-      final prefix = '${widget.map.name} ';
       return _BodyCard(
         manageColony: widget.manageColony,
         bodies: widget.map.bodies,
@@ -790,9 +789,9 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
         ),
         station: station,
         stations: widget.map.stations,
-        parentName: parentName != null && parentName.startsWith(prefix)
-            ? parentName.substring(prefix.length)
-            : parentName,
+        parentName: parentName == null
+            ? null
+            : parentBodyLabel(parentName, widget.map.name),
         onClose: _close,
       );
     }

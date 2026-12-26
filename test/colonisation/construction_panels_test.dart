@@ -6,7 +6,9 @@ import 'package:edna/carrier/fleet_carrier_snapshot.dart'
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/construction_supplies.dart';
 import 'package:edna/colonisation/system_shopping_panel.dart';
+import 'package:edna/colonisation/facility_data.dart';
 import 'package:edna/colonisation/site_details.dart';
+import 'package:edna/system_map/system_body.dart';
 import 'package:edna/station/station_services.dart'
     show StationServices, StationServicesTracker;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
@@ -19,7 +21,9 @@ ConstructionDepot _site({
   final String system = 'Col 285 Sector PT-Q c5-24',
   final bool complete = false,
   final int? systemAddress,
+  final int? parentId,
 }) => ConstructionDepot(
+  plan: FacilityData(parentId: parentId),
   marketId: 7,
   systemAddress: systemAddress,
   updated: DateTime.utc(2025, 4, 11, 8),
@@ -290,6 +294,25 @@ void main() {
       ]);
     },
   );
+
+  testWidgets('site details keep only the parent body designation', (
+    tester,
+  ) async {
+    const system = 'Col 359 Sector CH-K c9-15';
+    await tester.pumpWidget(
+      _host(
+        SiteDetails(
+          _site(system: system, parentId: 6),
+          bodies: const [
+            SystemBody(name: '$system 5 a', id: 6, kind: BodyKind.planet),
+          ],
+          manageColony: false,
+        ),
+      ),
+    );
+    expect(find.text('5 a'), findsOneWidget);
+    expect(find.textContaining(system), findsNothing);
+  });
 
   testWidgets('site details show only outstanding deliveries', (tester) async {
     await tester.pumpWidget(

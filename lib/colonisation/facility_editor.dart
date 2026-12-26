@@ -17,6 +17,14 @@ String facilityLabel(String value) => switch (value) {
   _ => value.split(' • ').map((part) => tr(part)).join(' • '),
 };
 
+String parentBodyLabel(String name, String? system) {
+  if (system == null || system.isEmpty) return name;
+  final prefix = '$system ';
+  return name.toLowerCase().startsWith(prefix.toLowerCase())
+      ? name.substring(prefix.length)
+      : name;
+}
+
 bool canParentFacility(SystemBody body) =>
     body.countsForDiscovery && (body.id ?? -1) >= 0 && body.name.isNotEmpty;
 
