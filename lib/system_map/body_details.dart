@@ -759,7 +759,6 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
         manageColony: widget.manageColony,
         bodies: widget.map.bodies,
         name: name,
-        colonising: widget.colonising,
         warnings: siteWarnings(site, manageColony: widget.manageColony),
         site: site,
         onClose: _close,
@@ -777,7 +776,6 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
         bodies: widget.map.bodies,
         editClassification: widget.editClassification,
         name: station.name,
-        colonising: widget.colonising,
         weights: widget.colonising
             ? EconomyWeights(widget.map, station, widget.surveyBodies)
             : null,
@@ -1051,7 +1049,6 @@ class _BodyCard extends StatefulWidget {
     this.bodies = const [],
     this.stations = const [],
     this.warnings = const [],
-    this.colonising = false,
     this.weights,
     this.manageColony = false,
     this.editClassification = false,
@@ -1071,7 +1068,6 @@ class _BodyCard extends StatefulWidget {
   final List<SystemBody> bodies;
   final List<SystemStation> stations;
   final List<String> warnings;
-  final bool colonising;
   final EconomyWeights? weights;
   final bool manageColony;
   final bool editClassification;
@@ -1202,7 +1198,6 @@ class _BodyCardState extends State<_BodyCard> {
                 else if (widget.site case final site?)
                   SiteDetails(
                     site,
-                    colonising: widget.colonising,
                     bodies: widget.bodies,
                     manageColony: widget.manageColony,
                   )
@@ -1215,7 +1210,6 @@ class _BodyCardState extends State<_BodyCard> {
                     widget.stations,
                     widget.manageColony,
                     widget.editClassification,
-                    widget.colonising,
                     widget.weights,
                   )
                 else if (widget.ring case final ring?) ...[
@@ -1810,7 +1804,6 @@ List<Widget> _stationFacts(
   List<SystemStation> stations,
   bool manageColony,
   bool editClassification,
-  bool colonising,
   EconomyWeights? weights,
 ) {
   String label(String text) => tr(
@@ -1835,10 +1828,9 @@ List<Widget> _stationFacts(
     _Facts(
       facts: [
         (tr('Type'), _stationType(s)),
-        if (colonising)
+        if (manageColony) ...[
           if (facilityTier(s.resolvedType, s.subtype) case final tier?)
             (tr('Tier'), '$tier'),
-        if (manageColony) ...[
           if (s.primaryPort) (tr('Primary port'), tr('Yes')),
           if (!s.primaryPort && s.receivesLinks(stations))
             (tr('Link receiver'), tr('Yes')),

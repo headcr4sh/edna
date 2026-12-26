@@ -192,13 +192,14 @@ class _SurveyViewState extends State<SurveyView> {
   }
 
   Widget _bodies(BuildContext context, SystemSurvey survey, SystemMap? map) {
+    final manageColony = widget.colonising && widget.colonyOwned;
     final info = _info && map != null
         ? (double width) => Builder(
             key: ValueKey(map.addressKey ?? map.name),
             builder: (context) => SystemInfoDialog(
               detailsWidth: width,
               map: map,
-              colonising: widget.colonising,
+              showColonyStats: manageColony,
               onClose: () => setState(() => _info = false),
               onStation: (station) =>
                   BodyDetailsOverlay.openStation(context, station.marketId),
@@ -303,7 +304,7 @@ class _SurveyViewState extends State<SurveyView> {
               )
             : null,
         colonising: widget.colonising,
-        manageColony: widget.colonising && widget.colonyOwned,
+        manageColony: manageColony,
         editClassification: widget.colonyOwned,
         bottomRight: widget.colonising
             ? signalPanel(ValueKey(address ?? map.name))

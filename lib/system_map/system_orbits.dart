@@ -26,6 +26,7 @@ import 'package:material_ui/material_ui.dart';
 
 part 'trade_links.dart';
 
+const _facilityScale = .5;
 const _junctionGap = 16.0;
 const _bracketLaneWidth = 8.0;
 const _bodyPadding = 6.0;
@@ -445,7 +446,15 @@ class _SystemOrbitsState extends State<SystemOrbits>
                     rect: rect,
                     child: IgnorePointer(
                       ignoring: widget.draggingFacility,
-                      child: Opacity(opacity: lineOpacity, child: marker),
+                      child: Opacity(
+                        opacity: lineOpacity,
+                        child: FittedBox(
+                          child: SizedBox.square(
+                            dimension: FacilityMarker.extent,
+                            child: marker,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
             for (final (:owner, :belt, :cell, :tile) in layout.belts)
@@ -1027,7 +1036,7 @@ class _OrbitLayout {
   final Map<int, List<FacilityMarker>> facilities;
   final Set<int> surfaceBodies;
   final markers = <({Rect rect, FacilityMarker marker})>[];
-  static const _extent = FacilityMarker.extent;
+  static const _extent = FacilityMarker.extent * _facilityScale;
   List<FacilityMarker> _facilities(BodyNode node) =>
       node.body.countsForDiscovery
       ? facilities[node.body.id] ?? const []
@@ -1187,7 +1196,7 @@ class _OrbitLayout {
         owner.body.id,
       );
       for (final marker in slots) {
-        final radius = marker.connectorRadius;
+        final radius = marker.connectorRadius * _facilityScale;
         final gap = horizontal ? Offset(radius, 0) : Offset(0, radius);
         final cell = horizontal
             ? Offset(end.dx + margin + half, origin.dy)

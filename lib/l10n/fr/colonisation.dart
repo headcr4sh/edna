@@ -19,7 +19,7 @@ const Map<String, String> frColonisation = {
   'Security level': 'Niveau de sécurité',
   'Primary economy': 'Économie principale',
   'Secondary economy': 'Économie secondaire',
-  'Estimated colony stats': 'Statistiques estimées de la colonie',
+  'Colony Stats': 'Statistiques de la colonie',
   'System score': 'Score du système',
   'Population growth': 'Croissance démographique',
   'Population capacity': 'Capacité démographique',

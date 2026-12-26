@@ -16,14 +16,14 @@ class SystemInfoDialog extends StatefulWidget {
   const SystemInfoDialog({
     super.key,
     required this.map,
-    required this.colonising,
+    required this.showColonyStats,
     required this.onClose,
     required this.onStation,
     this.detailsWidth = 0,
   });
   final double detailsWidth;
   final SystemMap map;
-  final bool colonising;
+  final bool showColonyStats;
   final VoidCallback onClose;
   final ValueChanged<SystemStation> onStation;
 
@@ -179,7 +179,7 @@ class _SystemInfoDialogState extends State<SystemInfoDialog> {
                             );
                           },
                         ),
-                        if (widget.colonising)
+                        if (widget.showColonyStats)
                           ColonyStatsPanel(map, onStation: widget.onStation),
                       ],
                     ),
@@ -245,7 +245,7 @@ class ColonyStatsPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final stats = ColonyStats(map.stations);
     return EdnaPanel(
-      title: tr('Estimated colony stats'),
+      title: tr('Colony Stats'),
       children: [
         if (stats.missing.length < map.stations.length)
           for (final stat in ColonyStat.values)

@@ -118,7 +118,7 @@ void main() {
           home: Scaffold(
             body: SystemInfoDialog(
               map: map,
-              colonising: colonising,
+              showColonyStats: colonising,
               onClose: () {},
               onStation: (_) {},
             ),
@@ -139,6 +139,40 @@ void main() {
       expect(
         find.byType(ColonyStatsPanel),
         colonising ? findsOneWidget : findsNothing,
+      );
+    }
+  });
+
+  testWidgets('colony stats require ownership and Colonisation mode', (
+    tester,
+  ) async {
+    for (final (owned, active) in [
+      (false, true),
+      (true, true),
+      (true, false),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SurveyView(
+              survey: SystemSurvey(system: map.name),
+              systemMap: map,
+              colonising: active,
+              colonyOwned: owned,
+              exploration: false,
+            ),
+          ),
+        ),
+      );
+      if (find.byType(SystemInfoDialog).evaluate().isEmpty) {
+        await tester.tap(find.byKey(const ValueKey('system-info')));
+      }
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.byType(SystemInfoDialog), findsOneWidget);
+      expect(
+        find.text('COLONY STATS'),
+        owned && active ? findsOneWidget : findsNothing,
       );
     }
   });

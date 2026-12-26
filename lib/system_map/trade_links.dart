@@ -18,7 +18,10 @@ Widget _tradeLayer(
   final stations = {
     for (final (:marker, :rect) in layout.markers)
       if (marker.station != null)
-        marker.marketId: anchor(rect.center, marker.connectorRadius),
+        marker.marketId: anchor(
+          rect.center,
+          marker.connectorRadius * _facilityScale,
+        ),
   };
   // Several settlements can project the same economy from the same planet.
   final lanes = <(_Anchor, _Anchor, bool), Set<String>>{};

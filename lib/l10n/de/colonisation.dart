@@ -19,7 +19,7 @@ const Map<String, String> deColonisation = {
   'Security level': 'Sicherheitsstufe',
   'Primary economy': 'Primärwirtschaft',
   'Secondary economy': 'Sekundärwirtschaft',
-  'Estimated colony stats': 'Geschätzte Koloniewerte',
+  'Colony Stats': 'Koloniewerte',
   'System score': 'Systempunktzahl',
   'Population growth': 'Bevölkerungswachstum',
   'Population capacity': 'Bevölkerungskapazität',

@@ -45,10 +45,9 @@ class SiteDetails extends StatelessWidget {
     super.key,
     required this.bodies,
     required this.manageColony,
-    this.colonising = false,
   });
   final List<SystemBody> bodies;
-  final bool manageColony, colonising;
+  final bool manageColony;
   final ConstructionDepot site;
 
   static Future<void> remove(
@@ -110,11 +109,10 @@ class SiteDetails extends StatelessWidget {
           color: EdnaTheme.orange,
         ),
         for (final (label, value) in [
-          if (colonising)
+          if (manageColony) ...[
             if (facilityTier(site.plan.type, site.plan.subtype)
                 case final tier?)
               (tr('Tier'), '$tier'),
-          if (manageColony) ...[
             if (site.plan.subtype case final v?)
               (tr('Subtype'), facilityLabel(v)),
             if (site.plan.layout case final v?)

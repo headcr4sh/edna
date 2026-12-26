@@ -416,6 +416,7 @@ void main() {
     await tap(find.text('Alpha').first);
     expect(find.text('Primary port'), findsNothing);
     expect(find.text('Plutus'), findsNothing);
+    expect(find.text('Tier'), findsNothing);
     expect(find.text('ECONOMY WEIGHTS'), findsNothing);
     expect(find.text('COLONY CONTRIBUTION'), findsNothing);
     await tap(find.text('Edit'));
@@ -448,6 +449,7 @@ void main() {
     );
     expect(find.text('Primary port'), findsOneWidget);
     expect(find.text('Plutus'), findsOneWidget);
+    expect(find.text('Tier'), findsOneWidget);
     expect(find.text('ECONOMY WEIGHTS'), findsOneWidget);
     expect(find.text('COLONY CONTRIBUTION'), findsOneWidget);
     settings.pilotActivity = PilotActivity.cruising;
@@ -456,6 +458,7 @@ void main() {
     expect(find.byIcon(Icons.warning_amber), findsNothing);
     expect(find.text('Primary port'), findsNothing);
     expect(find.text('Plutus'), findsNothing);
+    expect(find.text('Tier'), findsNothing);
     expect(find.text('ECONOMY WEIGHTS'), findsNothing);
     expect(find.text('COLONY CONTRIBUTION'), findsNothing);
     for (final activity in [
@@ -1889,6 +1892,12 @@ void main() {
       offsetMoreOrLessEquals(tester.getCenter(marker)),
     );
     expect(tester.getSize(marker).width, FacilityMarker.extent);
+    final box = tester.renderObject<RenderBox>(marker);
+    final fit = tester.renderObject(
+      find.ancestor(of: marker, matching: find.byType(FittedBox)).first,
+    );
+    expect(box.getTransformTo(fit).entry(1, 1), .5);
+    expect(box.getTransformTo(fit).entry(0, 0), .5);
   });
 
   testWidgets(
