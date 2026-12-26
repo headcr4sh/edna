@@ -13,6 +13,7 @@ import 'package:edna/system_map/orrery_view.dart';
 import 'package:edna/system_map/system_bodies_panel.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/system_map/system_orbits.dart';
+import 'package:edna/system_map/system_station.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:flutter/gestures.dart'
     show
@@ -67,6 +68,50 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('trade links follow the mode and share one visibility toggle', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SystemBodiesPanel(
+          colonising: true,
+          map: SystemMap(
+            name: 'Test',
+            bodies: [_star, _planet(1)],
+            stations: [
+              SystemStation.fromJson({
+                'name': 'Dock',
+                'market_id': 1,
+                'parent_body_id': 0,
+                'station_type': 'Dodec',
+              }),
+              SystemStation.fromJson({
+                'name': 'Bar',
+                'market_id': 2,
+                'parent_body_id': 1,
+                'station_type': 'Installation',
+                'subtype': 'Space Bar',
+              }),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final flow = find.byKey(const ValueKey('trade-flow'));
+    expect(flow, findsOneWidget);
+    final toggle = find.byTooltip('Trade links');
+    await tester.tap(toggle);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Orrery'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(_scene(tester).tradeCurves, isEmpty);
+    await tester.tap(toggle);
+    await tester.pump();
+    expect(_scene(tester).tradeCurves.single.strong, isFalse);
+  });
 
   testWidgets(
     'location and destination pins follow the bodies into the Orrery',

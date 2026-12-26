@@ -858,6 +858,33 @@ class VisitedSystems {
     return state;
   }
 
+  Future<bool> correctCarrierCargo(
+    String fid,
+    int market,
+    String symbol,
+    int expected,
+    int quantity,
+  ) async {
+    var saved = false;
+    await _queued(() async {
+      final db = await _database();
+      if (db != null) {
+        saved = await db.transaction(
+          (txn) => FleetCarrierStore.correctCargo(
+            txn,
+            fid,
+            market,
+            symbol,
+            expected,
+            quantity,
+          ),
+        );
+      }
+      return 0;
+    });
+    return saved;
+  }
+
   Future<Map<String, Object?>?> carrierHistory(
     String fid,
     int market,

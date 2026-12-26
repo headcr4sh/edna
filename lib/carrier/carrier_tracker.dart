@@ -159,6 +159,9 @@ class CarrierCargoMove {
   }
 }
 
+/// Confirmed host body. Keep system addresses exact on web clients.
+typedef CarrierOrbit = ({String address, int body});
+
 /// The fleet carrier of the player as the journal tells it.
 class CarrierState {
   const CarrierState({
@@ -166,6 +169,7 @@ class CarrierState {
     this.callsign,
     this.name,
     this.system,
+    this.orbit,
     this.tritium,
     this.jumpRange,
     this.jumpRangeMax,
@@ -195,6 +199,8 @@ class CarrierState {
   /// Where the carrier is, as far as the journal tells: after a jump the
   /// player was aboard of, or a completed requested jump.
   final String? system;
+
+  final CarrierOrbit? orbit;
 
   /// Tons of tritium in the tank.
   final int? tritium;
@@ -274,6 +280,8 @@ class CarrierState {
     final String? callsign,
     final String? name,
     final String? system,
+    final CarrierOrbit? orbit,
+    final bool clearOrbit = false,
     final int? tritium,
     final double? jumpRange,
     final double? jumpRangeMax,
@@ -301,6 +309,7 @@ class CarrierState {
     callsign: callsign ?? this.callsign,
     name: name ?? this.name,
     system: system ?? this.system,
+    orbit: clearOrbit ? null : orbit ?? this.orbit,
     tritium: tritium ?? this.tritium,
     jumpRange: jumpRange ?? this.jumpRange,
     jumpRangeMax: jumpRangeMax ?? this.jumpRangeMax,
@@ -328,6 +337,8 @@ class CarrierState {
     'callsign': ?callsign,
     'name': ?name,
     'system': ?system,
+    'orbitAddress': ?orbit?.address,
+    'orbitBody': ?orbit?.body,
     'tritium': ?tritium,
     'range': ?jumpRange,
     'rangeMax': ?jumpRangeMax,
@@ -363,6 +374,10 @@ class CarrierState {
       callsign: s('callsign'),
       name: s('name'),
       system: s('system'),
+      orbit: switch ((s('orbitAddress'), i('orbitBody'))) {
+        (final address?, final body?) => (address: address, body: body),
+        _ => null,
+      },
       tritium: i('tritium'),
       jumpRange: d('range'),
       jumpRangeMax: d('rangeMax'),
@@ -486,7 +501,7 @@ class CarrierTracker {
 
   /// The market id of the fleet carrier the player is docked at.
   int? _dockedCarrier;
-  ({int carrier, int address, int body})? _carrierOrbit;
+  ({int carrier, CarrierOrbit location})? _carrierOrbit;
 
   /// Only set for the event which starts a jump with the commander aboard.
   CarrierJumpPlan? get rideStarted => _rideStarted;
@@ -592,6 +607,13 @@ class CarrierTracker {
     _clearCapacityTracking();
   }
 
+  static CarrierOrbit? _reportedOrbit(Map<String, dynamic> event) {
+    final address = _int(event['SystemAddress']);
+    final body = _int(event['BodyID']);
+    if (address == null || body == null || body < 0) return null;
+    return (address: address.toString(), body: body);
+  }
+
   static int? _int(final Object? v) => v is num ? v.toInt() : null;
   static String? _s(final Object? v) => v is String && v.isNotEmpty ? v : null;
   static DateTime? _time(final Object? v) =>
@@ -652,8 +674,8 @@ class CarrierTracker {
             json['BodyType'] == 'Star' &&
             json['StationType'] == null &&
             json['MarketID'] == null &&
-            json['SystemAddress'] == orbit.address &&
-            json['BodyID'] == orbit.body) {
+            json['SystemAddress']?.toString() == orbit.location.address &&
+            json['BodyID'] == orbit.location.body) {
           _dockedCarrier = orbit.carrier;
         }
       // Disembark on a carrier can say OnStation=false even on its
@@ -882,15 +904,17 @@ class CarrierTracker {
       case 'CarrierJumpCancelled' when own:
         _state = _state.copyWith(clearJump: true);
       case 'CarrierLocation' when personal && id != null:
-        final address = _int(json['SystemAddress']);
-        final body = _int(json['BodyID']);
-        _carrierOrbit = address != null && body != null
-            ? (carrier: id, address: address, body: body)
-            : null;
+        final orbit = _reportedOrbit(json);
+        _carrierOrbit = orbit == null ? null : (carrier: id, location: orbit);
         if (_state.id != null && id != _state.id) break;
         // The game can report the owner's carrier at login before any
         // management or market event in this session.
-        _state = _state.copyWith(id: id, system: _s(json['StarSystem']));
+        _state = _state.copyWith(
+          id: id,
+          system: _s(json['StarSystem']),
+          orbit: orbit,
+          clearOrbit: orbit == null,
+        );
         final plan = _state.jump;
         if (plan == null || at == null || !plan._matches(json)) break;
         // The game also emits CarrierLocation on login and for remote
@@ -918,8 +942,11 @@ class CarrierTracker {
         }
         // The player was aboard: this is where the carrier is now.
         _knownFuel = null;
+        final orbit = _reportedOrbit(json);
         _state = _state.copyWith(
           system: _s(json['StarSystem']),
+          orbit: orbit,
+          clearOrbit: orbit == null && _state.system != json['StarSystem'],
           clearJump: true,
           jumpedAt: at,
         );

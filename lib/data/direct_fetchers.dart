@@ -246,6 +246,7 @@ class DirectFetchers {
       DataKind.editStation ||
       DataKind.editSystemReserves ||
       DataKind.systemScans ||
+      DataKind.editCarrierCargo ||
       DataKind.carrierHistory => 'the galaxy database',
       DataKind.carrierRefreshStatus => 'the Carrier refresh status',
       DataKind.edcasTick => 'EDCAS',
@@ -447,6 +448,8 @@ class DirectFetchers {
         return refreshCarrier();
       case DataKind.carrierRefreshStatus:
         return carrierRefreshStatus();
+      case DataKind.editCarrierCargo:
+        return editCarrierCargo(params);
       case DataKind.carrierHistory:
         return readCarrierHistory(params);
     }

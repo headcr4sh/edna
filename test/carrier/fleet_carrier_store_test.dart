@@ -10,6 +10,58 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test(
+    'stock corrections preserve reported capacity and subsequent moves',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('edna-stock-');
+      final store = VisitedSystems(
+        file: () => File('${directory.path}/galaxy.db'),
+      );
+      addTearDown(() async {
+        await store.close();
+        await directory.delete(recursive: true);
+      });
+      final log = File('${directory.path}/Journal.2026-01-01T120000.01.log');
+      var second = 0;
+      void append(String event, Map<String, Object?> fields) {
+        log.writeAsStringSync(
+          '${jsonEncode({'timestamp': DateTime.utc(2026, 1, 1, 12, 0, second++).toIso8601String(), 'event': event, ...fields})}\n',
+          mode: FileMode.append,
+        );
+      }
+
+      append('Commander', {'FID': 'F01', 'Name': 'One'});
+      append('CarrierBuy', {
+        'CarrierID': 42,
+        'Callsign': 'XZJ-4XZ',
+        'Location': 'Sol',
+      });
+      append('CarrierStats', {
+        'CarrierID': 42,
+        'SpaceUsage': {'Cargo': 12, 'FreeSpace': 900},
+      });
+      await store.importJournals(directory);
+      final revision = await store.fleetCarrierRevision('F01');
+      Future<bool> edit(int old, int next) =>
+          store.correctCarrierCargo('F01', 42, 'steel', old, next);
+      expect(await edit(0, 10), isTrue);
+      expect(await store.fleetCarrierRevision('F01'), isNot(revision));
+      expect(await edit(0, 12), isFalse);
+      expect(await edit(10, -1), isFalse);
+      expect(await edit(10, 12), isTrue);
+      final corrected = (await store.fleetCarrier('F01'))!;
+      expect(corrected.cargo, {'steel': 12});
+      expect(corrected.cargoTotal, 12);
+      expect(corrected.cargoDisagrees, isFalse);
+      expect(corrected.carrier.spaceFree, 900);
+      append('MarketBuy', {'MarketID': 42, 'Type': 'Steel', 'Count': 2});
+      await store.importJournals(directory);
+      expect((await store.fleetCarrier('F01'))!.cargo, {'steel': 10});
+      expect(await edit(10, 0), isTrue);
+      expect((await store.fleetCarrier('F01'))!.cargo, isEmpty);
+    },
+  );
+
+  test(
     'carrier history is paged, filtered and removed at decommissioning',
     () async {
       final directory = await Directory.systemTemp.createTemp(

@@ -96,98 +96,106 @@ class _SystemShoppingPanelState extends State<SystemShoppingPanel> {
     final supplies = widget.supplies;
     final side = EdnaTheme.frameSide(color: EdnaTheme.orange);
     final items = supplies.systemDemand(sites);
+    const inset = EdgeInsets.fromLTRB(14, 0, 14, 14);
     return Material(
       color: EdnaTheme.panelBg,
       shape: Border(top: side, right: side, bottom: side),
       elevation: 12,
       clipBehavior: Clip.antiAlias,
-      child: IntrinsicWidth(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(left: 14, right: 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(right: 20),
-                          child: Text(
-                            tr('Shopping list'),
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                ),
+      child: LayoutBuilder(
+        builder: (context, constraints) => IntrinsicWidth(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(left: 14, right: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(right: 20),
+                            child: Text(
+                              tr('Shopping list'),
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                            ),
                           ),
-                        ),
-                        PopupMenuButton<String>(
-                          initialValue: selected,
-                          onSelected: (value) {
-                            EdnaAppSettings().shoppingSystem = value;
-                            setState(() => _selection = value);
-                          },
-                          itemBuilder: (_) => [
-                            for (final entry in options.entries)
-                              PopupMenuItem(
-                                value: entry.key,
-                                child: Text(entry.value),
-                              ),
-                          ],
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  options[selected]!,
-                                  overflow: TextOverflow.ellipsis,
+                          PopupMenuButton<String>(
+                            initialValue: selected,
+                            onSelected: (value) {
+                              EdnaAppSettings().shoppingSystem = value;
+                              setState(() => _selection = value);
+                            },
+                            itemBuilder: (_) => [
+                              for (final entry in options.entries)
+                                PopupMenuItem(
+                                  value: entry.key,
+                                  child: Text(entry.value),
                                 ),
-                              ),
-                              const Icon(Icons.arrow_drop_down),
                             ],
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    options[selected]!,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                const Icon(Icons.arrow_drop_down),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  MarketSearchButton(
-                    allSystems: all,
-                    system: system,
-                    address: address,
-                    needs: supplies.needs(items),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    tooltip: tr('Close'),
-                    onPressed: widget.onClose,
-                  ),
-                ],
-              ),
-            ),
-            Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-                child: items.isEmpty
-                    ? Text(tr('None'))
-                    : SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Builder(
-                          builder: (context) => _table(context, items),
-                        ),
+                        ],
                       ),
+                    ),
+                    MarketSearchButton(
+                      allSystems: all,
+                      system: system,
+                      address: address,
+                      needs: supplies.needs(items),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      tooltip: tr('Close'),
+                      onPressed: widget.onClose,
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: inset,
+                  child: items.isEmpty
+                      ? Center(child: Text(tr('None')))
+                      : _table(
+                          context,
+                          items,
+                          constraints.maxWidth - inset.horizontal,
+                        ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _table(BuildContext context, List<ConstructionResource> items) {
+  Widget _table(
+    BuildContext context,
+    List<ConstructionResource> items,
+    double available,
+  ) {
+    const gap = 16.0;
     final headers = [tr('Missing'), tr('Carrier'), tr('Ship'), tr('To buy')];
     final colors = [
       EdnaTheme.orange,
@@ -212,10 +220,19 @@ class _SystemShoppingPanelState extends State<SystemShoppingPanel> {
         if (painter.width > widths[i]) widths[i] = painter.width.ceilToDouble();
       }
     }
+    var nameWidth = 0.0;
+    for (final name in [tr('Commodity'), for (final row in rows) row.name]) {
+      painter.text = TextSpan(
+        text: name,
+        style: DefaultTextStyle.of(context).style,
+      );
+      painter.layout();
+      if (painter.width > nameWidth) nameWidth = painter.width.ceilToDouble();
+    }
     painter.dispose();
 
     Widget line(Widget name, List<String> values) => Row(
-      spacing: 16,
+      spacing: gap,
       children: [
         Expanded(child: name),
         for (var i = 0; i < values.length; i++)
@@ -229,22 +246,28 @@ class _SystemShoppingPanelState extends State<SystemShoppingPanel> {
           ),
       ],
     );
-    return IntrinsicWidth(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          line(Text(tr('Commodity')), headers),
-          for (final row in rows) ...[
-            const SizedBox(height: 6),
-            line(
-              Text(row.name, style: const TextStyle(color: Colors.white)),
-              row.values,
-            ),
-            const SizedBox(height: 2),
-            row.bar,
-          ],
+    final table = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        line(Text(tr('Commodity')), headers),
+        for (final row in rows) ...[
+          const SizedBox(height: 6),
+          line(
+            Text(row.name, style: const TextStyle(color: Colors.white)),
+            row.values,
+          ),
+          const SizedBox(height: 2),
+          row.bar,
         ],
-      ),
+      ],
+    );
+    // A horizontal viewport removes the width constraint. Only use one
+    // when the columns cannot fit even at the panel's maximum width.
+    final required = widths.fold<double>(nameWidth, (sum, w) => sum + gap + w);
+    if (required <= available) return table;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: SizedBox(width: required, child: table),
     );
   }
 

@@ -2,23 +2,25 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:edna/colonisation/colonisation_commands.dart';
+import 'package:edna/colonisation/colony_stats.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
+import 'package:edna/colonisation/economy_weights.dart';
+import 'package:edna/colonisation/facility_data.dart';
 import 'package:edna/colonisation/facility_editor.dart';
 import 'package:edna/colonisation/facility_warnings.dart';
 import 'package:edna/colonisation/site_details.dart';
 import 'package:edna/data/remote_data.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:edna/exploration/bio_signal_details.dart';
-import 'package:edna/l10n/dates.dart';
 import 'package:edna/galaxy_map/bookmarks.dart' show BookmarkKind;
 import 'package:edna/status/bookmarks_page.dart'
     show BookmarkButton, BookmarkTarget;
+import 'package:edna/exploration/survey_system_signal.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/system_map/body_value.dart';
 import 'package:edna/system_map/system_body.dart';
-import 'package:edna/system_map/system_info.dart' show StationContributions;
 import 'package:edna/system_map/system_station.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_heading.dart';
@@ -61,6 +63,15 @@ String bodyTypeLabel(String type) {
     _ => tr(type),
   };
 }
+
+/// Live sightings only give the label. The owner's journal can also locate it.
+typedef MapCarrier = ({
+  SystemSignalKind kind,
+  String name,
+  String? callsign,
+  int? marketId,
+  int? parentId,
+});
 
 typedef BodySelection = ({
   SystemBody body,
@@ -161,6 +172,7 @@ class BodyDetailsOverlay extends StatefulWidget {
     required this.onFocus,
     required this.map,
     required this.surveyBodies,
+    this.carriers = const [],
     this.sites = const [],
     this.colonising = false,
     this.manageColony = false,
@@ -168,6 +180,7 @@ class BodyDetailsOverlay extends StatefulWidget {
     this.request,
   });
 
+  final List<MapCarrier> carriers;
   final List<ConstructionDepot> sites;
   final bool colonising;
   final bool manageColony;
@@ -184,6 +197,8 @@ class BodyDetailsOverlay extends StatefulWidget {
     ValueChanged<SystemStation> selectStation,
     int? selectedSite,
     ValueChanged<ConstructionDepot> selectSite,
+    MapCarrier? selectedCarrier,
+    ValueChanged<MapCarrier> selectCarrier,
   )
   builder;
   final bool orrery;
@@ -266,8 +281,14 @@ class FacilityContextMenu extends StatelessWidget {
     super.key,
     required this.station,
     required this.site,
+    this.carrier,
     required this.child,
-  }) : assert((station == null) != (site == null));
+  }) : assert(
+         station != null
+             ? site == null && carrier == null
+             : (site == null) != (carrier == null),
+       );
+  final MapCarrier? carrier;
   final SystemStation? station;
   final ConstructionDepot? site;
   final Widget child;
@@ -276,7 +297,7 @@ class FacilityContextMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     void open(Offset point) => context
         .findAncestorStateOfType<_BodyDetailsOverlayState>()
-        ?._menu(point, station: station, site: site);
+        ?._menu(point, station: station, site: site, carrier: carrier);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onSecondaryTapUp: (event) => open(event.globalPosition),
@@ -290,7 +311,12 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
   BodySelection? _selection;
   SystemStation? _station;
   ConstructionDepot? _site;
-  bool get _showing => _selection != null || _station != null || _site != null;
+  MapCarrier? _carrier, _candidateCarrier;
+  bool get _showing =>
+      _carrier != null ||
+      _selection != null ||
+      _station != null ||
+      _site != null;
   BodySelection? _candidate;
   int? _firstFacility;
   SystemStation? _candidateStation;
@@ -329,6 +355,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
       _pending = null;
       _clearPreview();
       _selection = null;
+      _carrier = null;
       _station = station;
       _site = site;
       return;
@@ -343,6 +370,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
       _pending = null;
       _clearPreview();
       _station = null;
+      _carrier = null;
       _site = null;
       _selection = (body: body, ring: ring, name: name, survey: null);
       return;
@@ -396,6 +424,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
     int? facilityId,
     SystemStation? station,
     ConstructionDepot? site,
+    MapCarrier? carrier,
   }) {
     _clearPreview();
     setState(() {
@@ -404,12 +433,14 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
       _firstFacility = facilityId;
       _candidateStation = station;
       _candidateSite = site;
+      _candidateCarrier = carrier;
       _confirmation = Timer(
         kDoubleTapTimeout,
         () => _commit(
           _candidate,
           station: _candidateStation,
           site: _candidateSite,
+          carrier: _candidateCarrier,
         ),
       );
     });
@@ -423,6 +454,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
     _firstFacility = null;
     _candidateStation = null;
     _candidateSite = null;
+    _candidateCarrier = null;
   }
 
   void _cancelPreview() {
@@ -432,8 +464,9 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
   VoidCallback? _facilityFocus(
     SystemStation? station,
     ConstructionDepot? site,
+    MapCarrier? carrier,
   ) {
-    final parentId = station?.parentId ?? site?.parentId;
+    final parentId = station?.parentId ?? site?.parentId ?? carrier?.parentId;
     if (parentId == null ||
         site?.surface == true ||
         (station != null && station.surface && !station.hasCoordinates)) {
@@ -446,25 +479,33 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
       widget.onFocus(
         parent,
         null,
-        facilityId: station?.marketId ?? site!.marketId,
+        facilityId: station?.marketId ?? site?.marketId ?? carrier!.marketId,
       );
     };
   }
 
   void _selectFacility(
-    int id, {
+    int? id, {
+    MapCarrier? carrier,
     SystemStation? station,
     ConstructionDepot? site,
   }) {
-    final focus = _facilityFocus(station, site);
+    final focus = _facilityFocus(station, site, carrier);
+    final nextCarrier = _carrier == carrier ? null : carrier;
     final nextStation = _station?.marketId == id ? null : station;
     final nextSite = _site?.marketId == id ? null : site;
     if (focus == null) {
-      _commit(null, station: nextStation, site: nextSite);
+      _commit(null, station: nextStation, site: nextSite, carrier: nextCarrier);
     } else if (_firstFacility == id) {
       focus();
     } else {
-      _preview(null, facilityId: id, station: nextStation, site: nextSite);
+      _preview(
+        null,
+        facilityId: id,
+        station: nextStation,
+        site: nextSite,
+        carrier: nextCarrier,
+      );
     }
   }
 
@@ -472,8 +513,10 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
     BodySelection? next, {
     SystemStation? station,
     ConstructionDepot? site,
+    MapCarrier? carrier,
   }) {
     setState(() {
+      _carrier = carrier;
       _clearPreview();
       _pending = null;
       _selection = next;
@@ -498,6 +541,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
             old.addressKey != map.addressKey) {
       _selection = null;
       _station = null;
+      _carrier = null;
       _site = null;
       _clearPreview();
       _hovered.value = null;
@@ -505,6 +549,13 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
       return;
     }
     if (oldWidget.orrery != widget.orrery) _clearPreview();
+    if (_carrier != null && !widget.carriers.contains(_carrier)) {
+      _carrier = null;
+    }
+    if (_candidateCarrier != null &&
+        !widget.carriers.contains(_candidateCarrier)) {
+      _clearPreview();
+    }
     if (_site case final site?) {
       _site = widget.sites
           .where((s) => s.marketId == site.marketId)
@@ -590,17 +641,20 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
     SystemStation? station,
     ConstructionDepot? site,
     BodySelection? body,
+    MapCarrier? carrier,
     VoidCallback? focus,
   }) async {
     final map = widget.map;
     final actions = body == null ? null : _bodyActions(body);
-    if (body == null) focus = _facilityFocus(station, site);
+    if (body == null) focus = _facilityFocus(station, site, carrier);
     _cancelPreview();
     RawTooltip.dismissAllToolTips();
     final overlay =
         Overlay.of(context).context.findRenderObject()! as RenderBox;
     final bookmark = BookmarkButton(
-      targets: actions?.bookmarks ?? _facilityBookmarks(station, site),
+      targets: carrier != null
+          ? const []
+          : actions?.bookmarks ?? _facilityBookmarks(station, site),
     ).action(context);
     PopupMenuItem<VoidCallback> item(
       IconData icon,
@@ -620,6 +674,12 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
       ),
     );
     final items = <PopupMenuEntry<VoidCallback>>[
+      if (carrier != null)
+        item(Icons.info_outline, tr('Details'), () {
+          if (widget.carriers.contains(carrier)) {
+            _commit(null, carrier: carrier);
+          }
+        }),
       if (focus != null)
         item(Icons.center_focus_strong, tr('Focus in Orrery'), focus),
       if (site != null && site.active)
@@ -637,7 +697,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
           delete,
           color: EdnaTheme.danger,
         ),
-      if (body == null) ...[
+      if (body == null && carrier == null) ...[
         item(
           Icons.tune,
           tr('Edit'),
@@ -683,6 +743,15 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
   }
 
   Widget? _details() {
+    if (_carrier case final carrier?) {
+      return _BodyCard(
+        name: carrier.name.isEmpty
+            ? carrier.callsign ?? tr(carrier.kind.label)
+            : carrier.name,
+        carrier: carrier,
+        onClose: _close,
+      );
+    }
     if (_site case final site?) {
       final name = site.siteName ?? tr(site.siteType);
       return _BodyCard(
@@ -690,6 +759,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
         manageColony: widget.manageColony,
         bodies: widget.map.bodies,
         name: name,
+        colonising: widget.colonising,
         warnings: siteWarnings(site, manageColony: widget.manageColony),
         site: site,
         onClose: _close,
@@ -709,6 +779,9 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
         editClassification: widget.editClassification,
         name: station.name,
         colonising: widget.colonising,
+        weights: widget.colonising
+            ? EconomyWeights(widget.map, station, widget.surveyBodies)
+            : null,
         bookmarks: _facilityBookmarks(station, null),
         warnings: stationWarnings(
           station,
@@ -819,6 +892,8 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
         (s) => _selectFacility(s.marketId, station: s),
         (_confirmation == null ? _site : _candidateSite)?.marketId,
         (s) => _selectFacility(s.marketId, site: s),
+        _confirmation == null ? _carrier : _candidateCarrier,
+        (c) => _selectFacility(c.marketId, carrier: c),
       ),
     ),
   );
@@ -972,11 +1047,13 @@ class _BodyCard extends StatefulWidget {
     this.body,
     this.station,
     this.site,
+    this.carrier,
     this.parentName,
     this.bodies = const [],
     this.stations = const [],
     this.warnings = const [],
     this.colonising = false,
+    this.weights,
     this.manageColony = false,
     this.editClassification = false,
     required this.name,
@@ -984,17 +1061,19 @@ class _BodyCard extends StatefulWidget {
     required this.onClose,
     this.onDelete,
     this.bookmarks = const [],
-  }) : assert([station, body, site].whereType<Object>().length == 1);
+  }) : assert([station, body, site, carrier].whereType<Object>().length == 1);
 
   final SystemBody? body;
   final String? reserveLevel;
   final SystemStation? station;
   final ConstructionDepot? site;
+  final MapCarrier? carrier;
   final String? parentName;
   final List<SystemBody> bodies;
   final List<SystemStation> stations;
   final List<String> warnings;
   final bool colonising;
+  final EconomyWeights? weights;
   final bool manageColony;
   final bool editClassification;
   final String name;
@@ -1067,7 +1146,6 @@ class _BodyCardState extends State<_BodyCard> {
             ],
           ),
         ),
-        EdnaTheme.rowGap,
         _facts(context),
       ],
     ),
@@ -1083,7 +1161,7 @@ class _BodyCardState extends State<_BodyCard> {
           child: SingleChildScrollView(
             key: ValueKey(widget.name),
             controller: _scroll,
-            padding: const EdgeInsets.fromLTRB(14, 12, 16, 14),
+            padding: const EdgeInsets.fromLTRB(14, 4, 16, 14),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1109,9 +1187,23 @@ class _BodyCardState extends State<_BodyCard> {
                       ],
                     ),
                   ),
-                if (widget.site case final site?)
+                if (widget.carrier case final carrier?)
+                  _Facts(
+                    facts: [
+                      (tr('Type'), tr(carrier.kind.label)),
+                      if (carrier.callsign case final id?)
+                        (
+                          carrier.kind == SystemSignalKind.squadronCarrier
+                              ? tr('Squadron')
+                              : tr('ID'),
+                          id,
+                        ),
+                    ],
+                  )
+                else if (widget.site case final site?)
                   SiteDetails(
                     site,
+                    colonising: widget.colonising,
                     bodies: widget.bodies,
                     manageColony: widget.manageColony,
                   )
@@ -1125,6 +1217,7 @@ class _BodyCardState extends State<_BodyCard> {
                     widget.manageColony,
                     widget.editClassification,
                     widget.colonising,
+                    widget.weights,
                   )
                 else if (widget.ring case final ring?) ...[
                   _Facts(
@@ -1391,41 +1484,263 @@ class _Facts extends StatelessWidget {
   @override
   Widget build(final BuildContext context) {
     if (facts.isEmpty) return const SizedBox.shrink();
-    final style = Theme.of(
-      context,
-    ).textTheme.bodySmall?.copyWith(letterSpacing: 0.3);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (title case final title?) _SectionTitle(title),
-        for (final (label, value) in facts)
+        for (final (label, value) in facts) _FactRow(label, value),
+      ],
+    );
+  }
+}
+
+class _FactRow extends StatelessWidget {
+  const _FactRow(
+    this.label,
+    this.value, {
+    this.expanded,
+    this.secondary = false,
+    this.warning,
+    this.reported,
+    this.wideLabel = false,
+  });
+  final bool wideLabel;
+  final String? reported;
+  final bool secondary;
+  final String? warning;
+  final String label, value;
+  final bool? expanded;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(
+      context,
+    ).textTheme.bodySmall?.copyWith(letterSpacing: 0.3);
+    final labelStyle = style?.copyWith(
+      color: warning != null ? EdnaTheme.warn : EdnaTheme.textMediumEmphasis,
+    );
+    final caption = Text(label, style: labelStyle);
+    final text = warning == null
+        ? caption
+        : Row(
+            children: [
+              Flexible(child: caption),
+              Tooltip(
+                message: warning!,
+                triggerMode: TooltipTriggerMode.tap,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                  child: Icon(
+                    Icons.info_outline,
+                    size: 15,
+                    color: EdnaTheme.warn,
+                  ),
+                ),
+              ),
+            ],
+          );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: secondary || wideLabel ? 7 : 4,
+            child: expanded == null
+                ? text
+                : Row(
+                    children: [
+                      Flexible(child: text),
+                      Icon(
+                        expanded! ? Icons.expand_less : Icons.expand_more,
+                        size: style?.fontSize ?? 14,
+                        color: labelStyle?.color,
+                      ),
+                    ],
+                  ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: secondary || wideLabel ? 3 : 5,
+            child: Text.rich(
+              TextSpan(
+                text: value,
+                children: [
+                  if (reported != null)
+                    TextSpan(
+                      text: ' ($reported)',
+                      style: TextStyle(color: EdnaTheme.warn),
+                    ),
+                ],
+              ),
+              style: secondary
+                  ? labelStyle
+                  : style?.copyWith(color: EdnaTheme.textHighEmphasis),
+              textAlign: TextAlign.end,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ExpandableFact extends StatefulWidget {
+  const _ExpandableFact(
+    this.label,
+    this.value,
+    this.details, {
+    this.reported,
+    this.wideLabel = false,
+    required super.key,
+  });
+  final bool wideLabel;
+  final String? reported;
+  final String label, value;
+  final List<Widget> details;
+
+  @override
+  State<_ExpandableFact> createState() => _ExpandableFactState();
+}
+
+class _ExpandableFactState extends State<_ExpandableFact> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.details.isEmpty) {
+      return _FactRow(widget.label, widget.value, wideLabel: widget.wideLabel);
+    }
+    return Column(
+      children: [
+        InkWell(
+          onTap: () => setState(() => _open = !_open),
+          child: _FactRow(
+            widget.label,
+            widget.value,
+            expanded: _open,
+            reported: widget.reported,
+            wideLabel: widget.wideLabel,
+          ),
+        ),
+        if (_open)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Row(
+            padding: const EdgeInsets.only(left: 14),
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  flex: 4,
-                  child: Text(
-                    label,
-                    style: style?.copyWith(color: EdnaTheme.textMediumEmphasis),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  flex: 5,
-                  child: Text(
-                    value,
-                    style: style?.copyWith(color: EdnaTheme.textHighEmphasis),
-                    textAlign: TextAlign.end,
-                  ),
-                ),
-              ],
+              children: widget.details,
             ),
           ),
       ],
     );
   }
+}
+
+class StationContributions extends StatelessWidget {
+  const StationContributions(this.station, {super.key});
+  final SystemStation station;
+
+  @override
+  Widget build(BuildContext context) {
+    final stats = ColonyStats([station]);
+    final rows = stats.rows.entries.where((e) => e.value.isNotEmpty);
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _SectionTitle(tr('Colony contribution')),
+        for (final entry in rows) _contribution(entry.key, entry.value.single),
+      ],
+    );
+  }
+
+  Widget _contribution(ColonyStat stat, Contribution row) {
+    final delta = row.amount - row.normalAmount;
+    return _ExpandableFact(tr(stat.label), formatDecimal(row.amount / 100), [
+      if (delta != 0) ...[
+        _FactRow(
+          [
+            facilityLabel(row.type),
+            if (row.subtype.isNotEmpty) facilityLabel(row.subtype),
+          ].join(' · '),
+          formatDecimal(row.normalAmount / 100),
+          secondary: true,
+        ),
+        _FactRow(
+          delta > 0 ? tr('Primary Port bonus') : tr('Primary Port penalty'),
+          '${delta > 0 ? '+' : ''}${formatDecimal(delta / 100)}',
+          secondary: true,
+        ),
+      ],
+    ], key: ValueKey(stat));
+  }
+}
+
+Iterable<Widget> _outgoingLinks(List<EconomyLink> links) sync* {
+  bool? previous;
+  for (final link in links) {
+    if (previous != link.strong) {
+      yield _SectionTitle(
+        link.strong ? tr('Outgoing Strong Links') : tr('Outgoing Weak Links'),
+      );
+      previous = link.strong;
+    }
+    final terms = link.terms;
+    final economy = link.economy == 'hightech'
+        ? 'High Tech'
+        : _capitalize(link.economy);
+    yield _ExpandableFact(
+      '${link.target.name} (${tr(economy)})',
+      '+${_number(terms.total)}%',
+      [
+        if (terms.length > 1)
+          for (final (index, term) in terms.indexed)
+            _FactRow(
+              index == 0 ? tr('Base') : bodyTypeLabel(term.reason),
+              '${index > 0 && term.points > 0 ? '+' : ''}${_number(term.points)}%',
+              secondary: true,
+            ),
+      ],
+      wideLabel: true,
+      key: ValueKey((link.target.marketId, link.economy)),
+    );
+  }
+}
+
+Widget _weightRow(Key key, String label, num share, List<EconomyTerm>? terms) {
+  final reported = share * 100.0;
+  final correction = terms?.lastOrNull;
+  final differs = correction?.reason == 'Unknown factors';
+  final value = differs ? reported - correction!.points : reported;
+  return _ExpandableFact(
+    label,
+    '${_number(value)}%',
+    _weightDetails(terms),
+    reported: differs ? '${_number(reported)}%' : null,
+    key: key,
+  );
+}
+
+List<Widget> _weightDetails(List<EconomyTerm>? terms) {
+  if (terms == null || terms.isEmpty) return const [];
+  if (terms.length == 1 && terms.single.reason == 'Base weight') {
+    return const [];
+  }
+  return [
+    for (final (index, term) in terms.indexed)
+      _FactRow(
+        term.source == null
+            ? bodyTypeLabel(term.reason)
+            : '${term.source} (${bodyTypeLabel(term.reason)})',
+        '${term.points > 0 && (index > 0 || term.source != null) ? '+' : ''}${_number(term.points)}%',
+        secondary: true,
+        warning: term.reason == 'Unknown factors'
+            ? tr(
+                'New facilities may only affect economy weights after the next weekly update.',
+              )
+            : null,
+      ),
+  ];
 }
 
 String _stationType(SystemStation station) => switch (station.resolvedType) {
@@ -1497,6 +1812,7 @@ List<Widget> _stationFacts(
   bool manageColony,
   bool editClassification,
   bool colonising,
+  EconomyWeights? weights,
 ) {
   String label(String text) => tr(
     _propertyName(
@@ -1520,6 +1836,9 @@ List<Widget> _stationFacts(
     _Facts(
       facts: [
         (tr('Type'), _stationType(s)),
+        if (colonising)
+          if (facilityTier(s.resolvedType, s.subtype) case final tier?)
+            (tr('Tier'), '$tier'),
         if (manageColony) ...[
           if (s.primaryPort) (tr('Primary port'), tr('Yes')),
           if (!s.primaryPort && s.receivesLinks(stations))
@@ -1539,7 +1858,6 @@ List<Widget> _stationFacts(
           ),
       ],
     ),
-    if (colonising) StationContributions(s),
     _Facts(
       title: tr('Landing pads'),
       facts: [
@@ -1556,13 +1874,18 @@ List<Widget> _stationFacts(
           (tr('Secondary economy'), label(name)),
       ],
     ),
-    _Facts(
-      title: tr('Economy weights'),
-      facts: [
-        for (final item in s.economies)
-          (label(item.name), '${_number(item.share * 100.0)}%'),
-      ],
-    ),
+    if (s.economies.isNotEmpty) ...[
+      _SectionTitle(tr('Economy weights')),
+      for (final item in s.economies)
+        _weightRow(
+          ValueKey((s.marketId, item.key)),
+          label(item.name),
+          item.share,
+          weights?.breakdown(item.key, item.share),
+        ),
+    ],
+    if (colonising) StationContributions(s, key: ValueKey(s.marketId)),
+    if (weights != null) ..._outgoingLinks(weights.outgoing),
     if (services.isNotEmpty) ...[
       _SectionTitle(tr('Station services')),
       Text(
@@ -1572,15 +1895,6 @@ List<Widget> _stationFacts(
         ).textTheme.bodySmall?.copyWith(color: EdnaTheme.textMediumEmphasis),
       ),
     ],
-    _Facts(
-      title: tr('Journal'),
-      facts: [
-        if (s.firstSeen case final time?)
-          (tr('First seen'), formatDateTime(time)),
-        if (s.lastSeen case final time?)
-          (tr('Last seen'), formatDateTime(time)),
-      ],
-    ),
     const SizedBox(height: 12),
     Align(
       alignment: Alignment.centerRight,

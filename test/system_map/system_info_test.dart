@@ -4,9 +4,11 @@ import 'package:edna/news/local_news.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/status/survey_page.dart';
 import 'package:edna/status/session_storage.dart';
+import 'package:edna/system_map/body_details.dart' show StationContributions;
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/system_map/system_info.dart';
 import 'package:edna/system_map/system_station.dart';
+import 'package:edna/theme/edna_theme.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,12 +16,25 @@ import 'package:material_ui/material_ui.dart';
 void main() {
   final map = SystemMap(
     name: 'Example',
+    bodies: const [
+      SystemBody(
+        id: 1,
+        name: 'Example 1',
+        kind: BodyKind.planet,
+        subType: 'Earthlike body',
+      ),
+    ],
     stations: [
       SystemStation.fromJson({
         'name': 'Alpha',
+        'parent_body_id': 1,
         'market_id': 1,
         'station_type': 'Dodec',
         'primary_port': 1,
+        'economies': [
+          {'Name': 'Tourism', 'Proportion': 1.4},
+          {'Name': 'Military', 'Proportion': 1},
+        ],
       }),
       SystemStation.fromJson({
         'name': 'Beta',
@@ -40,6 +55,17 @@ void main() {
       for (final type in facilityLayouts.entries)
         for (final subtype in type.value.keys) (type.key, subtype),
     });
+    for (final (type, subtype) in facilityPoints.keys) {
+      expect(
+        facilityTier(type, subtype),
+        inInclusiveRange(1, 3),
+        reason: '$type $subtype',
+      );
+    }
+    expect(facilityTier('Installation', null), isNull);
+    expect(facilityTier('Installation', 'Space Bar'), 2);
+    expect(facilityTier('OnFootSettlement', 'Bio • Small'), 2);
+    expect(facilityTier('OnFootSettlement', 'Mining • Medium'), 1);
     for (final points in facilityPoints.values) {
       expect(points, hasLength(ColonyStat.values.length));
     }
@@ -137,14 +163,33 @@ void main() {
           home: Scaffold(
             body: SurveyView(
               survey: SystemSurvey(system: map.name),
-              systemMap: map,
+              systemMap: SystemMap(
+                name: map.name,
+                bodies: map.bodies,
+                stations: [
+                  ...map.stations,
+                  SystemStation.fromJson({
+                    'name': "Kaylee's Rest",
+                    'market_id': 4,
+                    'parent_body_id': 1,
+                    'station_type': 'Installation',
+                    'subtype': 'Space Bar',
+                  }),
+                ],
+              ),
               colonising: true,
               exploration: false,
             ),
           ),
         ),
       );
+      await tester.pump();
+      final flow = find.byKey(const ValueKey('trade-flow'));
+      expect(flow, findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.byTooltip('Trade links'));
       await tester.pumpAndSettle();
+      expect(flow, findsNothing);
       Future<void> tap(Finder f) async {
         await tester.tap(f);
         await tester.pumpAndSettle();
@@ -180,13 +225,58 @@ void main() {
       expect(tester.getCenter(header), clear);
       expect(find.byType(SystemInfoDialog), findsOneWidget);
       expect(inPanel(ColonyStatsPanel, 'Beta'), findsOneWidget);
-      await tap(inPanel(StationContributions, 'Security'));
+      final weight = find.text('Tourism');
+      final contribution = inPanel(StationContributions, 'Security');
+      expect(
+        tester.getTopLeft(weight).dy,
+        lessThan(tester.getTopLeft(contribution).dy),
+      );
+      expect(tester.getTopLeft(weight).dx, tester.getTopLeft(contribution).dx);
+      expect(
+        tester.widget<Text>(weight).style,
+        tester.widget<Text>(contribution).style,
+      );
+      final tourism = tester.widget<Text>(find.text('260% (140%)'));
+      expect(
+        (tourism.textSpan! as TextSpan).children!.single.style?.color,
+        EdnaTheme.warn,
+      );
+      expect(
+        tourism.style,
+        tester.widget<Text>(inPanel(StationContributions, '15')).style,
+      );
+      await tap(find.text('Military'));
+      expect(find.text('Base weight'), findsNothing);
+      expect(find.text('Earth-like world'), findsOneWidget);
+      expect(find.text('100%'), findsNWidgets(2));
+      await tap(find.text('Military'));
+      await tap(weight);
+      expect(find.text('Earth-like world'), findsOneWidget);
+      expect(find.text('140%'), findsOneWidget);
+      expect(find.text('Unknown factors'), findsOneWidget);
+      expect(find.text('-120%'), findsOneWidget);
+      expect(find.text("Kaylee's Rest (Strong link)"), findsOneWidget);
+      expect(find.text("Kaylee's Rest (Earth-like world)"), findsNothing);
+      expect(find.text('+120%'), findsOneWidget);
+      final info = find.byTooltip(
+        'New facilities may only affect economy weights after the next weekly update.',
+      );
+      expect(info, findsOneWidget);
+      await tap(info);
+      expect(find.textContaining('weekly update'), findsOneWidget);
+      await tap(weight);
+      expect(find.text('Unknown factors'), findsNothing);
+      await tap(contribution);
       expect(
         inPanel(StationContributions, 'Primary Port penalty'),
         findsOneWidget,
       );
-      expect(inPanel(StationContributions, '-3.6'), findsOneWidget);
-      expect(inPanel(StationContributions, '-2'), findsOneWidget);
+      for (final amount in ['-3.6', '-2']) {
+        expect(
+          tester.widget<Text>(inPanel(StationContributions, amount)).style,
+          tester.widget<Text>(contribution).style,
+        );
+      }
       await tap(inPanel(StationContributions, 'Security'));
       await tap(inPanel(StationContributions, 'System score'));
       expect(inPanel(StationContributions, '15'), findsOneWidget);
@@ -203,6 +293,22 @@ void main() {
         findsOneWidget,
       );
       expect(inPanel(StationContributions, '+5'), findsOneWidget);
+      final details = find.byKey(const ValueKey('orbit-body-details'));
+      await tap(inPanel(ColonyStatsPanel, "Kaylee's Rest"));
+      expect(find.text('Strong link · Tourism'), findsNothing);
+      expect(find.text('+120%'), findsOneWidget);
+      final destination = find.descendant(
+        of: details,
+        matching: find.text('Alpha (Tourism)'),
+      );
+      await tester.ensureVisible(destination);
+      await tap(destination);
+      expect(find.text('OUTGOING STRONG LINKS'), findsOneWidget);
+      expect(find.text('OUTGOING WEAK LINKS'), findsNothing);
+      expect(find.text('Tier'), findsOneWidget);
+      expect(find.text('Base'), findsOneWidget);
+      expect(find.text('80%'), findsOneWidget);
+      expect(find.text('+40%'), findsOneWidget);
       await tap(inPanel(ColonyStatsPanel, 'Beta'));
       expect(inPanel(StationContributions, '0.9'), findsOneWidget);
 
@@ -213,7 +319,6 @@ void main() {
         ),
         findsNothing,
       );
-      final details = find.byKey(const ValueKey('orbit-body-details'));
       final close = find.descendant(
         of: details,
         matching: find.byIcon(Icons.close),

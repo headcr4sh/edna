@@ -3,6 +3,7 @@ import 'dart:ui' hide TextStyle;
 
 import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/system_map/body_glyph.dart';
+import 'package:edna/system_map/body_markers.dart';
 import 'package:edna/system_map/body_surface.dart';
 import 'package:edna/system_map/kepler_orbit.dart';
 import 'package:edna/system_map/orrery_disc.dart';
@@ -188,6 +189,141 @@ void main() {
       hasLength(4),
     );
   });
+
+  testWidgets('a hidden orbital target never puts its pin on the planet', (
+    _,
+  ) async {
+    final node = OrreryModel(
+      const SystemMap(name: 'Test', bodies: [_planet]),
+    ).primary!;
+    final stations = [
+      for (var i = 1; i <= 8; i++)
+        FacilityMarker(
+          station: SystemStation.fromJson({
+            'name': 'Dock $i',
+            'market_id': i,
+            'parent_body_id': 1,
+          }),
+          onTap: null,
+          onHover: null,
+          selected: false,
+          hovered: false,
+        ),
+    ];
+    OrreryScene scene(int id, {int? source}) => OrreryScene(
+      _view(30000),
+      'Test',
+      {node: orbitOrigin},
+      null,
+      null,
+      facilities: {1: stations},
+      tradeLinks: [
+        if (source != null)
+          (
+            source: stations[source - 1].station!,
+            target: stations[id - 1].station!,
+            economy: 'tourism',
+            tier: 2,
+          ),
+      ],
+      markers: BodyMarkers(destination: _planet, facilityId: id),
+    );
+    final visible = scene(1).facilityMarkers.toList();
+    final hidden = stations.firstWhere(
+      (m) => !visible.any((slot) => slot.marker == m),
+    );
+    List<Offset> pins(int id) {
+      final canvas = TestRecordingCanvas();
+      scene(id).paint(canvas, _size);
+      return [
+        for (final record in canvas.invocations)
+          if (record.invocation.memberName == #translate)
+            Offset(
+                  record.invocation.positionalArguments[0] as double,
+                  record.invocation.positionalArguments[1] as double,
+                ) +
+                const Offset(0, 5),
+      ];
+    }
+
+    final linked = scene(
+      visible.first.marker.marketId,
+      source: hidden.marketId,
+    );
+    final arc = linked.tradeCurves.single;
+    final radius = _planet.radiusKm! * OrreryScene.facilityOrbitFactor;
+    double distance(double t) => math.sqrt(arc.at(t).dot(arc.at(t)));
+    expect(distance(0), closeTo(radius, .001));
+    expect(distance(1), closeTo(radius, .001));
+    expect(distance(.5), greaterThan(radius * 1.1));
+    expect(arc.sweep.abs(), lessThanOrEqualTo(math.pi + .00001));
+    expect(linked.view.project(arc.at(1)), visible.first.rect.center);
+    expect(pins(hidden.marketId), isNot(contains(_size.center(Offset.zero))));
+    expect(
+      pins(visible.first.marker.marketId),
+      contains(visible.first.rect.center),
+    );
+  });
+
+  test(
+    'a cross-planet link rounds both hosts even with a destination outside the viewport',
+    () {
+      const other = SystemBody(
+        id: 2,
+        name: 'Test 2',
+        kind: BodyKind.planet,
+        radiusKm: 6000,
+      );
+      final nodes = OrreryModel(
+        const SystemMap(name: 'Test', bodies: [_planet, other]),
+      ).bodies;
+      FacilityMarker marker(int id, {int? parent}) => FacilityMarker(
+        station: SystemStation.fromJson({
+          'name': 'Dock $id',
+          'market_id': id,
+          'parent_body_id': parent ?? id,
+        }),
+        onTap: null,
+        onHover: null,
+        selected: false,
+        hovered: false,
+      );
+      final a = marker(1), b = marker(2);
+      const destination = (x: -120000.0, y: 0.0, z: 0.0);
+      final scene = OrreryScene(
+        _view(30000),
+        'Test',
+        {nodes.first: orbitOrigin, nodes.last: destination},
+        null,
+        null,
+        facilities: {
+          1: [a],
+          2: [marker(0, parent: 2), b],
+        },
+        tradeLinks: [
+          (source: a.station!, target: b.station!, economy: 'tourism', tier: 2),
+        ],
+      );
+      expect(scene.tradeCurves, hasLength(3));
+      final departure = scene.tradeCurves.first;
+      final arrival = scene.tradeCurves[1];
+      final crossing = scene.tradeCurves.last;
+      expect(departure.sweep, isPositive);
+      expect(arrival.sweep, isNegative);
+      expect(crossing.at(0), departure.at(1));
+      final gap = crossing.at(1) - arrival.at(0);
+      expect(gap.dot(gap), lessThan(.000001));
+      for (final curve in scene.tradeCurves) {
+        expect(curve.strong, isFalse);
+        for (var i = 0; i <= 100; i++) {
+          for (final host in [orbitOrigin, destination]) {
+            final v = curve.at(i / 100) - host;
+            expect(math.sqrt(v.dot(v)), greaterThan(6000));
+          }
+        }
+      }
+    },
+  );
 
   testWidgets(
     'a station moves and scales even while orbital lines are hidden',

@@ -411,6 +411,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(currentEnabled(), isFalse);
     expect(map(), same(here));
+
+    ScaffoldMessenger.of(
+      tester.element(find.byType(SystemMapPage)),
+    ).removeCurrentSnackBar();
+    // Both FSDJump and CarrierJump publish a partial live map before the
+    // stored bodies arrive. Neither update should replace the mounted view.
+    await ask('Next', '2', 'Next 1');
+    await tester.tap(find.byTooltip('Orrery'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final camera = tester.state(find.byType(OrreryView));
+    final panel = tester.element(open);
+    const loading = SystemMap(name: 'Next', address: 2, loadingScans: true);
+    session.setSystemMap(SystemMap.tryFromJson(loading.toJson()));
+    await tester.pump();
+    expect(map().bodies.single.name, 'Next 1');
+    expect(tester.element(open), same(panel));
+    expect(tester.state(find.byType(OrreryView)), same(camera));
+    const arrived = SystemMap(
+      name: 'Next',
+      address: 2,
+      bodies: [next],
+      edsm: EdsmStatus.ok,
+    );
+    session.setSystemMap(arrived);
+    await tester.pump();
+    expect(map(), same(arrived));
+    expect(currentEnabled(), isFalse);
+    expect(tester.element(open), same(panel));
+    expect(tester.state(find.byType(OrreryView)), same(camera));
     await tester.pumpWidget(const SizedBox());
   });
 

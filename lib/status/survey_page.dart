@@ -227,6 +227,17 @@ class _SurveyViewState extends State<SurveyView> {
     final liveSignals = widget.live
         ? survey.systemSignals
         : const <SurveySystemSignal>[];
+    final session = SessionStorage();
+    final saved = session.carrier;
+    final liveCarrier = session.carrierTracker.state;
+    // Snapshots written before orbit tracking have only the system name.
+    final carrier =
+        saved.orbit == null &&
+            saved.id != null &&
+            saved.id == liveCarrier.id &&
+            saved.system == liveCarrier.system
+        ? saved.copyWith(orbit: liveCarrier.orbit)
+        : saved;
     final carriers = liveSignals.where((signal) => signal.isCarrier).toList();
     Widget? signalPanel(Key systemKey) {
       if (liveSignals.isEmpty) return null;
@@ -263,6 +274,7 @@ class _SurveyViewState extends State<SurveyView> {
         info: info,
         bodyRequest: widget.bodyRequest,
         carriers: carriers,
+        ownCarrier: carrier,
         sites: widget.sites,
         leftPanel: widget.colonising
             ? AnimatedSwitcher(
@@ -438,6 +450,7 @@ class _SurveyViewState extends State<SurveyView> {
       editClassification: widget.colonyOwned,
       flightRoute: _stops,
       carriers: carriers,
+      ownCarrier: carrier,
       topCenter: widget.search,
       info: info,
       bodyRequest: widget.bodyRequest,

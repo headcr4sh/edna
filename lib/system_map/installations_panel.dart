@@ -23,13 +23,15 @@ class InstallationsPanel extends StatelessWidget {
     this.onDragging,
     this.selectedSite,
     this.destinationId,
+    required this.selectedCarrier,
+    required this.onCarrier,
     this.onSite,
     required this.selected,
     required this.onSelected,
   });
 
   final List<SystemStation> stations;
-  final List<SurveySystemSignal> carriers;
+  final List<MapCarrier> carriers;
   final List<ConstructionDepot> sites;
   final bool manageColony;
   final int? hovered;
@@ -37,6 +39,8 @@ class InstallationsPanel extends StatelessWidget {
   final ValueChanged<bool>? onDragging;
   final int? selectedSite;
   final int? destinationId;
+  final MapCarrier? selectedCarrier;
+  final ValueChanged<MapCarrier> onCarrier;
   final ValueChanged<ConstructionDepot>? onSite;
   final SystemStation? selected;
   final ValueChanged<SystemStation> onSelected;
@@ -66,11 +70,7 @@ class InstallationsPanel extends StatelessWidget {
     }
 
     final ordered = [...carriers]
-      ..sort(
-        (a, b) => (a.name ?? a.id).toLowerCase().compareTo(
-          (b.name ?? b.id).toLowerCase(),
-        ),
-      );
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     return Material(
       color: EdnaTheme.panelBg,
       shape: Border(left: EdnaTheme.frameSide()),
@@ -159,13 +159,19 @@ class InstallationsPanel extends StatelessWidget {
     );
   }
 
-  Widget _carrierRow(SurveySystemSignal signal) {
-    final (:name, :callsign) = signal.carrierLabel;
+  Widget _carrierRow(MapCarrier signal) {
+    final id = signal.marketId;
     return _FacilityRow(
-      name: name,
-      callsign: callsign,
+      carrier: signal,
+      name: signal.name,
+      callsign: signal.callsign,
+      selected: selectedCarrier == signal,
+      destination: id != null && id == destinationId,
+      hovered: id != null && id == hovered,
+      onHover: id == null ? null : (v) => onHover?.call(id, v),
+      onTap: () => onCarrier(signal),
       icon: Tooltip(
-        message: signal.label,
+        message: tr(signal.kind.label),
         child: Icon(
           signal.kind == SystemSignalKind.squadronCarrier
               ? IcarusIcons.fleetCarrierLg
@@ -189,6 +195,7 @@ class _FacilityRow extends StatelessWidget {
     required this.name,
     required this.icon,
     this.callsign,
+    this.carrier,
     this.warnings = const [],
     this.selected = false,
     this.destination = false,
@@ -202,6 +209,7 @@ class _FacilityRow extends StatelessWidget {
   final String name;
   final Widget icon;
   final String? callsign;
+  final MapCarrier? carrier;
   final List<String> warnings;
   final bool selected, hovered, destination;
   final ValueChanged<bool>? onHover;
@@ -253,10 +261,10 @@ class _FacilityRow extends StatelessWidget {
       ),
     );
     final target = drag;
-    if (target == null) return row;
     final entry = FacilityContextMenu(
-      station: target.station,
-      site: target.site,
+      carrier: carrier,
+      station: target?.station,
+      site: target?.site,
       child: Semantics(
         selected: selected,
         button: true,
@@ -286,7 +294,7 @@ class _FacilityRow extends StatelessWidget {
         ),
       ),
     );
-    if (onDragging == null) return entry;
+    if (target == null || onDragging == null) return entry;
     return Draggable<FacilityDrag>(
       data: drag,
       affinity: Axis.horizontal,

@@ -61,6 +61,7 @@ Duration dataTtl(
   DataKind.describeScreenshot ||
   DataKind.carrierRefresh ||
   DataKind.carrierRefreshStatus ||
+  DataKind.editCarrierCargo ||
   DataKind.carrierHistory ||
   DataKind.logs ||
   DataKind.galaxyStars ||
@@ -137,6 +138,7 @@ class RemoteData {
         kind == DataKind.describeScreenshot ||
         kind == DataKind.carrierRefresh ||
         kind == DataKind.carrierRefreshStatus ||
+        kind == DataKind.editCarrierCargo ||
         kind == DataKind.carrierHistory) {
       return _fetch(kind, params);
     }

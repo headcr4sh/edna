@@ -20,6 +20,64 @@ Map<String, dynamic> ev(
 
 void main() {
   testWidgets(
+    'carrier cargo can be corrected, cleared and added by commodity name',
+    (tester) async {
+      final remote = RemoteData.instance;
+      final previous = remote.remote;
+      addTearDown(() => remote.remote = previous);
+      final requests = <Map<String, Object?>>[];
+      remote.remote = (kind, params) async {
+        expect(kind, DataKind.editCarrierCargo);
+        requests.add(params);
+        return true;
+      };
+      const carrier = CarrierState(id: 42);
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: CarrierView(
+              carrier: carrier,
+              tab: CarrierTab.cargo,
+              snapshot: FleetCarrierSnapshot(
+                carrier: carrier,
+                cargo: {'steel': 3},
+                cargoTotal: 3,
+              ),
+            ),
+          ),
+        ),
+      );
+      final pencil = find.byTooltip('Edit quantity');
+      final add = find.byTooltip('Add commodity');
+      expect(tester.getCenter(pencil).dx, tester.getCenter(add).dx);
+      await tester.tap(pencil);
+      await tester.pumpAndSettle();
+      expect(find.text('3'), findsWidgets);
+      await tester.enterText(find.byType(TextField), '0');
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.arrow_drop_down));
+      await tester.pumpAndSettle();
+      expect(find.text('Advanced Medicines'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, 'miniu');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Aluminium'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, '55');
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(requests, [
+        {'market': 42, 'symbol': 'steel', 'expected': 3, 'quantity': 0},
+        {'market': 42, 'symbol': 'aluminium', 'expected': 0, 'quantity': 55},
+      ]);
+    },
+  );
+
+  testWidgets(
     'Carrier history keeps filters and page jumps outside the scroll area',
     (tester) async {
       final remote = RemoteData.instance;
@@ -648,6 +706,72 @@ void main() {
     expect(back?.toJson(), t.state.toJson());
     t.apply(ev('CarrierCancelDecommission'));
     expect(t.state.pendingDecommission, isFalse);
+  });
+
+  test('only confirmed personal carrier moves change its saved orbit', () {
+    final t = CarrierTracker()
+      ..apply(
+        ev('CarrierLocation', {
+          'CarrierID': 34,
+          'StarSystem': 'Test',
+          'SystemAddress': 123,
+          'BodyID': 0,
+        }),
+      )
+      ..apply(
+        ev('CarrierJumpRequest', {
+          'CarrierID': 34,
+          'SystemName': 'Test',
+          'SystemAddress': 123,
+          'BodyID': 14,
+          'DepartureTime': '2026-12-08T10:16:00Z',
+        }),
+      );
+    expect(t.state.orbit, (address: '123', body: 0));
+    t.apply(
+      ev('CarrierLocation', {
+        'CarrierID': 34,
+        'StarSystem': 'Test',
+        'SystemAddress': 123,
+        'BodyID': 14,
+      }),
+    );
+    final restored = CarrierTracker.fromJournalState(t.toJournalState())
+      ..apply(
+        ev('CarrierLocation', {
+          'CarrierID': 99,
+          'StarSystem': 'Other',
+          'SystemAddress': 456,
+          'BodyID': 0,
+        }),
+      )
+      ..apply(
+        ev('CarrierLocation', {
+          'CarrierType': 'SquadronCarrier',
+          'CarrierID': 34,
+          'StarSystem': 'Other',
+          'SystemAddress': 456,
+          'BodyID': 0,
+        }),
+      );
+    expect(restored.state.orbit, (address: '123', body: 14));
+    restored.apply(
+      ev('CarrierJump', {
+        'MarketID': 34,
+        'StarSystem': 'Other',
+        'SystemAddress': 456,
+        'BodyID': 2,
+      }),
+    );
+    expect(restored.state.orbit, (address: '456', body: 2));
+    restored.apply(
+      ev('CarrierLocation', {
+        'CarrierID': 34,
+        'StarSystem': 'Sol',
+        'SystemAddress': 789,
+      }),
+    );
+    expect(restored.state.orbit, isNull);
   });
 
   group('carrier rides', () {

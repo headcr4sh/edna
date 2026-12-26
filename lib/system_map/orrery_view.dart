@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' show FrameTiming, FramePhase;
 import 'dart:math' as math;
 
+import 'package:edna/colonisation/economy_weights.dart';
 import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/galaxy_map/view/navigation.dart';
 import 'package:edna/l10n/dates.dart';
@@ -55,6 +56,7 @@ class OrreryView extends StatefulWidget {
     this.diagram = const {},
     this.diagramStations = const {},
     this.diagramBuilder,
+    this.tradeLinks = const [],
   });
 
   static const defaultPadding = EdgeInsets.fromLTRB(32, 60, 32, 56);
@@ -87,13 +89,14 @@ class OrreryView extends StatefulWidget {
   /// The connectors and any diagram bodies without a projected counterpart.
   final Widget Function(Set<SystemBody> moving, Set<int> stations)?
   diagramBuilder;
+  final List<EconomyConnection> tradeLinks;
 
   @override
   State<OrreryView> createState() => _OrreryViewState();
 }
 
 class _OrreryViewState extends State<OrreryView>
-    with SingleTickerProviderStateMixin, BodyHoverSource {
+    with TickerProviderStateMixin, BodyHoverSource {
   late OrreryModel _model = OrreryModel(widget.map);
   OrreryNode? _target;
   bool _ownOrbit = false;
@@ -117,6 +120,10 @@ class _OrreryViewState extends State<OrreryView>
   DateTime? _start;
   int _speed = 1;
   late final Ticker _ticker;
+  late final _flow = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 3),
+  );
   late final Timer _clock;
   final _surfaceClock = ValueNotifier(DateTime.now());
   Timer? _surfaceTimer;
@@ -171,6 +178,7 @@ class _OrreryViewState extends State<OrreryView>
     _surfaceClock.dispose();
     _clock.cancel();
     _ticker.dispose();
+    _flow.dispose();
     _camera.dispose();
     super.dispose();
   }
@@ -206,8 +214,12 @@ class _OrreryViewState extends State<OrreryView>
     }
   }
 
-  // Look along the facility's radius so it projects onto the disc centre.
-  OrbitPoint? _facilityDirection(OrreryNode node, int id) {
+  // Surface sites face the camera. For orbiting facilities look down on
+  // the equatorial track while keeping the facility on the optical axis.
+  ({OrbitPoint direction, OrbitPoint focus})? _facilityView(
+    OrreryNode node,
+    int id,
+  ) {
     final parent = node.body.id;
     final axes = node.equator;
     final period = node.body.rotationPeriodDays;
@@ -216,22 +228,32 @@ class _OrreryViewState extends State<OrreryView>
       if (marker.marketId != id) continue;
       final station = marker.station!;
       const rad = math.pi / 180;
-      return axes.surfaceNormal(
+      final direction = axes.surfaceNormal(
         station.latitude! * rad,
         station.longitude! * rad + rotationAngle(period, _time),
       );
+      return (direction: direction, focus: orbitOrigin);
     }
     final markers = widget.facilities[parent];
     if (markers == null) return null;
     final ordered = FacilityMarker.orbitOrder(markers, parent);
     final index = ordered.indexWhere((m) => m.marketId == id);
     if (index < 0) return null;
-    return OrreryScene.orbitalDirection(
+    final radial = OrreryScene.orbitalDirection(
       axes,
       rotationAngle(period, _time),
       index,
       ordered.length,
     );
+    final km = node.body.physicalRadiusKm;
+    if (km == null || !km.isFinite || km <= 0) return null;
+    const pitch = math.pi / 12;
+    final up = axes.normal.y < 0 ? axes.normal * -1 : axes.normal;
+    final direction = radial * math.cos(pitch) + up * math.sin(pitch);
+    final position = radial * (km * OrreryScene.facilityOrbitFactor);
+    // Keep the planet's zoom depth by shifting only across the image plane.
+    final focus = position - direction * position.dot(direction);
+    return (direction: direction, focus: focus);
   }
 
   void _scheduleFit() {
@@ -299,9 +321,12 @@ class _OrreryViewState extends State<OrreryView>
         azimuth = yaw + (math.sin(azimuth - yaw) < 0 ? -offset : offset);
       }
     }
+    var center = orbitOrigin;
     if (target != null && facilityId != null) {
-      final direction = _facilityDirection(target, facilityId);
-      if (direction != null) {
+      final view = _facilityView(target, facilityId);
+      if (view != null) {
+        center = view.focus;
+        final direction = view.direction;
         azimuth = math.atan2(direction.x, -direction.z);
         elevation = math.asin(direction.y.clamp(-1.0, 1.0));
       }
@@ -329,7 +354,7 @@ class _OrreryViewState extends State<OrreryView>
       }
     }
     _camera.fitSphere(
-      orbitOrigin,
+      center,
       fitRadius,
       _size,
       padding: widget.padding,
@@ -427,6 +452,8 @@ class _OrreryViewState extends State<OrreryView>
         facilities: widget.facilities,
         surfaceFacilities: widget.surfaceFacilities,
         flightRoute: widget.flightRoute,
+        tradeLinks: widget.progress == 1 ? widget.tradeLinks : const [],
+        flow: widget.tradeLinks.isEmpty ? null : _flow,
         surfaceHighlights: widget.surfaceHighlights,
         focused: _target,
         listHover: _model.match(
@@ -451,6 +478,12 @@ class _OrreryViewState extends State<OrreryView>
           (frame == null || frame.span == 0) &&
           !scene.hasSurfaceMarkers &&
           scene.facilityMarkers.isEmpty;
+      if (scene.tradeCurves.isNotEmpty &&
+          !MediaQuery.disableAnimationsOf(context)) {
+        if (!_flow.isAnimating) _flow.repeat();
+      } else if (_flow.isAnimating) {
+        _flow.stop();
+      }
       final t = widget.progress;
       return Stack(
         fit: StackFit.expand,

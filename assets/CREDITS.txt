@@ -221,6 +221,10 @@
   source: https://inara.cz (getCommanderProfile of the Inara API)
   author: the commanders who uploaded them to Inara
   license: theirs; not redistributed with E.D.N.A.
+- filename: lib/colonisation/economy_weights.dart (economy weights and market links)
+  source: https://github.com/njthomson/RavenColonialWeb/blob/main/src/economy-model2.ts and https://wiki.herzbube.ch/wiki/EDColonisation#Strong_and_weak_links
+  author: njthomson, Raven Colonial contributors and Herzbube
+  license: game attributes and community measurements
 - filename: lib/colonisation/facility_data.dart and lib/colonisation/colony_stats.dart (facility names, layouts and points)
   source: https://github.com/njthomson/RavenColonialWeb/blob/main/src/site-data.ts
   author: njthomson and the Raven Colonial contributors

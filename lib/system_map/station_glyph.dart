@@ -4,7 +4,8 @@ import 'dart:ui' as ui;
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/facility_data.dart';
 import 'package:edna/system_map/body_glyph.dart';
-import 'package:edna/system_map/body_details.dart' show FacilityContextMenu;
+import 'package:edna/system_map/body_details.dart'
+    show FacilityContextMenu, MapCarrier;
 import 'package:edna/system_map/system_station.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/icarus_icons.dart';
@@ -62,7 +63,10 @@ class StationGlyph extends StatelessWidget {
         painter: _InstallationPainter(color, IconTheme.of(context).shadows),
       );
     }
-    final icon = _icon;
+    return _centeredIcon(_icon, size, color);
+  }
+
+  static Widget _centeredIcon(IconData icon, double size, Color color) {
     // IcarusTerminal uses a 1232-unit advance on a 1000-unit em.
     // Let Flutter centre the entire character inside our square slot.
     final width = size * 1.232;
@@ -183,6 +187,7 @@ class FacilityMarker extends StatefulWidget {
     super.key,
     this.station,
     this.site,
+    this.carrier,
     required this.onTap,
     required this.onHover,
     required this.selected,
@@ -191,7 +196,8 @@ class FacilityMarker extends StatefulWidget {
   }) : preview = null;
 
   FacilityMarker.preview(FacilityDrag drag, Color color)
-    : station = drag.station,
+    : carrier = null,
+      station = drag.station,
       site = drag.site,
       preview = color,
       onTap = null,
@@ -202,12 +208,13 @@ class FacilityMarker extends StatefulWidget {
 
   final SystemStation? station;
   final ConstructionDepot? site;
+  final MapCarrier? carrier;
   final Color? preview;
   final VoidCallback? onTap;
   final ValueChanged<bool>? onHover;
   final bool selected, hovered;
   final bool linkReceiver;
-  int get marketId => station?.marketId ?? site!.marketId;
+  int get marketId => carrier?.marketId ?? station?.marketId ?? site!.marketId;
   static const extent = 28.0;
   static const iconSize = 18.0;
   static const _frameRadius = (iconSize - 1) / 2;
@@ -256,11 +263,13 @@ class FacilityMarker extends StatefulWidget {
     site?.paused == true,
     hovered && !selected,
     selected,
-    _spriteGlyph._icon,
+    _spriteIcon,
   );
-  StationGlyph get _spriteGlyph => station != null
-      ? StationGlyph(station, size: iconSize)
-      : StationGlyph.site(site, size: iconSize);
+  IconData get _spriteIcon => carrier != null
+      ? IcarusIcons.fleetCarrier
+      : station != null
+      ? StationGlyph(station, size: iconSize)._icon
+      : StationGlyph.site(site, size: iconSize)._icon;
 
   /// Transparent artwork for a depth-tested orbital billboard.
   Future<ui.Image> spriteImage() async {
@@ -324,7 +333,7 @@ class FacilityMarker extends StatefulWidget {
       canvas.translate((extent - side) / 2, (extent - side) / 2);
       _InstallationPainter(color, shadows).paint(canvas, Size.square(side));
     } else {
-      final icon = _spriteGlyph._icon;
+      final icon = _spriteIcon;
       final painter = TextPainter(
         textDirection: TextDirection.ltr,
         text: TextSpan(
@@ -432,7 +441,13 @@ class FacilityMarker extends StatefulWidget {
                 ? BodyBrackets(selected ? EdnaTheme.orange : Colors.white)
                 : null,
             child: Center(
-              child: station != null
+              child: carrier != null
+                  ? StationGlyph._centeredIcon(
+                      IcarusIcons.fleetCarrier,
+                      iconSize,
+                      color,
+                    )
+                  : station != null
                   ? StationGlyph(
                       station,
                       size: _outpost ? 14 : iconSize,
@@ -476,13 +491,17 @@ class _FacilityMarkerState extends State<FacilityMarker> {
       onEnter: (_) => _hover(true),
       onExit: (_) => _hover(false),
       child: FacilityContextMenu(
+        carrier: widget.carrier,
         station: widget.station,
         site: widget.site,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
           child: Semantics(
-            label: widget.station?.name ?? widget.site?.siteName,
+            label:
+                widget.station?.name ??
+                widget.site?.siteName ??
+                widget.carrier?.name,
             selected: widget.selected,
             button: true,
             child: symbol,

@@ -1,3 +1,4 @@
+import 'package:edna/carrier/carrier_tracker.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart'
     show ConstructionDepot;
 import 'package:edna/player_journal/status.dart';
@@ -19,6 +20,7 @@ final class BodyMarkers {
     SystemMap map,
     Status? status, {
     List<ConstructionDepot> sites = const [],
+    CarrierState? carrier,
   }) {
     SystemBody? resolve(int? id, String? name) {
       if (id == null && name == null) return null;
@@ -51,9 +53,17 @@ final class BodyMarkers {
     // Destination.Body can be the host planet even for an orbital site.
     // Match the full destination name before using that ID.
     final name = target.name?.trim().toLowerCase();
+    final callsign = carrier?.callsign?.toLowerCase();
     final facility = name == null
         ? null
         : [
+            if (carrier != null &&
+                carrier.orbit?.address == map.addressKey &&
+                carrier.id != null &&
+                callsign != null &&
+                callsign.isNotEmpty &&
+                (name == callsign || name.endsWith(' $callsign')))
+              (id: carrier.id!, parent: carrier.orbit?.body),
             for (final s in map.stations)
               if (s.name.toLowerCase() == name)
                 (id: s.marketId, parent: s.parentId),
@@ -109,20 +119,23 @@ final class BodyMarkerPainter extends CustomPainter {
     // anchor far outside the viewport.
     final visible = (Offset.zero & size).inflate(72);
     if (_destination case final center? when visible.contains(center)) {
-      _draw(canvas, center, _orange);
+      drawTarget(canvas, center);
     }
     if (_current case final center? when visible.contains(center)) {
       _draw(canvas, center, _cyan);
     }
   }
 
-  void _draw(Canvas canvas, Offset center, Color color) {
+  static void drawTarget(Canvas canvas, Offset center, {double opacity = 1}) =>
+      _draw(canvas, center, _orange.withValues(alpha: opacity));
+
+  static void _draw(Canvas canvas, Offset center, Color color) {
     canvas.save();
     // Offset the tip in screen pixels before scaling the pin around it.
     canvas.translate(center.dx, center.dy - 5);
     canvas.scale(.75);
     final paint = Paint()
-      ..color = color.withValues(alpha: .44)
+      ..color = color.withValues(alpha: .44 * color.a)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10);
     canvas.drawPath(_pin, paint);
     paint

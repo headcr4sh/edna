@@ -4,9 +4,11 @@ import 'package:edna/carrier/carrier_orders.dart';
 import 'package:edna/carrier/carrier_history.dart';
 import 'package:edna/carrier/carrier_tracker.dart';
 import 'package:edna/carrier/fleet_carrier_snapshot.dart';
+import 'package:edna/codex/fdev_catalogue.dart' show fdevCommodities;
 import 'package:edna/frontier/capi_model.dart' show CapiCarrier;
 import 'package:edna/galaxy_map/journal_writer.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart' show DatabaseExecutor;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart'
+    show DatabaseExecutor, Transaction;
 
 DateTime? _date(Object? value) => value is int
     ? DateTime.fromMillisecondsSinceEpoch(value, isUtc: true)
@@ -581,11 +583,55 @@ abstract final class FleetCarrierStore {
     return true;
   }
 
+  /// Keep the independent CarrierStats total intact. A correction fixes the
+  /// manifest without moving cargo or consuming any additional capacity.
+  static Future<bool> correctCargo(
+    Transaction txn,
+    String fid,
+    int market,
+    String symbol,
+    int expected,
+    int quantity,
+  ) async {
+    final row = await _row(txn, fid);
+    if (row == null) return false;
+    final stock = await read(txn, fid, loaded: row);
+    if (stock == null ||
+        stock.carrier.id != market ||
+        (stock.cargo[symbol] ?? 0) != expected ||
+        quantity < 0 ||
+        quantity > (stock.carrier.spaceTotal ?? 25000) ||
+        (expected == 0 &&
+            !fdevCommodities.any((item) => item.symbol == symbol))) {
+      return false;
+    }
+    if (quantity == expected) return true;
+    final journal = FleetCarrierJournal(_json(row['journal']));
+    final at = DateTime.now().toUtc();
+    journal.moves.add((
+      ++journal.sequence,
+      CarrierCargoMove(
+        at: at,
+        marketId: market,
+        symbol: symbol,
+        tons: quantity - expected,
+        spaceTons: 0,
+      ),
+    ));
+    journal.revision++;
+    journal.dynamicAt = at;
+    final writer = JournalWriter.live(txn);
+    write(writer, row['id'] as int, journal);
+    await writer.flush();
+    return true;
+  }
+
   static Future<FleetCarrierSnapshot?> read(
     DatabaseExecutor db,
-    String fid,
-  ) async {
-    final row = await _row(db, fid);
+    String fid, {
+    Map<String, Object?>? loaded,
+  }) async {
+    final row = loaded ?? await _row(db, fid);
     if (row == null) return null;
     final journal = FleetCarrierJournal(_json(row['journal']));
     final state = journal.tracker.state;

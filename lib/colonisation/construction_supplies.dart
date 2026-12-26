@@ -56,8 +56,6 @@ class ConstructionSupplies {
     }
     return totals.values.where((item) => item.remaining > 0).toList()
       ..sort((a, b) {
-        final byPurchase = toBuy(b).compareTo(toBuy(a));
-        if (byPurchase != 0) return byPurchase;
         final byMissing = b.remaining.compareTo(a.remaining);
         return byMissing != 0 ? byMissing : a.name.compareTo(b.name);
       });

@@ -380,6 +380,11 @@ const Map<String, String> esNavigation = {
   'Capacity': 'Capacidad',
   'Modules/Ships': 'Módulos/naves',
   'Installed Services': 'Servicios instalados',
+  'Add commodity': 'Añadir mercancía',
+  'Edit quantity': 'Editar cantidad',
+  'Quantity': 'Cantidad',
+  'Could not update cargo. Check the current stock.':
+      'No se pudo actualizar la carga. Comprueba las existencias actuales.',
   'Cargo discrepancy': 'Discrepancia de existencias',
   'Recorded stock adds up to {listed}. The journal reports {reported}.':
       'El inventario registrado suma {listed}. El diario indica {reported}.',

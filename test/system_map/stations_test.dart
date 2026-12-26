@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:edna/app_settings.dart';
+import 'package:edna/carrier/carrier_tracker.dart';
 import 'package:edna/colonisation/colonisation_commands.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/facility_data.dart';
@@ -67,6 +68,7 @@ Widget _panel({
   List<ConstructionDepot> sites = const [],
   bool manageColony = false,
   List<SurveySystemSignal> carriers = const [],
+  CarrierState? ownCarrier,
   bool star = true,
   List<SystemBody>? bodies,
 }) => MaterialApp(
@@ -74,6 +76,7 @@ Widget _panel({
   home: Scaffold(
     body: SystemBodiesPanel(
       carriers: carriers,
+      ownCarrier: ownCarrier,
       sites: sites,
       manageColony: manageColony,
       map: SystemMap(
@@ -116,6 +119,11 @@ void main() {
         }),
       ],
     );
+    const carrier = CarrierState(
+      id: 88,
+      callsign: 'XZJ-4XZ',
+      orbit: (address: '123', body: 1),
+    );
     Future<void> target(String name, int? id, {int system = 123}) async {
       final status = Status.fromServer(
         online: true,
@@ -126,12 +134,29 @@ void main() {
           'Destination': {'System': system, 'Body': 1, 'Name': name},
         },
       );
-      final markers = BodyMarkers.forMap(map, status, sites: sites);
+      final markers = BodyMarkers.forMap(
+        map,
+        status,
+        sites: sites,
+        carrier: carrier,
+      );
       expect(markers.facilityId, id);
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: SystemBodiesPanel(map: map, status: status, sites: sites),
+            body: SystemBodiesPanel(
+              map: map,
+              status: status,
+              sites: sites,
+              ownCarrier: carrier,
+              carriers: const [
+                SurveySystemSignal(
+                  id: 'XZJ-4XZ',
+                  kind: SystemSignalKind.fleetCarrier,
+                  name: 'ASUNA XZJ-4XZ',
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -167,6 +192,17 @@ void main() {
 
     await target(siteName, 55);
     await target('BEACON', 7);
+    await target('ASUNA XZJ-4XZ', 88);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('orbit-carrier-88')),
+        matching: find.byIcon(IcarusIcons.fleetCarrier),
+      ),
+      findsOneWidget,
+    );
+    await target('XZJ-4XZ', 88);
+    await target('ASUNA ABC-123', null);
+    await target('ASUNA XZJ-4XZ', null, system: 456);
     await target('Test 1', null);
     await target(siteName, null, system: 456);
   });
@@ -1663,6 +1699,85 @@ void main() {
     },
   );
 
+  testWidgets('carrier details and focus follow the known orbit only', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _panel(
+        address: 123,
+        bodies: const [
+          SystemBody(
+            id: 1,
+            name: 'Test 1',
+            kind: BodyKind.planet,
+            radiusKm: 6000,
+          ),
+        ],
+        stations: [],
+        ownCarrier: const CarrierState(
+          id: 88,
+          callsign: 'XZJ-4XZ',
+          name: 'Asuna',
+          orbit: (address: '123', body: 1),
+        ),
+        carriers: const [
+          SurveySystemSignal(
+            id: 'XZJ-4XZ',
+            kind: SystemSignalKind.fleetCarrier,
+            name: 'ASUNA XZJ-4XZ',
+          ),
+          SurveySystemSignal(
+            id: 'EDEN | SKSA',
+            kind: SystemSignalKind.squadronCarrier,
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    final marker = find.byKey(const ValueKey('orbit-carrier-88'));
+    final row = find.text('Asuna XZJ-4XZ');
+    final details = find.byKey(const ValueKey('orbit-body-details'));
+    expect(row, findsOneWidget);
+    await tester.tap(marker);
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(details, findsNothing);
+    await tester.pumpAndSettle(const Duration(milliseconds: 400));
+    for (final value in ['Asuna', 'Fleet Carrier', 'ID', 'XZJ-4XZ']) {
+      expect(
+        find.descendant(of: details, matching: find.text(value)),
+        findsOneWidget,
+      );
+    }
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Eden SKSA'), buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Focus in Orrery'), findsNothing);
+    expect(find.text('Edit'), findsNothing);
+    await tester.tap(find.text('Details'));
+    await tester.pumpAndSettle();
+    for (final value in ['Eden', 'Squadron Carrier', 'Squadron', 'SKSA']) {
+      expect(
+        find.descendant(of: details, matching: find.text(value)),
+        findsOneWidget,
+      );
+    }
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+    await tester.tap(marker, buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Focus in Orrery'), findsOneWidget);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    await tester.tap(row);
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(details, findsNothing);
+    expect(find.byType(GalaxyNavigation), findsOneWidget);
+    expect(find.byKey(const ValueKey(('orrery', 88))), findsOneWidget);
+  });
+
   testWidgets('carrier categories follow stations in one scrolling list', (
     tester,
   ) async {
@@ -2029,8 +2144,25 @@ void main() {
         final marker = scene.facilityMarkers.singleWhere(
           (s) => s.marker.marketId == 7,
         );
-        final center = scene.view.project((x: 0, y: 0, z: 0));
-        expect((marker.rect.center - center!).distance, lessThan(1));
+        expect((marker.rect.center - scene.view.center).distance, lessThan(1));
+        final planetCenter = scene.view.project((x: 0, y: 0, z: 0))!;
+        if (surface) {
+          expect((marker.rect.center - planetCenter).distance, lessThan(1));
+        } else {
+          expect((marker.rect.center - planetCenter).distance, greaterThan(10));
+          final normal = scene.positions.keys.single.equator.normal;
+          final view = scene.view;
+          final eye = view.frustum.eye;
+          final focus = view.focus;
+          final pitch = math.asin(
+            ((eye.x - focus.x) * normal.x +
+                        (eye.y - focus.y) * normal.y +
+                        (eye.z - focus.z) * normal.z)
+                    .abs() /
+                view.distance,
+          );
+          expect(pitch, closeTo(math.pi / 12, 1e-6));
+        }
       },
     );
   }

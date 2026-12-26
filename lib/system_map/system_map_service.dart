@@ -48,6 +48,7 @@ class SystemMapService {
   _Destination? _destination;
   EdsmBodies? _edsm;
   SystemMap? _stored;
+  bool _loadingScans = false;
   int _read = 0;
 
   void start([final SessionStorage? session]) {
@@ -92,6 +93,7 @@ class SystemMapService {
 
   void _reset() {
     _current = null;
+    _loadingScans = false;
     _edsm = null;
     _stored = null;
     _read++;
@@ -126,6 +128,7 @@ class SystemMapService {
     if (_current != key) {
       _reset();
       _current = key;
+      _loadingScans = key.address != null && _visited != null;
       unawaited(_load(key));
       final arriving =
           previous != null &&
@@ -144,6 +147,7 @@ class SystemMapService {
     session.setSystemMap(
       session.tracker.toMap(
         stored: _stored,
+        loadingScans: _loadingScans,
         edsmBodyCount: edsm?.bodyCount,
         edsmBodies: edsm?.bodies ?? const [],
         edsm: edsm?.status ?? EdsmStatus.unknown,
@@ -160,16 +164,17 @@ class SystemMapService {
     try {
       final rows = await db.scans(address, fid);
       if (request != _read || key != _current) return;
-      if (rows.isEmpty) {
-        if (_stored != null) {
-          _stored = null;
-          _publish();
-        }
-        return;
-      }
-      _stored = _session!.surveyTracker.restore(name, address, rows);
-      _publish(restored: true);
+      if (rows.isEmpty && !_loadingScans && _stored == null) return;
+      _stored = rows.isEmpty
+          ? null
+          : _session!.surveyTracker.restore(name, address, rows);
+      _loadingScans = false;
+      _publish(restored: !rows.isEmpty);
     } on Object catch (error, stack) {
+      if (request == _read && key == _current && _loadingScans) {
+        _loadingScans = false;
+        _publish();
+      }
       debugPrint('E.D.N.A. reading scans of $name: $error\n$stack');
     }
   }

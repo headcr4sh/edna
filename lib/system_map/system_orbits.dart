@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui show Gradient;
 import 'dart:ui' show lerpDouble;
 
 import 'package:edna/app_settings.dart';
+import 'package:edna/colonisation/economy_weights.dart';
 import 'package:edna/colonisation/facility_editor.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/l10n/tr.dart';
@@ -21,6 +23,8 @@ import 'package:edna/theme/edna_theme.dart';
 import 'package:flutter/gestures.dart'
     show DragStartBehavior, GestureBinding, PointerScrollEvent;
 import 'package:material_ui/material_ui.dart';
+
+part 'trade_links.dart';
 
 const _junctionGap = 16.0;
 const _bracketLaneWidth = 8.0;
@@ -41,6 +45,7 @@ class SystemOrbits extends StatefulWidget {
     required this.bodies,
     this.markers = const BodyMarkers(),
     this.facilities = const {},
+    this.tradeLinks = const [],
     this.draggingFacility = false,
     this.surfaceFacilities = const {},
     this.surfaceHighlights = const {},
@@ -76,6 +81,7 @@ class SystemOrbits extends StatefulWidget {
   /// The bodies and barycentres used to build the orbital hierarchy.
   final Iterable<SystemBody> bodies;
   final Map<int, List<FacilityMarker>> facilities;
+  final List<EconomyConnection> tradeLinks;
   final bool draggingFacility;
   final Map<int, List<FacilityMarker>> surfaceFacilities;
   final Map<int, Color> surfaceHighlights;
@@ -99,6 +105,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
     with TickerProviderStateMixin {
   OrreryRenderer? _renderer;
   bool _rendererReady = false;
+  bool _showLinks = true;
 
   void _prepareMarkers() {
     _rendererReady =
@@ -605,6 +612,14 @@ class _SystemOrbitsState extends State<SystemOrbits>
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
+                          if (_linksVisible && t == 0)
+                            _tradeLayer(
+                              widget.tradeLinks,
+                              layout,
+                              pose,
+                              size,
+                              _reduceMotion,
+                            ),
                           if (gpu != null &&
                               known > 0 &&
                               !widget.orrery &&
@@ -675,7 +690,8 @@ class _SystemOrbitsState extends State<SystemOrbits>
               dimmedAreas: widget.dimmedAreas,
               orrerySelected: widget.orrery,
               onModeChanged: widget.onModeChanged,
-              extraTools: widget.extraTools,
+              extraTools: _tools,
+              tradeLinks: _linksVisible ? widget.tradeLinks : const [],
               diagram: {
                 for (final MapEntry(key: node, value: cell)
                     in layout.cells.entries)
@@ -763,6 +779,21 @@ class _SystemOrbitsState extends State<SystemOrbits>
     _moveTo(_fit);
   }
 
+  bool get _linksVisible =>
+      _showLinks && widget.tradeLinks.isNotEmpty && !widget.draggingFacility;
+
+  List<Widget> get _tools => [
+    ...widget.extraTools,
+    if (widget.tradeLinks.isNotEmpty)
+      IconButton(
+        tooltip: tr('Trade links'),
+        icon: const Icon(Icons.multiple_stop),
+        selectedIcon: const Icon(Icons.multiple_stop, color: Colors.white),
+        isSelected: _showLinks,
+        onPressed: () => setState(() => _showLinks = !_showLinks),
+      ),
+  ];
+
   Widget _interactive(
     Widget layer,
     _DiagramPlan plan, {
@@ -819,7 +850,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
           orrery: false,
           onModeChanged: hasBodies ? widget.onModeChanged : null,
           onFit: hasBodies ? _fitSystem : null,
-          extraTools: widget.extraTools,
+          extraTools: _tools,
         ),
     ],
   );

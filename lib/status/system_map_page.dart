@@ -146,19 +146,7 @@ class _SystemMapPageState extends State<SystemMapPage> {
                 ? null
                 : () => _select(null),
           );
-          if (selected != null) {
-            return _SelectedSystem(
-              key: ValueKey((
-                selected.addressKey,
-                selected.name,
-                session.cmdr?.fid,
-              )),
-              system: selected,
-              search: search,
-              bodyRequest: _bodyIn(selected.name, selected.addressKey),
-            );
-          }
-          if (map == null) {
+          if (selected == null && map == null) {
             return _waiting(
               search,
               Text(
@@ -169,19 +157,16 @@ class _SystemMapPageState extends State<SystemMapPage> {
               ),
             );
           }
-          return SystemMapView(
-            map: map,
+          final name = selected?.name ?? map!.name;
+          final address = selected == null
+              ? map!.addressKey
+              : selected.addressKey;
+          return _SelectedSystem(
+            key: ValueKey((address ?? name.toLowerCase(), session.cmdr?.fid)),
+            system: selected,
+            live: selected == null ? map : null,
             search: search,
-            bodyRequest: _bodyIn(map.name, map.addressKey),
-            survey: session.survey,
-            prediction: session.bodyPrediction,
-            catalogueOnly:
-                !session.hasActiveCommander || session.musicTrack == 'MainMenu',
-            status: PlayerJournal().status,
-            // The local news is of the system the player is in.
-            onNews: session.localNews.current?.system == map.name
-                ? () => showLocalNews(context)
-                : null,
+            bodyRequest: _bodyIn(name, address),
           );
         },
       ),
@@ -196,16 +181,18 @@ Widget _waiting(Widget search, Widget content) => Stack(
   ],
 );
 
-/// Keep one lookup across telemetry updates. Changing the selection or
-/// arriving at this system disposes the pending view and its result.
+/// The displayed system owns the camera and panels. Arrival only changes
+/// the source of its data, even when the journal has a newer name.
 class _SelectedSystem extends StatefulWidget {
   const _SelectedSystem({
     required super.key,
     required this.system,
+    required this.live,
     required this.search,
     this.bodyRequest,
   });
-  final GalaxySystem system;
+  final GalaxySystem? system;
+  final SystemMap? live;
   final Widget search;
   final BodyRequest? bodyRequest;
 
@@ -228,7 +215,34 @@ class _SelectedSystemState extends State<_SelectedSystem> {
   @override
   void initState() {
     super.initState();
+    _startLookup();
+  }
+
+  @override
+  void didUpdateWidget(_SelectedSystem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.live case final live?) {
+      if (oldWidget.live == null) _stopLookup();
+      if (!live.loadingScans) {
+        _map = null;
+        _stored = null;
+        _survey = const SystemSurvey();
+      }
+      if (live.edsm != EdsmStatus.unknown || live.name != _preview?.name) {
+        _preview = null;
+      }
+    } else if (oldWidget.live != null) {
+      _map = oldWidget.live;
+      _survey = const SystemSurvey();
+      _stored = _map?.journalOnly;
+      _preview = null;
+      _startLookup();
+    }
+  }
+
+  void _startLookup() {
     final system = widget.system;
+    if (system == null) return;
     if (system.addressKey != null) {
       _changes =
           StreamGroup.mergeBroadcast([
@@ -252,8 +266,10 @@ class _SelectedSystemState extends State<_SelectedSystem> {
   }
 
   Future<void> _loadPreview({bool cacheOnly = false}) async {
+    final system = widget.system;
+    if (system == null) return;
     final request = ++_previewRead;
-    final map = await _lookup.bodies(widget.system, cacheOnly: cacheOnly);
+    final map = await _lookup.bodies(system, cacheOnly: cacheOnly);
     if (!mounted || request != _previewRead) return;
     _preview = map;
     setState(_merge);
@@ -262,14 +278,16 @@ class _SelectedSystemState extends State<_SelectedSystem> {
   Future<void> _refresh() async {
     // A commit during a query needs a fresh read after the in-flight
     // request has finished. It never needs a second EDSM request.
+    final system = widget.system;
+    if (system == null) return;
     if (_reading) {
       _pending = true;
       return;
     }
     _reading = true;
     try {
-      final stored = await _lookup.scans(widget.system);
-      if (!mounted) return;
+      final stored = await _lookup.scans(system);
+      if (!mounted || widget.live != null) return;
       setState(() {
         _stored = stored?.map;
         _survey = stored?.survey ?? const SystemSurvey();
@@ -277,7 +295,7 @@ class _SelectedSystemState extends State<_SelectedSystem> {
       });
     } on Object {
       // Keep the last snapshot on a temporary connection failure.
-      if (mounted && _map == null) setState(_merge);
+      if (mounted && widget.live == null && _map == null) setState(_merge);
     } finally {
       _reading = false;
       if (mounted && _pending) {
@@ -287,21 +305,30 @@ class _SelectedSystemState extends State<_SelectedSystem> {
     }
   }
 
-  @override
-  void dispose() {
+  void _stopLookup() {
+    _previewRead++;
+    _pending = false;
     unawaited(_changes?.cancel());
     unawaited(_edsmChanges?.cancel());
+    _changes = null;
+    _edsmChanges = null;
+  }
+
+  @override
+  void dispose() {
+    _stopLookup();
     super.dispose();
   }
 
   // Keep the map stable across unrelated telemetry rebuilds.
   void _merge() {
+    final system = widget.system!;
     final local =
         _stored ??
         SystemMap(
-          name: widget.system.name,
-          address: widget.system.address,
-          addressKey: widget.system.addressKey,
+          name: system.name,
+          address: system.address,
+          addressKey: system.addressKey,
         );
     final preview = _preview;
     _map = preview == null
@@ -311,6 +338,29 @@ class _SelectedSystemState extends State<_SelectedSystem> {
 
   @override
   Widget build(BuildContext context) {
+    final live = widget.live;
+    // The first journal frame can contain just the arrival star. Keep the
+    // selected facility and camera target until the stored scans arrive.
+    if (live != null && (!live.loadingScans || _map == null)) {
+      final session = SessionStorage();
+      final preview = _preview;
+      final map = live.edsm == EdsmStatus.unknown && preview != null
+          ? live.withEdsm(preview.bodies, preview.bodyCount, preview.edsm)
+          : live;
+      return SystemMapView(
+        map: map,
+        search: widget.search,
+        bodyRequest: widget.bodyRequest,
+        survey: session.survey,
+        prediction: session.bodyPrediction,
+        catalogueOnly:
+            !session.hasActiveCommander || session.musicTrack == 'MainMenu',
+        status: PlayerJournal().status,
+        onNews: session.localNews.current?.system == map.name
+            ? () => showLocalNews(context)
+            : null,
+      );
+    }
     final map = _map;
     if (map == null) {
       return _waiting(widget.search, const EliteSpinner(size: 80));

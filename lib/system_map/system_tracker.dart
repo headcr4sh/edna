@@ -147,6 +147,7 @@ class SystemTracker {
   /// The current journal data augmented by the available EDSM bodies.
   SystemMap? toMap({
     final SystemMap? stored,
+    final bool loadingScans = false,
     final Iterable<SystemBody> edsmBodies = const [],
     final int? edsmBodyCount,
     final EdsmStatus edsm = EdsmStatus.unknown,
@@ -169,6 +170,7 @@ class SystemTracker {
       approachedBody: _approachedBody,
       reserveLevel: stored?.reserveLevel,
       stations: stored?.stations ?? const [],
+      loadingScans: loadingScans,
       bodyCount: _bodyCount ?? stored?.bodyCount,
       allBodiesFound: _allBodiesFound || stored?.allBodiesFound == true,
       bodies: journal.map(withObservations).toList(),

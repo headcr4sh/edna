@@ -63,22 +63,25 @@ void main() {
     tester,
   ) async {
     addTearDown(() => EdnaAppSettings().shoppingSystem = 'current');
+    const destination = 'Col 359 Sector CH-K c9-15';
     Widget panel(String system) => _host(
-      SystemShoppingPanel(
-        system: system,
-        colonies: ColonisationState(
-          depots: [
-            _site(system: 'Sol'),
-            _site(system: 'Achenar'),
-            _site(system: 'Achenar').copyWith(enabled: false),
-          ],
+      Center(
+        child: SystemShoppingPanel(
+          system: system,
+          colonies: ColonisationState(
+            depots: [
+              _site(system: 'Sol'),
+              _site(system: destination),
+              _site(system: destination).copyWith(enabled: false),
+            ],
+          ),
+          supplies: const ConstructionSupplies(
+            hold: {'water': 10},
+            carrier: {'water': 20},
+            market: [],
+          ),
+          onClose: () {},
         ),
-        supplies: const ConstructionSupplies(
-          hold: {'water': 10},
-          carrier: {'water': 20},
-          market: [],
-        ),
-        onClose: () {},
       ),
     );
     Future<void> select(String option) async {
@@ -100,10 +103,17 @@ void main() {
           ?.quantity,
       170,
     );
-    await select('Achenar');
+    await select(destination);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(panel('Vega'));
-    expect(find.text('Achenar'), findsOneWidget);
+    expect(find.text(destination), findsOneWidget);
+    final panelRect = tester.getRect(find.byType(SystemShoppingPanel));
+    expect(tester.getRect(find.text('Commodity')).left, panelRect.left + 14);
+    expect(tester.getRect(find.text('To buy')).right, panelRect.right - 14);
+    expect(
+      tester.getRect(find.byType(StackedBar).first).width,
+      panelRect.width - 28,
+    );
     expect(find.text('70'), findsOneWidget);
     await select('Current');
     expect(find.text('None'), findsOneWidget);
@@ -230,11 +240,9 @@ void main() {
       expect(find.text('125'), findsOneWidget);
       expect(
         tester.getTopLeft(find.text('Water')).dy,
-        lessThan(tester.getTopLeft(find.text('Steel')).dy),
+        greaterThan(tester.getTopLeft(find.text('Steel')).dy),
       );
-      final water = tester
-          .widgetList<StackedBar>(find.byType(StackedBar))
-          .first;
+      final water = tester.widgetList<StackedBar>(find.byType(StackedBar)).last;
       expect(water.parts.skip(1), [
         (45 / 1400, EdnaTheme.info),
         (30 / 1400, EdnaTheme.ok),

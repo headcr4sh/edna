@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'dart:ui' show lerpDouble;
 
 import 'package:edna/app_settings.dart';
+import 'package:edna/colonisation/economy_weights.dart';
 import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/galaxy_map/view/grid.dart';
 import 'package:edna/l10n/tr.dart';
@@ -26,6 +27,7 @@ import 'package:vector_math/vector_math.dart' as vm;
 
 part 'orrery_coordinates.dart';
 part 'orrery_renderer.dart';
+part 'orrery_trade.dart';
 
 typedef OrreryHit = ({OrreryNode node, bool orbit, BodyRing? ring});
 typedef _Symbol = ({
@@ -121,9 +123,11 @@ final class OrreryScene extends CustomPainter {
     this.time,
     this.surfaceClock,
     this.markers = const BodyMarkers(),
-    Map<int, List<FacilityMarker>> facilities = const {},
+    this.facilities = const {},
     Map<int, List<FacilityMarker>> surfaceFacilities = const {},
     this.flightRoute = const [],
+    this.tradeLinks = const [],
+    this.flow,
     this.surfaceHighlights = const {},
     this.focused,
     this.listHover,
@@ -140,6 +144,7 @@ final class OrreryScene extends CustomPainter {
            atmosphereProgram,
            terminatorProgram,
            surfaceClock,
+           flow,
          ]),
        ) {
     final viewport = Offset.zero & view.size;
@@ -276,7 +281,11 @@ final class OrreryScene extends CustomPainter {
   final ValueNotifier<DateTime>? surfaceClock;
   int surfaceTickMs = 1000;
   final BodyMarkers markers;
+  final Map<int, List<FacilityMarker>> facilities;
   final List<SystemBody> flightRoute;
+  final List<EconomyConnection> tradeLinks;
+  final Animation<double>? flow;
+  late final tradeCurves = _tradeCurves(this);
   final Map<int, Color> surfaceHighlights;
   double get _focalPixels => view.size.height * view.focalLength / 2;
   final String system;
@@ -319,8 +328,15 @@ final class OrreryScene extends CustomPainter {
   final _surfaceHosts = <_Symbol, List<FacilityMarker>>{};
   bool get hasSurfaceMarkers => _surfaceHosts.isNotEmpty;
 
+  static double _clearance(OrreryDisc disc) =>
+      disc.enlarged ? 0.0 : disc.radius * (facilityOrbitFactor - 1);
+
   Iterable<OrreryFacility> get facilityMarkers sync* {
     yield* _orbitalMarkers;
+    yield* _surfaceMarkers();
+  }
+
+  Iterable<OrreryFacility> _surfaceMarkers() sync* {
     for (final entry in _surfaceHosts.entries) {
       final host = entry.key;
       final disc = host.disc;
@@ -457,6 +473,8 @@ final class OrreryScene extends CustomPainter {
 
   // Stations have a parent, but no measured orbit. Use a single schematic
   // equatorial track, independent of the system fit and the planet's moons.
+  static const facilityOrbitFactor = 1.7;
+
   static OrbitPoint orbitalDirection(
     OrbitAxes axes,
     double phase,
@@ -468,7 +486,7 @@ final class OrreryScene extends CustomPainter {
   }
 
   void _placeFacilities(_Symbol host, List<FacilityMarker> markers) {
-    const factor = 1.7;
+    const factor = facilityOrbitFactor;
     final node = host.node;
     final center = positions[node]!;
     // The host disc is itself in motion. Project the final orbit once so
@@ -476,7 +494,7 @@ final class OrreryScene extends CustomPainter {
     final disc = progress == 1
         ? host.disc
         : OrreryDisc.project(view, center, node.body)!;
-    final clearance = disc.enlarged ? 0.0 : disc.radius * (factor - 1);
+    final clearance = _clearance(disc);
     final resolved = clearance > FacilityMarker.iconSize;
     if (!resolved && diagramStations.isEmpty) return;
     // Scale the glyph with orbital altitude, keeping room for its brackets.
@@ -568,6 +586,35 @@ final class OrreryScene extends CustomPainter {
         normal: null,
         clip: clip,
       ));
+    }
+  }
+
+  void _paintFacilityTarget(Canvas canvas, Size size, int id) {
+    // GPU orbital pins are billboards. Ground markers already fade at the limb.
+    final slots = renderer == null ? facilityMarkers : _surfaceMarkers();
+    for (final slot in slots) {
+      if (slot.marker.marketId != id || slot.opacity <= 0) continue;
+      final center = slot.rect.center;
+      if (renderer != null && !hitsFacility(slot, center)) return;
+      canvas.save();
+      if (slot.tilt == null && slot.normal == null) {
+        final depth = view.depth(slot.position!);
+        for (final s in _symbols) {
+          if (s.depth >= depth ||
+              s.disc.distanceTo(center) > s.disc.radius + 72) {
+            continue;
+          }
+          canvas.clipPath(
+            Path()
+              ..fillType = PathFillType.evenOdd
+              ..addRect(Offset.zero & size)
+              ..addPath(s.disc.silhouette(Offset.zero), Offset.zero),
+          );
+        }
+      }
+      BodyMarkerPainter.drawTarget(canvas, center, opacity: slot.opacity);
+      canvas.restore();
+      return;
     }
   }
 
@@ -686,23 +733,17 @@ final class OrreryScene extends CustomPainter {
         _brackets(canvas, symbol);
       }
     }
+    if (renderer == null) _paintTradeCurves(canvas, this);
     _labels(canvas, size);
     if (!markers.isEmpty) {
-      Offset? facilityCenter;
-      if (markers.facilityId case final id?) {
-        for (final slot in facilityMarkers) {
-          if (slot.marker.marketId == id &&
-              slot.opacity > 0 &&
-              hitsFacility(slot, slot.rect.center)) {
-            facilityCenter = slot.rect.center;
-            break;
-          }
-        }
-      }
+      final id = markers.facilityId;
       BodyMarkerPainter(markers, {
         for (final s in _symbols)
-          if (markers.marks(s.node.body)) s.node.body: s.disc.center,
-      }, facilityCenter: facilityCenter).paint(canvas, size);
+          if (s.node.body == markers.current ||
+              (id == null && s.node.body == markers.destination))
+            s.node.body: s.disc.center,
+      }).paint(canvas, size);
+      if (id != null) _paintFacilityTarget(canvas, size, id);
     }
     if (dimmedAreas.isNotEmpty) {
       BodyOverlayMask(dimmedAreas).paint(canvas, size);

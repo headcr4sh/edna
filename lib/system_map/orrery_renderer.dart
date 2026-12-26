@@ -110,6 +110,28 @@ final class OrreryRenderer {
   ]);
   final _spheres = <int, Float32List>{};
   final _circles = <int, Float32List>{};
+  static const _targetKey = 'facilityTarget';
+  static const _pinSize = 96.0;
+
+  // The pin has a fixed screen size, including room for its glow.
+  static Future<ui.Image> _targetImage() async {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)..scale(2);
+    BodyMarkerPainter.drawTarget(
+      canvas,
+      const Offset(_pinSize / 2, _pinSize * .75),
+    );
+    final picture = recorder.endRecording();
+    try {
+      return await picture.toImage(
+        (_pinSize * 2).toInt(),
+        (_pinSize * 2).toInt(),
+      );
+    } finally {
+      picture.dispose();
+    }
+  }
+
   final _textures = <Object, Pixels?>{};
   // Keep shaped text across camera moves. Evict after painting so pending
   // labels never reference a disposed paragraph, even in very large systems.
@@ -184,6 +206,10 @@ final class OrreryRenderer {
   final _transform = Float32List(24);
   final _globeData = Float32List(156);
   final _bandData = Float32List(140);
+  static final _tradeStrip = Float32List.fromList([
+    for (var i = 0; i <= 128; i++)
+      for (final side in [-1.0, 1.0]) ...[i / 128, 1, 0, side],
+  ]);
   final _trackData = Float32List(8);
 
   void _mesh(
@@ -212,6 +238,15 @@ final class OrreryRenderer {
   // Prepare all appearances while the diagram is still fading out. A change
   // of selection must never leave the billboard empty for a frame.
   bool prepare(Iterable<FacilityMarker> markers) {
+    void prepareTexture(Object key, Future<ui.Image> Function() image) {
+      if (_textures.containsKey(key)) return;
+      _textures[key] = null;
+      _upload(key, image()).catchError((Object error) {
+        debugPrint('Orrery marker: $error');
+      });
+    }
+
+    if (markers.isNotEmpty) prepareTexture(_targetKey, _targetImage);
     for (final m in markers) {
       if (_textures.containsKey(m.spriteKey)) continue;
       for (final state in const [
@@ -220,6 +255,7 @@ final class OrreryRenderer {
         (false, true),
       ]) {
         final marker = FacilityMarker(
+          carrier: m.carrier,
           station: m.station,
           site: m.site,
           onTap: null,
@@ -227,19 +263,14 @@ final class OrreryRenderer {
           selected: state.$1,
           hovered: state.$2,
         );
-        final key = marker.spriteKey;
-        if (_textures.containsKey(key)) continue;
-        _textures[key] = null;
-        _upload(marker).catchError((Object error) {
-          debugPrint('Orrery marker: $error');
-        });
+        prepareTexture(marker.spriteKey, marker.spriteImage);
       }
     }
     return _textures.values.every((t) => t != null);
   }
 
-  Future<void> _upload(FacilityMarker marker) async {
-    final image = await marker.spriteImage();
+  Future<void> _upload(Object key, Future<ui.Image> pending) async {
+    final image = await pending;
     try {
       if (_disposed) return;
       final bytes = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
@@ -249,7 +280,7 @@ final class OrreryRenderer {
         pixels: Uint8List.sublistView(bytes!),
       );
       if (_disposed) return;
-      _textures[marker.spriteKey] = texture;
+      _textures[key] = texture;
       if (!_textures.containsValue(null)) refresh();
     } finally {
       image.dispose();
@@ -259,14 +290,12 @@ final class OrreryRenderer {
   void _marker(
     Submit submit,
     Float32List lens,
-    OrreryFacility slot,
+    Pixels texture,
+    double opacity,
     vm.Vector3 center,
     double size,
     vm.Vector3? normal,
   ) {
-    final marker = slot.marker;
-    final key = marker.spriteKey;
-    final texture = _textures[key]!;
     // A unit XZ plane rotated to face the camera. Its depth is the actual
     // station depth, including when its centre is behind the planet.
     final model = vm.Matrix4.translation(center);
@@ -291,7 +320,7 @@ final class OrreryRenderer {
       _quad,
       model,
       lens,
-      Float32List.fromList([1, 1, 1, slot.opacity]),
+      Float32List.fromList([1, 1, 1, opacity]),
       texture: texture,
     );
   }
@@ -563,7 +592,8 @@ final class OrreryRenderer {
             ..[2] = color.b
             ..[3] = color.a
             ..[4] = width
-            ..[5] = width + 2,
+            ..[5] = width + 2
+            ..[6] = 0,
         );
       }
 
@@ -667,17 +697,70 @@ final class OrreryRenderer {
           OrreryScene.orbitWidth,
         );
       }
+      for (final arc in frame.tradeCurves) {
+        final center = point(arc.origin);
+        final x = rotate(arc.x) * (1 / unit), z = rotate(arc.z) * (1 / unit);
+        final model = vm.Matrix4(
+          x.x,
+          x.y,
+          x.z,
+          0,
+          arc.sweep,
+          arc.bow,
+          0,
+          0,
+          z.x,
+          z.y,
+          z.z,
+          0,
+          center.x,
+          center.y,
+          center.z,
+          1,
+        );
+        _mesh(
+          submit,
+          _track,
+          _tradeStrip,
+          model,
+          lens,
+          _trackData
+            ..[0] = arc.color.r
+            ..[1] = arc.color.g
+            ..[2] = arc.color.b
+            ..[3] = 1
+            ..[4] = arc.width
+            ..[5] = arc.width * 5
+            ..[6] = 1
+            ..[7] = frame.flow?.value ?? 0,
+        );
+      }
       for (final slot in markers) {
         final center = point(slot.position!);
         final normal = slot.normal == null ? null : rotate(slot.normal!);
         _marker(
           submit,
           lens,
-          slot,
+          _textures[slot.marker.spriteKey]!,
+          slot.opacity,
           center,
           slot.rect.width * (-center.z) / focal,
           normal == null ? null : vm.Vector3(normal.x, normal.y, normal.z),
         );
+        if (normal == null &&
+            slot.marker.marketId == frame.markers.facilityId) {
+          // Offset only in camera Y. The pin and icon share the depth test.
+          final side = _pinSize * (-center.z) / focal;
+          _marker(
+            submit,
+            lens,
+            _textures[_targetKey]!,
+            slot.opacity,
+            vm.Vector3(center.x, center.y + side / 4, center.z),
+            side,
+            null,
+          );
+        }
       }
     });
   }

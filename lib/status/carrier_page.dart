@@ -3,10 +3,13 @@ import 'package:edna/carrier/carrier_orders.dart';
 import 'package:edna/carrier/carrier_tracker.dart';
 import 'package:edna/carrier/fleet_carrier_snapshot.dart';
 import 'package:edna/codex/codex.dart' show commodityNameOf;
+import 'package:edna/codex/fdev_catalogue.dart' show fdevCommodities;
+import 'package:edna/data/remote_data.dart';
 import 'package:edna/l10n/dates.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show showSystemOnGalaxyMap;
+import 'package:edna/network/protocol.dart' show DataKind;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/status/carrier_history_page.dart';
 import 'package:edna/status/carrier_labels.dart';
@@ -15,6 +18,7 @@ import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_panel.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:edna/widgets/stacked_bar.dart';
+import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:material_ui/material_ui.dart';
 
 enum CarrierTab { overview, cargo, market, bartender, finance, history }
@@ -67,6 +71,7 @@ class CarrierView extends StatelessWidget {
     final String? value, {
     final Key? key,
     final Widget? leading,
+    final Widget? trailing,
   }) => value == null
       ? const SizedBox.shrink()
       : Padding(
@@ -84,6 +89,7 @@ class CarrierView extends StatelessWidget {
                   style: _valueStyle,
                 ),
               ),
+              ?trailing,
             ],
           ),
         );
@@ -138,7 +144,7 @@ class CarrierView extends StatelessWidget {
     if (tab == CarrierTab.overview && carrier.jump != null && now == null) {
       return StreamBuilder<int>(
         stream: Stream.periodic(const Duration(seconds: 1), (i) => i),
-        builder: (context, _) => _content(DateTime.now()),
+        builder: (context, _) => _content(context, DateTime.now()),
       );
     }
     final market = carrier.id;
@@ -153,10 +159,10 @@ class CarrierView extends StatelessWidget {
         onShowSystem: onShowSystem,
       );
     }
-    return _content(now ?? DateTime.now());
+    return _content(context, now ?? DateTime.now());
   }
 
-  Widget _content(DateTime at) {
+  Widget _content(BuildContext context, DateTime at) {
     final info = snapshot;
     final details = info?.details ?? const {};
     final panels = switch (tab) {
@@ -168,7 +174,7 @@ class CarrierView extends StatelessWidget {
       ],
       CarrierTab.cargo => [
         _capacity(info),
-        _cargo(info),
+        _cargo(context, info),
         if (info != null && info.cargoDisagrees) _cargoWarning(info),
       ],
       CarrierTab.market => _orderPanels(info),
@@ -338,7 +344,15 @@ class CarrierView extends StatelessWidget {
     );
   }
 
-  Widget _cargo(FleetCarrierSnapshot? info) {
+  Widget _cargo(BuildContext context, FleetCarrierSnapshot? info) {
+    Widget button([String? symbol]) => IconButton(
+      icon: Icon(symbol == null ? Icons.add : Icons.edit_outlined, size: 18),
+      tooltip: symbol == null ? tr('Add commodity') : tr('Edit quantity'),
+      visualDensity: VisualDensity.compact,
+      onPressed: carrier.id == null || info == null
+          ? null
+          : () => _editCargo(context, info, symbol),
+    );
     final entries = (info?.cargo.entries.toList() ?? <MapEntry<String, int>>[])
       ..sort((a, b) => _commodity(a.key).compareTo(_commodity(b.key)));
     return EdnaPanel(
@@ -355,9 +369,44 @@ class CarrierView extends StatelessWidget {
             _commodity(entry.key),
             formatNumber(entry.value),
             key: ValueKey('carrier-stock-${entry.key}'),
+            trailing: button(entry.key),
           ),
+        Padding(
+          padding: const EdgeInsets.only(right: 16),
+          child: Align(alignment: Alignment.centerRight, child: button()),
+        ),
       ],
     );
+  }
+
+  Future<void> _editCargo(
+    BuildContext context,
+    FleetCarrierSnapshot info,
+    String? symbol,
+  ) async {
+    final edit = await showDialog<(String, int)>(
+      context: context,
+      builder: (_) => _CargoDialog(info, symbol),
+    );
+    if (edit == null) return;
+    try {
+      final saved = await RemoteData.instance.get(DataKind.editCarrierCargo, {
+        'market': carrier.id,
+        'symbol': edit.$1,
+        'expected': info.cargo[edit.$1] ?? 0,
+        'quantity': edit.$2,
+      });
+      if (saved == true) return;
+    } on Object {
+      // The server may have disconnected while the dialog was open.
+    }
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(tr('Could not update cargo. Check the current stock.')),
+        ),
+      );
+    }
   }
 
   Widget _cargoWarning(FleetCarrierSnapshot info) => EdnaPanel(
@@ -580,5 +629,125 @@ class CarrierView extends StatelessWidget {
           ],
         ),
     ];
+  }
+}
+
+class _CargoDialog extends StatefulWidget {
+  const _CargoDialog(this.info, this.symbol);
+  final FleetCarrierSnapshot info;
+  final String? symbol;
+
+  @override
+  State<_CargoDialog> createState() => _CargoDialogState();
+}
+
+class _CargoDialogState extends State<_CargoDialog> {
+  late String? _symbol = widget.symbol;
+  late final _options = [
+    for (final item in fdevCommodities)
+      (symbol: item.symbol, label: CarrierView._commodity(item.symbol)),
+  ]..sort((a, b) => a.label.compareTo(b.label));
+  late final _quantity = TextEditingController(
+    text: widget.info.cargo[_symbol]?.toString() ?? '',
+  );
+  final _focus = FocusNode();
+
+  @override
+  void dispose() {
+    _quantity.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _select(String? symbol) {
+    if (_symbol == symbol) return;
+    setState(() {
+      _symbol = symbol;
+      _quantity.text = widget.info.cargo[symbol]?.toString() ?? '';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final symbol = _symbol;
+    final quantity = int.tryParse(_quantity.text);
+    final valid =
+        symbol != null &&
+        quantity != null &&
+        quantity >= 0 &&
+        quantity <= (widget.info.carrier.spaceTotal ?? 25000) &&
+        quantity != (widget.info.cargo[symbol] ?? 0);
+    void submit() {
+      if (valid) Navigator.pop(context, (symbol, quantity));
+    }
+
+    return AlertDialog(
+      title: Text(
+        widget.symbol == null
+            ? tr('Add commodity')
+            : CarrierView._commodity(widget.symbol!),
+      ),
+      content: SizedBox(
+        width: 340,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (widget.symbol == null) ...[
+              Autocomplete<({String symbol, String label})>(
+                displayStringForOption: (item) => item.label,
+                optionsBuilder: (value) {
+                  final query = value.text.trim().toLowerCase();
+                  return _options.where(
+                    (item) => item.label.toLowerCase().contains(query),
+                  );
+                },
+                onSelected: (item) {
+                  _select(item.symbol);
+                  _focus.requestFocus();
+                },
+                fieldViewBuilder: (context, controller, focus, select) =>
+                    TextField(
+                      controller: controller,
+                      focusNode: focus,
+                      decoration: InputDecoration(
+                        labelText: tr('Commodity'),
+                        suffixIcon: const Icon(Icons.arrow_drop_down),
+                      ),
+                      onChanged: (value) => _select(
+                        _options
+                            .where(
+                              (item) =>
+                                  item.label.toLowerCase() ==
+                                  value.trim().toLowerCase(),
+                            )
+                            .firstOrNull
+                            ?.symbol,
+                      ),
+                      onSubmitted: (_) => select(),
+                    ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            TextField(
+              controller: _quantity,
+              focusNode: _focus,
+              autofocus: widget.symbol != null,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: InputDecoration(labelText: tr('Quantity')),
+              onChanged: (_) => setState(() {}),
+              onSubmitted: (_) => submit(),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(tr('Cancel')),
+        ),
+        FilledButton(onPressed: valid ? submit : null, child: Text(tr('Save'))),
+      ],
+    );
   }
 }

@@ -808,6 +808,7 @@ final class SystemMap {
     this.address,
     this._addressKey,
     this._reserveLevel,
+    this.loadingScans = false,
     this.bodyCount,
     this.approachedBody,
     this.allBodiesFound = false,
@@ -825,6 +826,7 @@ final class SystemMap {
   String? get addressKey => _addressKey ?? address?.toString();
 
   final String? _reserveLevel;
+  final bool loadingScans;
 
   /// A live scan or preview can arrive before the stored system details.
   String? get reserveLevel => _reserveLevel ?? bodyReserveLevel;
@@ -872,6 +874,7 @@ final class SystemMap {
       address: address,
       addressKey: _addressKey,
       reserveLevel: _reserveLevel,
+      loadingScans: loadingScans,
       bodyCount: bodyCount ?? count,
       approachedBody: approachedBody,
       allBodiesFound: allBodiesFound,
@@ -903,6 +906,7 @@ final class SystemMap {
       'name': name,
       'address': ?systemAddressJson(address, _addressKey),
       'reserveLevel': ?_reserveLevel,
+      if (loadingScans) 'loadingScans': true,
       if (bodyCount != null) 'bodyCount': bodyCount,
       if (approachedBody case final body?)
         'approachedBody': {'id': ?body.id, 'name': ?body.name},
@@ -925,6 +929,7 @@ final class SystemMap {
       address: parseSystemAddress(address),
       addressKey: address is String ? address : null,
       reserveLevel: resourceReserveLevel(json['reserveLevel']),
+      loadingScans: json['loadingScans'] == true,
       bodyCount: json['bodyCount'] as int?,
       approachedBody: switch (json['approachedBody']) {
         final Map<String, dynamic> body => (

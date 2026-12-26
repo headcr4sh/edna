@@ -378,6 +378,11 @@ const Map<String, String> frNavigation = {
   'Capacity': 'Capacité',
   'Modules/Ships': 'Modules/vaisseaux',
   'Installed Services': 'Services installés',
+  'Add commodity': 'Ajouter une marchandise',
+  'Edit quantity': 'Modifier la quantité',
+  'Quantity': 'Quantité',
+  'Could not update cargo. Check the current stock.':
+      'Mise à jour impossible. Vérifiez le stock actuel.',
   'Cargo discrepancy': 'Écart de stock',
   'Recorded stock adds up to {listed}. The journal reports {reported}.':
       'Le stock enregistré totalise {listed}. Le journal indique {reported}.',

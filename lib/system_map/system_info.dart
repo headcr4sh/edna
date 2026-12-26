@@ -1,5 +1,4 @@
 import 'package:edna/colonisation/colony_stats.dart';
-import 'package:edna/colonisation/facility_editor.dart' show facilityLabel;
 import 'package:edna/galaxy_map/system_lookup.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
@@ -265,30 +264,9 @@ class ColonyStatsPanel extends StatelessWidget {
   }
 }
 
-class StationContributions extends StatelessWidget {
-  const StationContributions(this.station, {super.key});
-  final SystemStation station;
-
-  @override
-  Widget build(BuildContext context) {
-    final stats = ColonyStats([station]);
-    if (stats.missing.isNotEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: 12),
-        EdnaHeading(tr('Estimated contribution'), level: HeadingLevel.sub),
-        for (final stat in ColonyStat.values)
-          if (stats.rows[stat]!.isNotEmpty)
-            _StatRow(stat, stats, onStation: null),
-      ],
-    );
-  }
-}
-
 class _StatRow extends StatefulWidget {
   const _StatRow(this.stat, this.stats, {required this.onStation});
-  final ValueChanged<SystemStation>? onStation;
+  final ValueChanged<SystemStation> onStation;
   final ColonyStat stat;
   final ColonyStats stats;
   @override
@@ -300,10 +278,7 @@ class _StatRowState extends State<_StatRow> {
   @override
   Widget build(BuildContext context) {
     final rows = widget.stats.rows[widget.stat]!;
-    final expandable =
-        rows.isNotEmpty &&
-        (widget.onStation != null ||
-            rows.single.amount != rows.single.normalAmount);
+    final expandable = rows.isNotEmpty;
     return Column(
       children: [
         InkWell(
@@ -332,25 +307,10 @@ class _StatRowState extends State<_StatRow> {
         ),
         if (expanded && expandable)
           for (final r in rows)
-            if (widget.onStation == null) ...[
-              _line(
-                [
-                  facilityLabel(r.type),
-                  if (r.subtype.isNotEmpty) facilityLabel(r.subtype),
-                ].join(' · '),
-                formatDecimal(r.normalAmount / 100),
-              ),
-              _signedLine(
-                r.amount > r.normalAmount
-                    ? tr('Primary Port bonus')
-                    : tr('Primary Port penalty'),
-                r.amount - r.normalAmount,
-              ),
-            ] else
-              InkWell(
-                onTap: () => widget.onStation!(r.station),
-                child: _signedLine(r.station.name, r.amount),
-              ),
+            InkWell(
+              onTap: () => widget.onStation(r.station),
+              child: _signedLine(r.station.name, r.amount),
+            ),
       ],
     );
   }

@@ -798,6 +798,9 @@ enum DataKind {
   /// A filtered page of the active commander's carrier journal history.
   carrierHistory,
 
+  /// Correct one commodity in the active commander's local carrier stock.
+  editCarrierCargo,
+
   /// Change a local station name or remove the market from the catalogue.
   editStation,
 

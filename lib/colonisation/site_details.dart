@@ -1,5 +1,6 @@
 import 'package:edna/colonisation/colonisation_commands.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
+import 'package:edna/colonisation/facility_data.dart';
 import 'package:edna/colonisation/facility_editor.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/l10n/numbers.dart';
@@ -44,9 +45,10 @@ class SiteDetails extends StatelessWidget {
     super.key,
     required this.bodies,
     required this.manageColony,
+    this.colonising = false,
   });
   final List<SystemBody> bodies;
-  final bool manageColony;
+  final bool manageColony, colonising;
   final ConstructionDepot site;
 
   static Future<void> remove(
@@ -108,6 +110,10 @@ class SiteDetails extends StatelessWidget {
           color: EdnaTheme.orange,
         ),
         for (final (label, value) in [
+          if (colonising)
+            if (facilityTier(site.plan.type, site.plan.subtype)
+                case final tier?)
+              (tr('Tier'), '$tier'),
           if (manageColony) ...[
             if (site.plan.subtype case final v?)
               (tr('Subtype'), facilityLabel(v)),

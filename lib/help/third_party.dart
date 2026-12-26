@@ -481,6 +481,19 @@ const List<ThirdPartyCredit> dataServices = [
     url:
         'https://github.com/njthomson/RavenColonialWeb/blob/main/src/site-data.ts',
   ),
+  ThirdPartyCredit(
+    name: 'Raven Colonial (economy model)',
+    author: 'njthomson',
+    license: 'Community measurements',
+    url:
+        'https://github.com/njthomson/RavenColonialWeb/blob/main/src/economy-model2.ts',
+  ),
+  ThirdPartyCredit(
+    name: 'EDColonisation (market links)',
+    author: 'Herzbube',
+    license: 'Community measurements',
+    url: 'https://wiki.herzbube.ch/wiki/EDColonisation#Strong_and_weak_links',
+  ),
   // The RES nearest to the player, on the mining page, see doc/edtools.md.
   ThirdPartyCredit(
     name: 'RES Distances Calculator (edtools.cc)',

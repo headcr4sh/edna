@@ -373,6 +373,11 @@ const Map<String, String> deNavigation = {
   'Capacity': 'Kapazität',
   'Modules/Ships': 'Module/Schiffe',
   'Installed Services': 'Installierte Dienste',
+  'Add commodity': 'Ware hinzufügen',
+  'Edit quantity': 'Menge bearbeiten',
+  'Quantity': 'Menge',
+  'Could not update cargo. Check the current stock.':
+      'Warenbestand konnte nicht aktualisiert werden. Bitte prüfe den aktuellen Bestand.',
   'Cargo discrepancy': 'Abweichung beim Warenbestand',
   'Recorded stock adds up to {listed}. The journal reports {reported}.':
       'Die erfassten Bestände ergeben {listed}. Das Journal meldet {reported}.',

@@ -107,6 +107,34 @@ int? portTier(String? type) => switch (facilityType(type)) {
   _ => null,
 };
 
+/// Construction tier, including facilities that cannot receive port links.
+int? facilityTier(String? type, String? subtype) => switch (type) {
+  'Hub' => 2,
+  'Installation' => switch (subtype) {
+    'Satellite' ||
+    'Communication' ||
+    'Space Farm' ||
+    'Pirate Base' ||
+    'Mining/Industrial' ||
+    'Relay' => 1,
+    'Military' ||
+    'Security' ||
+    'Government' ||
+    'Medical' ||
+    'Research' ||
+    'Tourist' ||
+    'Space Bar' => 2,
+    _ => null,
+  },
+  'OnFootSettlement' when facilityLayouts[type]!.containsKey(subtype) =>
+    subtype!.endsWith(' • Large') ||
+            subtype.startsWith('Bio • ') ||
+            subtype.startsWith('Tourist • ')
+        ? 2
+        : 1,
+  _ => portTier(type),
+};
+
 bool canBePrimary(String? type) =>
     portTier(type) != null && !isSurfaceFacility(type);
 
