@@ -1873,7 +1873,7 @@ List<Widget> _stationFacts(
           (tr('Secondary economy'), label(name)),
       ],
     ),
-    if (s.economies.isNotEmpty) ...[
+    if (manageColony && s.economies.isNotEmpty) ...[
       _SectionTitle(tr('Economy weights')),
       for (final item in s.economies)
         _weightRow(
@@ -1883,7 +1883,7 @@ List<Widget> _stationFacts(
           weights?.breakdown(item.key, item.share),
         ),
     ],
-    if (colonising) StationContributions(s, key: ValueKey(s.marketId)),
+    if (manageColony) StationContributions(s, key: ValueKey(s.marketId)),
     if (weights != null) ..._outgoingLinks(weights.outgoing),
     if (services.isNotEmpty) ...[
       _SectionTitle(tr('Station services')),

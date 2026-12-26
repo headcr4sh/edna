@@ -178,6 +178,7 @@ void main() {
                 ],
               ),
               colonising: true,
+              colonyOwned: true,
               exploration: false,
             ),
           ),

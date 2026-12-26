@@ -369,6 +369,9 @@ void main() {
           'parent_body_id': 0,
           'subtype': 'Commercial',
           'layout': 'Plutus',
+          'economies': [
+            {'Name': 'Tourism', 'Proportion': 1.4},
+          ],
         }),
         _station(2, 'Beta', {'station_type': 'Outpost', 'parent_body_id': 0}),
       ],
@@ -413,6 +416,8 @@ void main() {
     await tap(find.text('Alpha').first);
     expect(find.text('Primary port'), findsNothing);
     expect(find.text('Plutus'), findsNothing);
+    expect(find.text('ECONOMY WEIGHTS'), findsNothing);
+    expect(find.text('COLONY CONTRIBUTION'), findsNothing);
     await tap(find.text('Edit'));
     expect(
       find.descendant(
@@ -443,12 +448,16 @@ void main() {
     );
     expect(find.text('Primary port'), findsOneWidget);
     expect(find.text('Plutus'), findsOneWidget);
+    expect(find.text('ECONOMY WEIGHTS'), findsOneWidget);
+    expect(find.text('COLONY CONTRIBUTION'), findsOneWidget);
     settings.pilotActivity = PilotActivity.cruising;
     await tester.pumpAndSettle();
     expect(flag, findsNothing);
     expect(find.byIcon(Icons.warning_amber), findsNothing);
     expect(find.text('Primary port'), findsNothing);
     expect(find.text('Plutus'), findsNothing);
+    expect(find.text('ECONOMY WEIGHTS'), findsNothing);
+    expect(find.text('COLONY CONTRIBUTION'), findsNothing);
     for (final activity in [
       PilotActivity.cruising,
       PilotActivity.exploration,
@@ -2532,12 +2541,12 @@ void main() {
       expect(find.text('Large'), findsNothing);
       expect(find.text('STATION SERVICES'), findsOneWidget);
       expect(find.text('Secondary economy'), findsOneWidget);
-      expect(find.text('Extraction'), findsNWidgets(2));
-      expect(find.text('Industrial'), findsNWidgets(2));
-      expect(find.text('350%'), findsOneWidget);
+      expect(find.text('Extraction'), findsOneWidget);
+      expect(find.text('Industrial'), findsOneWidget);
+      expect(find.text('350%'), findsNothing);
       expect(find.text('325 ls'), findsOneWidget);
-      expect(find.text('120%'), findsOneWidget);
-      expect(find.text('40%'), findsOneWidget);
+      expect(find.text('120%'), findsNothing);
+      expect(find.text('40%'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
   );
