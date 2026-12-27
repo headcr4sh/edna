@@ -40,6 +40,28 @@ void main() {
     stations.first,
   );
 
+  test('a link resolves a model tie independently of journal weights', () {
+    final station = SystemStation.fromJson({
+      'name': 'Port',
+      'station_type': 'Dodec',
+      'market_id': 1,
+      'parent_body_id': 1,
+      'economy': r'$economy_Agri;',
+      'economies': [
+        {'Name': 'Agriculture', 'Proportion': 4},
+        {
+          'Name': r'$economy_Tourism;',
+          'Name_Localised': 'Tourism',
+          'Proportion': 1.2,
+        },
+        {'Name': r'$economy_HighTech;', 'Proportion': 1.2},
+      ],
+    });
+    expect(station.secondaryEconomy, isNull);
+    expect(weights([station]).secondaryEconomy, isNull);
+    expect(weights([station, bar]).secondaryEconomy, 'Tourism');
+  });
+
   test('journal tokens and locked Earth-like agriculture', () {
     final model = weights([port, bar]);
     expect(model.breakdown('Military', 1).single.reason, 'Earthlike body');

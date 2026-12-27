@@ -31,6 +31,7 @@ void main() {
         'market_id': 1,
         'station_type': 'Dodec',
         'primary_port': 1,
+        'economy': 'Tourism',
         'economies': [
           {'Name': 'Tourism', 'Proportion': 1.4},
           {'Name': 'Military', 'Proportion': 1},
@@ -260,7 +261,14 @@ void main() {
       expect(tester.getCenter(header), clear);
       expect(find.byType(SystemInfoDialog), findsOneWidget);
       expect(inPanel(ColonyStatsPanel, 'Beta'), findsOneWidget);
-      final weight = find.text('Tourism');
+      final secondary = tester.widget<Text>(
+        find.text('Military (Agriculture)'),
+      );
+      expect(
+        (secondary.textSpan! as TextSpan).children!.single.style?.color,
+        EdnaTheme.warn,
+      );
+      final weight = find.text('Tourism').last;
       final contribution = inPanel(StationContributions, 'Security');
       expect(
         tester.getTopLeft(weight).dy,

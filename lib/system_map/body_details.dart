@@ -1494,11 +1494,11 @@ class _FactRow extends StatelessWidget {
     this.expanded,
     this.secondary = false,
     this.warning,
-    this.reported,
+    this.comparison,
     this.wideLabel = false,
   });
   final bool wideLabel;
-  final String? reported;
+  final String? comparison;
   final bool secondary;
   final String? warning;
   final String label, value;
@@ -1559,9 +1559,9 @@ class _FactRow extends StatelessWidget {
               TextSpan(
                 text: value,
                 children: [
-                  if (reported != null)
+                  if (comparison != null)
                     TextSpan(
-                      text: ' ($reported)',
+                      text: value.isEmpty ? comparison : ' ($comparison)',
                       style: TextStyle(color: EdnaTheme.warn),
                     ),
                 ],
@@ -1612,7 +1612,7 @@ class _ExpandableFactState extends State<_ExpandableFact> {
             widget.label,
             widget.value,
             expanded: _open,
-            reported: widget.reported,
+            comparison: widget.reported,
             wideLabel: widget.wideLabel,
           ),
         ),
@@ -1813,6 +1813,8 @@ List<Widget> _stationFacts(
           .replaceFirst(RegExp(r';$'), ''),
     ),
   );
+  final reported = s.secondaryEconomy;
+  final estimated = manageColony ? weights?.secondaryEconomy : null;
   final services =
       s.services
           .map(
@@ -1857,14 +1859,18 @@ List<Widget> _stationFacts(
         if (s.large case final n? when n > 0) (tr('Large'), '$n'),
       ],
     ),
-    _Facts(
-      title: tr('Economy'),
-      facts: [
-        if (s.economy case final name?) (tr('Primary economy'), label(name)),
-        if (s.secondaryEconomy case final name?)
-          (tr('Secondary economy'), label(name)),
-      ],
-    ),
+    if (s.economy case final name?) ...[
+      _SectionTitle(tr('Economy')),
+      _FactRow(tr('Primary economy'), label(name)),
+      if (reported != null || estimated != null)
+        _FactRow(
+          tr('Secondary economy'),
+          reported == null ? '' : label(reported),
+          comparison: estimated != null && estimated != reported
+              ? label(estimated)
+              : null,
+        ),
+    ],
     if (manageColony && s.economies.isNotEmpty) ...[
       _SectionTitle(tr('Economy weights')),
       for (final item in s.economies)

@@ -67,8 +67,13 @@ class EconomyWeights {
     if (id != null) {
       _links(station);
     }
+    // Rank the model before breakdown adds the journal correction.
+    secondaryEconomy = station.secondaryEconomyFrom(
+      _terms.entries.map((entry) => (entry.key, entry.value.total)),
+    );
   }
 
+  late final String? secondaryEconomy;
   final SystemMap map;
   final _bio = <int>{}, _geo = <int>{};
   late final _bodies = {
@@ -80,16 +85,7 @@ class EconomyWeights {
   final outgoing = <EconomyLink>[];
 
   List<EconomyTerm> breakdown(String journalKey, num share) {
-    final raw = journalKey
-        .replaceFirst(r'$economy_', '')
-        .replaceFirst(RegExp(r';$'), '')
-        .toLowerCase();
-    final key = switch (raw) {
-      'agri' => 'agriculture',
-      'high tech' => 'hightech',
-      _ => raw,
-    };
-    final terms = _terms[key];
+    final terms = _terms[economyKey(journalKey)];
     if (terms == null) return const [];
     final difference = share * 100.0 - terms.total;
     return [

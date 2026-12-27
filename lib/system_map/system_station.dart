@@ -1,5 +1,17 @@
 import 'package:edna/colonisation/facility_data.dart';
 
+String economyKey(String journalKey) {
+  final raw = journalKey
+      .replaceFirst(r'$economy_', '')
+      .replaceFirst(RegExp(r';$'), '')
+      .toLowerCase();
+  return switch (raw) {
+    'agri' => 'agriculture',
+    'high tech' => 'hightech',
+    _ => raw,
+  };
+}
+
 typedef LinkTie = ({
   List<SystemStation> rivals,
   SystemStation? receiver,
@@ -82,17 +94,26 @@ final class SystemStation {
 
   /// The journal names only the primary economy. Show a second one if
   /// exactly one other economy has the highest remaining positive weight.
-  String? get secondaryEconomy {
-    final primary = _data['economy'];
+  String? get secondaryEconomy =>
+      secondaryEconomyFrom(economies.map((e) => (e.key, e.share)));
+
+  String? secondaryEconomyFrom(Iterable<(String, num)> weights) {
+    final primary = _data['economy'] as String?;
     if (primary == null) return null;
+    final primaryKey = economyKey(primary);
     num weight = 0;
     String? secondary;
-    for (final item in economies) {
-      if (item.key == primary || item.share < weight) continue;
-      secondary = item.share == weight ? null : item.name;
-      weight = item.share;
+    for (final (name, share) in weights) {
+      final key = economyKey(name);
+      if (key == primaryKey || share < weight) continue;
+      secondary = share == weight ? null : key;
+      weight = share;
     }
-    return secondary;
+    if (secondary == null) return null;
+    for (final item in economies) {
+      if (economyKey(item.key) == secondary) return item.name;
+    }
+    return secondary == 'hightech' ? 'High Tech' : secondary;
   }
 
   bool get surface =>
