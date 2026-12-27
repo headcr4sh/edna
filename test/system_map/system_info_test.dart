@@ -262,7 +262,7 @@ void main() {
       expect(find.byType(SystemInfoDialog), findsOneWidget);
       expect(inPanel(ColonyStatsPanel, 'Beta'), findsOneWidget);
       final secondary = tester.widget<Text>(
-        find.text('Military (Agriculture)'),
+        find.text('Agriculture (Military)'),
       );
       expect(
         (secondary.textSpan! as TextSpan).children!.single.style?.color,

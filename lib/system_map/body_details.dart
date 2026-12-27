@@ -1561,7 +1561,7 @@ class _FactRow extends StatelessWidget {
                 children: [
                   if (comparison != null)
                     TextSpan(
-                      text: value.isEmpty ? comparison : ' ($comparison)',
+                      text: ' ($comparison)',
                       style: TextStyle(color: EdnaTheme.warn),
                     ),
                 ],
@@ -1815,6 +1815,7 @@ List<Widget> _stationFacts(
   );
   final reported = s.secondaryEconomy;
   final estimated = manageColony ? weights?.secondaryEconomy : null;
+  final secondary = estimated ?? reported;
   final services =
       s.services
           .map(
@@ -1862,12 +1863,12 @@ List<Widget> _stationFacts(
     if (s.economy case final name?) ...[
       _SectionTitle(tr('Economy')),
       _FactRow(tr('Primary economy'), label(name)),
-      if (reported != null || estimated != null)
+      if (secondary != null)
         _FactRow(
           tr('Secondary economy'),
-          reported == null ? '' : label(reported),
-          comparison: estimated != null && estimated != reported
-              ? label(estimated)
+          label(secondary),
+          comparison: reported != null && reported != secondary
+              ? label(reported)
               : null,
         ),
     ],
