@@ -1,6 +1,12 @@
 /// The German texts for colonisation.
 const Map<String, String> deColonisation = {
+  'Estimated economy': 'Geschätzte Wirtschaft',
+  'Estimated economy weights': 'Geschätzte Wirtschaftsgewichtung',
+  'Focus': 'Fokus',
   'Trade links': 'Handelsverbindungen',
+  'Future Strong Links': 'Künftige starke Verbindungen',
+  'Future Weak Links': 'Künftige schwache Verbindungen',
+  'Future colony contribution': 'Künftiger Beitrag zur Kolonie',
   'Outgoing Strong Links': 'Ausgehende starke Verbindungen',
   'Outgoing Weak Links': 'Ausgehende schwache Verbindungen',
   'Tourism': 'Tourismus',

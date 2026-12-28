@@ -1,4 +1,6 @@
+import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/economy_weights.dart';
+import 'package:edna/colonisation/facility_data.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/system_map/system_station.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -39,6 +41,39 @@ void main() {
     ),
     stations.first,
   );
+
+  test('planned port receives links only in the site preview', () {
+    final map = SystemMap(name: 'Example', stations: [bar]);
+    final depot = ConstructionDepot(
+      marketId: 55,
+      updated: DateTime.utc(2026),
+      plan: const FacilityData(type: 'Dodec', parentId: 1),
+    );
+    final model = EconomyWeights.forSite(map, depot);
+    expect(
+      model.estimates.firstWhere((e) => e.key == 'tourism').value.last.source,
+      bar.name,
+    );
+    expect(map.stations, [bar]);
+    expect(EconomyWeights.connections(map, const []), isEmpty);
+    final second = EconomyWeights.forSite(
+      SystemMap(name: 'Example', stations: [bar, port]),
+      depot,
+    );
+    expect(
+      second.estimates
+          .expand((e) => e.value)
+          .where((term) => term.source == bar.name),
+      isEmpty,
+    );
+  });
+
+  test('a primary tie leaves both ranks open but keeps estimated weights', () {
+    final model = weights([site(1, 'Outpost', subtype: 'Commercial')]);
+    expect(model.primaryEconomy, isNull);
+    expect(model.secondaryEconomy, isNull);
+    expect(model.estimates, hasLength(4));
+  });
 
   test('a link resolves a model tie independently of journal weights', () {
     final station = SystemStation.fromJson({

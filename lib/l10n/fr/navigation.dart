@@ -1,5 +1,6 @@
 /// French texts, see `tr`: the sections and pages of the navigation.
 const Map<String, String> frNavigation = {
+  "Copy name": "Copier le nom",
   "Apex Interstellar": "Apex Interstellar",
   "Autodock": "Amarrage automatique",
   "Black Market": "Marché noir",

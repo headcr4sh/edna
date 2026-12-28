@@ -1,5 +1,6 @@
 /// Spanish texts, see `tr`: the sections and pages of the navigation.
 const Map<String, String> esNavigation = {
+  "Copy name": "Copiar nombre",
   "Apex Interstellar": "Apex Interstellar",
   "Autodock": "Atraque automático",
   "Black Market": "Mercado negro",

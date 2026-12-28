@@ -29,6 +29,7 @@ import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/icarus_icons.dart';
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kSecondaryMouseButton;
+import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -67,6 +68,7 @@ Widget _panel({
   List<SystemStation>? stations,
   List<ConstructionDepot> sites = const [],
   bool manageColony = false,
+  bool colonising = false,
   List<SurveySystemSignal> carriers = const [],
   CarrierState? ownCarrier,
   bool star = true,
@@ -79,6 +81,7 @@ Widget _panel({
       ownCarrier: ownCarrier,
       sites: sites,
       manageColony: manageColony,
+      colonising: colonising,
       map: SystemMap(
         name: 'Test',
         address: address,
@@ -90,6 +93,171 @@ Widget _panel({
 );
 
 void main() {
+  testWidgets('copy the system, selected body or context menu target', (
+    tester,
+  ) async {
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await tester.pumpWidget(_panel());
+    await tester.pumpAndSettle();
+    final copy = find.byTooltip('Copy name');
+    await tester.tap(copy);
+    expect(copied, 'Test');
+    final star = find.byKey(const ValueKey('orbit-body-star-0'));
+    await tester.tap(star);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    await tester.tap(copy);
+    expect(copied, 'Test A');
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    for (final (target, name) in [
+      (star, 'Test A'),
+      (find.text('Enterprise'), 'Enterprise'),
+      (find.byKey(const ValueKey('orbit-station-123456789')), 'Enterprise'),
+    ]) {
+      copied = null;
+      await tester.tap(
+        target,
+        buttons: kSecondaryMouseButton,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Copy name'));
+      await tester.pumpAndSettle();
+      expect(copied, name);
+    }
+  });
+
+  testWidgets('construction displays future contributions and links', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _panel(
+        manageColony: true,
+        colonising: true,
+        stations: [
+          _station(11, 'Tower', {'station_type': 'Dodec', 'parent_body_id': 0}),
+          _station(12, 'Far Port', {
+            'station_type': 'Dodec',
+            'parent_body_id': 2,
+          }),
+        ],
+        sites: [
+          ConstructionDepot(
+            marketId: 55,
+            updated: DateTime.utc(2026),
+            station: 'Orbital Construction Site: Delta',
+            plan: const FacilityData(
+              type: 'Installation',
+              subtype: 'Space Bar',
+              parentId: 0,
+            ),
+          ),
+        ],
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Delta').first);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(seconds: 1));
+    for (final title in [
+      'Future Strong Links',
+      'Future Weak Links',
+      'Future colony contribution',
+    ]) {
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Text && w.data?.toLowerCase() == title.toLowerCase(),
+        ),
+        findsOneWidget,
+      );
+    }
+    expect(find.text('Tower (Tourism)'), findsOneWidget);
+    expect(find.text('Far Port (Tourism)'), findsOneWidget);
+  });
+
+  testWidgets('planned outpost uses plain economy headings', (tester) async {
+    await tester.pumpWidget(
+      _panel(
+        manageColony: true,
+        colonising: true,
+        stations: [],
+        sites: [
+          ConstructionDepot(
+            marketId: 55,
+            updated: DateTime.utc(2026),
+            station: 'Orbital Construction Site: Delta',
+            plan: const FacilityData(
+              type: 'Outpost',
+              subtype: 'Industrial',
+              parentId: 0,
+            ),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delta').first);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.text('ECONOMY'), findsOneWidget);
+    expect(find.text('ECONOMY WEIGHTS'), findsOneWidget);
+    expect(find.text('FUTURE COLONY CONTRIBUTION'), findsOneWidget);
+  });
+
+  testWidgets('a commercial outpost shows estimated weights before docking', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _panel(
+        manageColony: true,
+        colonising: true,
+        bodies: const [
+          _star,
+          SystemBody(
+            id: 2,
+            name: 'Test 2',
+            kind: BodyKind.planet,
+            subType: 'High metal content body',
+            parents: [BodyParent('Star', 0)],
+          ),
+        ],
+        stations: [
+          _station(7, 'Hartsfield Hub', {
+            'station_type': 'Outpost',
+            'subtype': 'Commercial',
+            'parent_body_id': 2,
+          }),
+          _station(8, 'Farm', {
+            'station_type': 'Installation',
+            'subtype': 'Space Farm',
+            'parent_body_id': 2,
+          }),
+        ],
+      ),
+    );
+    // Trade links animate continuously.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Hartsfield Hub').first);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Extraction'), findsNWidgets(2));
+    expect(find.text('Agriculture'), findsNWidgets(2));
+    expect(find.text('100%'), findsOneWidget);
+    expect(find.text('40%'), findsOneWidget);
+    expect(find.text('Unknown factors'), findsNothing);
+  });
+
   testWidgets('live target moves between a site and station at the same body', (
     tester,
   ) async {
@@ -860,6 +1028,41 @@ void main() {
         expect(edits.single['facility'], {'parentId': 2});
       },
     );
+
+    testWidgets('surface site preview fits the moon disc and stays centred', (
+      tester,
+    ) async {
+      final site = ConstructionDepot(
+        marketId: 55,
+        updated: DateTime.utc(2026),
+        station: 'Planetary Construction Site: Shao Hub',
+      );
+      await tester.pumpWidget(
+        _panel(bodies: bodies, stations: [], sites: [site]),
+      );
+      await tester.pumpAndSettle();
+      final glyph = find.descendant(
+        of: body(2),
+        matching: find.byType(BodyGlyph),
+      );
+      final mouse = await start(tester, 'Shao Hub');
+      await mouse.moveTo(tester.getCenter(glyph));
+      await tester.pumpAndSettle();
+      final diameter =
+          (tester.getTopRight(glyph) - tester.getTopLeft(glyph)).distance *
+          2 *
+          BodyGlyph.discRadius(BodyKind.planet, 1);
+      expect(
+        (tester.getCenter(previews) - tester.getCenter(glyph)).distance,
+        lessThan(.01),
+      );
+      expect(
+        (tester.getTopRight(previews) - tester.getTopLeft(previews)).distance,
+        lessThan(diameter),
+      );
+      await mouse.cancel();
+      await tester.pumpAndSettle();
+    });
 
     testWidgets('construction sites retain their plan on drop', (tester) async {
       final site = ConstructionDepot(

@@ -1,3 +1,5 @@
+import 'package:edna/colonisation/colonisation_tracker.dart'
+    show ConstructionDepot;
 import 'package:edna/colonisation/facility_data.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/system_map/system_body.dart';
@@ -32,7 +34,11 @@ extension EconomyTerms on List<EconomyTerm> {
 /// https://wiki.herzbube.ch/wiki/EDColonisation#Strong_and_weak_links
 /// https://github.com/njthomson/RavenColonialWeb/blob/main/src/economy-model2.ts
 class EconomyWeights {
-  EconomyWeights._network(this.map, Iterable<SurveyBody> survey) {
+  EconomyWeights._network(
+    this.map,
+    Iterable<SurveyBody> survey, {
+    this.planned,
+  }) {
     for (final body in survey) {
       if (body.bio > 0) _bio.add(body.id);
       if (body.hasGeology) _geo.add(body.id);
@@ -51,9 +57,31 @@ class EconomyWeights {
     Iterable<SurveyBody> survey = const [],
   ]) => EconomyWeights._network(map, survey).._calculate(station);
 
+  /// Preview one completed site without changing the map or its live links.
+  factory EconomyWeights.forSite(
+    SystemMap map,
+    ConstructionDepot site, [
+    Iterable<SurveyBody> survey = const [],
+  ]) {
+    final planned = SystemStation.fromJson({
+      'market_id': site.marketId,
+      'name': site.siteName ?? site.siteType,
+      'planned_type': site.plan.type,
+      'subtype': site.plan.subtype,
+      'layout': site.plan.layout,
+      'parent_body_id': site.parentId,
+      'primary_port': site.primaryPort ? 1 : 0,
+    });
+    return EconomyWeights._network(map, survey, planned: planned)
+      .._calculate(planned);
+  }
+
+  final SystemStation? planned;
+
   void _calculate(SystemStation station) {
     final id = station.parentId;
-    for (final base in _bases(station).entries) {
+    final bases = _bases(station);
+    for (final base in bases.entries) {
       final terms = _terms[base.key] = <EconomyTerm>[
         (reason: base.value.$1, points: base.value.$2.toDouble(), source: null),
       ];
@@ -68,11 +96,21 @@ class EconomyWeights {
       _links(station);
     }
     // Rank the model before breakdown adds the journal correction.
+    final totals = _terms.entries.map(
+      (entry) => (entry.key, entry.value.total),
+    );
+    // Links alone cannot identify the economy of an unclassified port.
+    primaryEconomy =
+        station.economy ??
+        (bases.isEmpty ? null : station.leadingEconomy(totals));
     secondaryEconomy = station.secondaryEconomyFrom(
-      _terms.entries.map((entry) => (entry.key, entry.value.total)),
+      totals,
+      estimatedPrimary: primaryEconomy,
     );
   }
 
+  Iterable<MapEntry<String, List<EconomyTerm>>> get estimates => _terms.entries;
+  late final String? primaryEconomy;
   late final String? secondaryEconomy;
   final SystemMap map;
   final _bio = <int>{}, _geo = <int>{};
@@ -96,23 +134,30 @@ class EconomyWeights {
   }
 
   Iterable<EconomyConnection> _connections([SystemStation? selected]) sync* {
+    final preview = planned;
+    final existing = preview == null
+        ? map.stations
+        : map.stations.where((s) => s.marketId != preview.marketId);
+    final stations = preview == null ? map.stations : [...existing, preview];
+    // An existing port precedes a new one of equal tier.
+    final contenders = preview?.primaryPort == true ? stations : existing;
     // A null receiver means a tie with no known construction order. Do not
     // fall back to the opposite layer when there is an unresolved tie.
     final ports = <(int, bool), SystemStation?>{};
-    for (final s in map.stations) {
+    for (final s in stations) {
       final tier = portTier(s.resolvedType);
       if (s.parentId == null || tier == null) continue;
       final key = (s.parentId!, isSurfaceFacility(s.resolvedType));
       if (tier > (portTier(ports[key]?.resolvedType) ?? 0)) ports[key] = s;
     }
     for (final key in ports.keys.toList()) {
-      final tie = ports[key]!.linkTie(map.stations, key.$1);
+      final tie = ports[key]!.linkTie(contenders, key.$1);
       if (tie != null) ports[key] = tie.receiver;
     }
     // The info panel only needs links touching the selected facility.
     for (final target in ports.values.whereType<SystemStation>()) {
       final sources = selected == null || target.marketId == selected.marketId
-          ? map.stations
+          ? stations
           : [selected];
       final id = target.parentId!;
       final surface = isSurfaceFacility(target.resolvedType);

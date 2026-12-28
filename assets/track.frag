@@ -7,7 +7,10 @@ layout(std140) uniform TrackInfo {
 void main() {
   // The ribbon extends one logical pixel past each edge. Integrate the
   // stroke over the pixel footprint even on targets without multisampling.
-  float offset = (v_texture_coords.x - 0.5) * track.stroke.y;
+  float across = track.stroke.z > 0.0
+      ? v_texture_coords.x / v_viewvector.z
+      : v_texture_coords.x - 0.5;
+  float offset = across * track.stroke.y;
   float pixel = max(fwidth(offset), 0.00001);
   float distanceToEdge = abs(offset) - 0.5 * track.stroke.x;
   float coverage = 1.0 - smoothstep(-0.65 * pixel, 0.65 * pixel, distanceToEdge);

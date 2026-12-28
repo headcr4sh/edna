@@ -1,6 +1,12 @@
 /// The Italian texts for colonisation.
 const Map<String, String> itColonisation = {
+  'Estimated economy': 'Economia stimata',
+  'Estimated economy weights': 'Pesi economici stimati',
+  'Focus': 'Focus',
   'Trade links': 'Collegamenti commerciali',
+  'Future Strong Links': 'Strong Links futuri',
+  'Future Weak Links': 'Weak Links futuri',
+  'Future colony contribution': 'Contributo futuro alla colonia',
   'Outgoing Strong Links': 'Strong Links in uscita',
   'Outgoing Weak Links': 'Weak Links in uscita',
   'Tourism': 'Tourism',

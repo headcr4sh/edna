@@ -1,5 +1,6 @@
 /// Italian texts, see `tr`: the sections and pages of the navigation.
 const Map<String, String> itNavigation = {
+  "Copy name": "Copia nome",
   "Apex Interstellar": "Apex Interstellar",
   "Autodock": "Autodock",
   "Black Market": "Black Market",

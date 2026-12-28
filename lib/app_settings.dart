@@ -39,6 +39,8 @@ final logger = Logger();
 
 enum OrreryAA { auto, none, fxaa, msaa }
 
+enum TradeLinkMode { off, focus, all }
+
 const _appLocaleKey = 'app.locale';
 const _appModeKey = 'app.mode';
 const _appJournalDirOverrideKey = 'app.journalDirOverride';
@@ -114,6 +116,7 @@ const _hudSchemeKey = 'hud.scheme';
 const _hudRememberedKey = 'hud.remembered';
 const _lastPageKey = 'navigation.lastPage';
 const _contentMaximizedKey = 'navigation.contentMaximized';
+const _tradeLinkModeKey = 'colonisation.tradeLinkMode';
 const _shoppingSystemKey = 'colonisation.shoppingSystem';
 const _pilotActivityKey = 'navigation.activity';
 const _mcpTokenKey = 'mcp.token';
@@ -942,6 +945,19 @@ class EdnaAppSettings with ChangeNotifier {
   set contentMaximized(bool maximized) {
     if (!_isInitialized || maximized == contentMaximized) return;
     unawaited(_preferences.setBool(_contentMaximizedKey, maximized));
+  }
+
+  TradeLinkMode get tradeLinkMode =>
+      (_isInitialized
+          ? TradeLinkMode.values.asNameMap()[_preferences.getString(
+              _tradeLinkModeKey,
+            )]
+          : null) ??
+      TradeLinkMode.focus;
+
+  set tradeLinkMode(TradeLinkMode mode) {
+    if (!_isInitialized || mode == tradeLinkMode) return;
+    unawaited(_preferences.setString(_tradeLinkModeKey, mode.name));
   }
 
   /// Local shopping filter: current map, all sites or a named system.

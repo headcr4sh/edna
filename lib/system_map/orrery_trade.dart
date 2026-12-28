@@ -32,6 +32,15 @@ final class TradeCurve {
   final bool strong;
   double get width => strong ? 2.8 : 1.6;
 
+  // A link may have a tangent arc at either end. All pieces share one pulse.
+  double _offset = 0, _span = 1;
+  double phaseAt(double t) => _offset + t * _span;
+  double get _length {
+    if (sweep != 0) return sweep.abs() * math.sqrt(x.dot(x));
+    final chord = x + z;
+    return math.sqrt(chord.dot(chord));
+  }
+
   OrbitPoint at(double t) {
     if (sweep == 0) return origin + x * t + z * (t * t);
     final r = 1 + bow * t * (1 - t);
@@ -135,14 +144,42 @@ List<TradeCurve> _tradeCurves(OrreryScene scene) {
             (side.dot(side) < .01 * delta.dot(delta)
                 ? delta.crossTrade(a.host.equator.p)
                 : side) *
-            (.35 + i * .12);
+            // Only separate parallel lanes. A single interplanetary link
+            // should approach along the line between the two stations.
+            ((i - (entry.value.length - 1) * .5) * .06);
         final control = (a.point + b.point) * .5 + bend;
-        final start = _exit(scene, result, a, control, color, false);
-        final end = _exit(scene, result, b, control, color, true);
+        final (start, departure) = _exit(scene, a, control, color, false);
+        final (end, arrival) = _exit(scene, b, control, color, true);
         final tangent = (control - start) * 2;
-        result.add(
-          TradeCurve(start, tangent, end - start - tangent, 0, 0, color, local),
+        final crossing = TradeCurve(
+          start,
+          tangent,
+          end - start - tangent,
+          0,
+          0,
+          color,
+          local,
         );
+        if (departure == null && arrival == null) {
+          result.add(crossing);
+          continue;
+        }
+        final first = departure?._length ?? 0;
+        final last = arrival?._length ?? 0;
+        final total = first + crossing._length + last;
+        if (total <= 0) continue;
+        if (departure != null) {
+          departure._span = first / total;
+          result.add(departure);
+        }
+        crossing._offset = first / total;
+        crossing._span = 1 - crossing._offset - last / total;
+        result.add(crossing);
+        if (arrival != null) {
+          arrival._offset = 1 - last / total;
+          arrival._span = last / total;
+          result.add(arrival);
+        }
       }
     }
   }
@@ -157,9 +194,8 @@ extension on OrbitPoint {
 
 // Leave a far-side station along its orbit sphere until the line to the
 // control point is tangent. The same construction runs backwards on arrival.
-OrbitPoint _exit(
+(OrbitPoint, TradeCurve?) _exit(
   OrreryScene scene,
-  List<TradeCurve> curves,
   _Endpoint end,
   OrbitPoint control,
   Color color,
@@ -168,19 +204,19 @@ OrbitPoint _exit(
   final center = scene.positions[end.host]!;
   final toward = control - center;
   final distance = math.sqrt(toward.dot(toward));
-  if (distance == 0) return end.point;
+  if (distance == 0) return (end.point, null);
   final direction = toward * (1 / distance);
   if (end.angle == null) {
     final r = end.host.body.physicalRadiusKm ?? 0;
-    if (!r.isFinite || r <= 0) return center;
-    return center + direction * math.min(r, distance);
+    if (!r.isFinite || r <= 0) return (center, null);
+    return (center + direction * math.min(r, distance), null);
   }
   final x = end.point - center;
   final r = math.sqrt(x.dot(x));
   final radial = x * (1 / r);
   final cosine = radial.dot(direction).clamp(-1.0, 1.0);
   final limit = (r / distance).clamp(0.0, 1.0);
-  if (cosine >= limit) return end.point;
+  if (cosine >= limit) return (end.point, null);
   final sweep = math.acos(cosine) - math.acos(limit);
   final perpendicular = direction - radial * cosine;
   final z =
@@ -190,12 +226,12 @@ OrbitPoint _exit(
       r;
   final out = x * math.cos(sweep) + z * math.sin(sweep);
   final tangent = z * math.cos(sweep) - x * math.sin(sweep);
-  curves.add(
+  return (
+    center + out,
     reverse
         ? TradeCurve(center, out, tangent, -sweep, 0, color, false)
         : TradeCurve(center, x, z, sweep, 0, color, false),
   );
-  return center + out;
 }
 
 // Canvas fallback for devices without a depth buffer.
@@ -218,7 +254,7 @@ void _paintTradeCurves(Canvas canvas, OrreryScene scene) {
           clipViewport: false,
         );
         if (p != null && scene.visibleTo(p, scene.view.depth(middle))) {
-          final phase = (t - (scene.flow?.value ?? 0)) % 1;
+          final phase = (curve.phaseAt(t) - (scene.flow?.value ?? 0)) % 1;
           paint.color = curve.color.withValues(
             alpha: .35 + .65 * phase * phase,
           );

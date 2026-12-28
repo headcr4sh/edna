@@ -1,5 +1,58 @@
 part of 'system_orbits.dart';
 
+extension on TradeLinkMode {
+  TradeLinkMode get next =>
+      TradeLinkMode.values[(index + 1) % TradeLinkMode.values.length];
+
+  String get label => switch (this) {
+    TradeLinkMode.off => tr('Off'),
+    TradeLinkMode.focus => tr('Focus'),
+    TradeLinkMode.all => tr('All'),
+  };
+
+  List<EconomyConnection> visible(
+    List<EconomyConnection> links,
+    Set<int> ids,
+  ) => switch (this) {
+    TradeLinkMode.off => const [],
+    TradeLinkMode.all => links,
+    TradeLinkMode.focus => [
+      for (final link in links)
+        if (ids.contains(link.source.marketId) ||
+            ids.contains(link.target.marketId))
+          link,
+    ],
+  };
+}
+
+class _TradeArrows extends CustomPainter {
+  const _TradeArrows(this.mode);
+  final TradeLinkMode mode;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    final arrow = Path()
+      ..moveTo(3, 0)
+      ..lineTo(21, 0)
+      ..moveTo(16, -5)
+      ..lineTo(21, 0)
+      ..lineTo(16, 5);
+    void drawArrow(double y, bool active) {
+      paint.color = active ? Colors.white : EdnaTheme.orange;
+      canvas.drawPath(arrow.shift(Offset(0, y)), paint);
+    }
+
+    drawArrow(7, mode != TradeLinkMode.off);
+    drawArrow(17, mode == TradeLinkMode.all);
+  }
+
+  @override
+  bool shouldRepaint(_TradeArrows old) => old.mode != mode;
+}
+
 typedef _Anchor = ({Offset center, double radius});
 
 Widget _tradeLayer(

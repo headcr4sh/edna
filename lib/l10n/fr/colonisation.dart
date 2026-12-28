@@ -1,6 +1,12 @@
 /// The French texts for colonisation.
 const Map<String, String> frColonisation = {
+  'Estimated economy': 'Économie estimée',
+  'Estimated economy weights': 'Pondérations économiques estimées',
+  'Focus': 'Ciblage',
   'Trade links': 'Liaisons commerciales',
+  'Future Strong Links': 'Liens forts à venir',
+  'Future Weak Links': 'Liens faibles à venir',
+  'Future colony contribution': 'Contribution future à la colonie',
   'Outgoing Strong Links': 'Liens forts sortants',
   'Outgoing Weak Links': 'Liens faibles sortants',
   'Tourism': 'Tourisme',

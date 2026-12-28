@@ -221,9 +221,10 @@ void main() {
       );
       await tester.pump();
       final flow = find.byKey(const ValueKey('trade-flow'));
-      expect(flow, findsOneWidget);
+      await tester.tap(find.byTooltip('Trade links · Focus'));
       await tester.pump(const Duration(milliseconds: 100));
-      await tester.tap(find.byTooltip('Trade links'));
+      expect(flow, findsOneWidget);
+      await tester.tap(find.byTooltip('Trade links · All'));
       await tester.pumpAndSettle();
       expect(flow, findsNothing);
       Future<void> tap(Finder f) async {

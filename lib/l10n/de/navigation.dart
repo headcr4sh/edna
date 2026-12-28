@@ -1,5 +1,6 @@
 /// German texts, see `tr`: the sections and pages of the navigation.
 const Map<String, String> deNavigation = {
+  "Copy name": "Namen kopieren",
   "Apex Interstellar": "Apex Interstellar",
   "Autodock": "Automatisches Andocken",
   "Black Market": "Schwarzmarkt",

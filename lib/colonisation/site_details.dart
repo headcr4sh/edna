@@ -45,9 +45,11 @@ class SiteDetails extends StatelessWidget {
     super.key,
     required this.bodies,
     required this.manageColony,
+    this.forecast = const [],
   });
   final List<SystemBody> bodies;
   final bool manageColony;
+  final List<Widget> forecast;
   final ConstructionDepot site;
 
   static Future<void> remove(
@@ -151,6 +153,7 @@ class SiteDetails extends StatelessWidget {
             ],
           ),
         ],
+        ...forecast,
         const Divider(),
         Align(
           alignment: Alignment.centerRight,

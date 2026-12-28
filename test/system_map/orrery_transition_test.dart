@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:edna/app_settings.dart' show EdnaAppSettings, TradeLinkMode;
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/galaxy_map/view/navigation.dart';
 import 'package:edna/player_journal/status.dart';
@@ -72,45 +73,73 @@ void main() {
   testWidgets('trade links follow the mode and share one visibility toggle', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: SystemBodiesPanel(
-          colonising: true,
-          map: SystemMap(
-            name: 'Test',
-            bodies: [_star, _planet(1)],
-            stations: [
-              SystemStation.fromJson({
-                'name': 'Dock',
-                'market_id': 1,
-                'parent_body_id': 0,
-                'station_type': 'Dodec',
-              }),
-              SystemStation.fromJson({
-                'name': 'Bar',
-                'market_id': 2,
-                'parent_body_id': 1,
-                'station_type': 'Installation',
-                'subtype': 'Space Bar',
-              }),
-            ],
-          ),
+    final settings = await EdnaAppSettings().initialize();
+    addTearDown(() => settings.tradeLinkMode = TradeLinkMode.focus);
+    final panel = MaterialApp(
+      home: SystemBodiesPanel(
+        colonising: true,
+        map: SystemMap(
+          name: 'Test',
+          bodies: [_star, _planet(1)],
+          stations: [
+            SystemStation.fromJson({
+              'name': 'Dock',
+              'market_id': 1,
+              'parent_body_id': 0,
+              'station_type': 'Dodec',
+            }),
+            SystemStation.fromJson({
+              'name': 'Bar',
+              'market_id': 2,
+              'parent_body_id': 1,
+              'station_type': 'Installation',
+              'subtype': 'Space Bar',
+            }),
+            SystemStation.fromJson({
+              'name': 'Farm',
+              'market_id': 3,
+              'parent_body_id': 1,
+              'station_type': 'Installation',
+              'subtype': 'Space Farm',
+            }),
+          ],
         ),
       ),
     );
+    await tester.pumpWidget(panel);
     await tester.pump();
     final flow = find.byKey(const ValueKey('trade-flow'));
-    expect(flow, findsOneWidget);
-    final toggle = find.byTooltip('Trade links');
-    await tester.tap(toggle);
+    expect(find.byTooltip('Trade links · Focus'), findsOneWidget);
+    expect(flow, findsNothing);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer();
+    await mouse.moveTo(tester.getCenter(find.text('Dock').first));
     await tester.pump();
+    expect(flow, findsOneWidget);
+    await mouse.removePointer();
+    await tester.pump();
+    expect(flow, findsNothing);
+    await tester.tap(find.text('Bar').first);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(seconds: 1));
+    expect(flow, findsOneWidget);
     await tester.tap(find.byTooltip('Orrery'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 2));
-    expect(_scene(tester).tradeCurves, isEmpty);
-    await tester.tap(toggle);
-    await tester.pump();
     expect(_scene(tester).tradeCurves.single.strong, isFalse);
+    await tester.tap(find.byTooltip('Trade links · Focus'));
+    await tester.pump();
+    expect(_scene(tester).tradeCurves, hasLength(2));
+    await tester.tap(find.byTooltip('Trade links · All'));
+    await tester.pump();
+    expect(_scene(tester).tradeCurves, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(panel);
+    await tester.pump();
+    expect(find.byTooltip('Trade links · Off'), findsOneWidget);
+    await tester.tap(find.byTooltip('Trade links · Off'));
+    await tester.pump();
+    expect(settings.tradeLinkMode, TradeLinkMode.focus);
   });
 
   testWidgets(
@@ -915,7 +944,8 @@ void main() {
     Offset center(String name) => tester.getCenter(find.byTooltip(name));
     final fit = center('Fit system');
     final options = center('Exploration options');
-    final slot = options - fit;
+    final copy = center('Copy name');
+    final slot = copy - fit;
     for (final mode in ['Orrery', 'System Map']) {
       await tester.tap(find.byTooltip(mode));
       await tester.pump();
@@ -928,8 +958,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(center('Fit system'), fit);
       if (mode == 'Orrery') {
-        expect(center('View from above'), options);
-        expect(center('Focus on a body'), options + slot);
+        expect(center('View from above'), copy);
+        expect(center('Focus on a body'), copy + slot);
+        expect(center('Copy name'), copy + slot * 2);
         expect(center('Exploration options'), options + slot * 2);
       } else {
         expect(center('Exploration options'), options);

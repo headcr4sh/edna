@@ -47,6 +47,7 @@ class SystemOrbits extends StatefulWidget {
     this.markers = const BodyMarkers(),
     this.facilities = const {},
     this.tradeLinks = const [],
+    this.linkFocus = const {},
     this.draggingFacility = false,
     this.surfaceFacilities = const {},
     this.surfaceHighlights = const {},
@@ -83,6 +84,7 @@ class SystemOrbits extends StatefulWidget {
   final Iterable<SystemBody> bodies;
   final Map<int, List<FacilityMarker>> facilities;
   final List<EconomyConnection> tradeLinks;
+  final Set<int> linkFocus;
   final bool draggingFacility;
   final Map<int, List<FacilityMarker>> surfaceFacilities;
   final Map<int, Color> surfaceHighlights;
@@ -106,7 +108,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
     with TickerProviderStateMixin {
   OrreryRenderer? _renderer;
   bool _rendererReady = false;
-  bool _showLinks = true;
+  TradeLinkMode _tradeMode = EdnaAppSettings().tradeLinkMode;
 
   void _prepareMarkers() {
     _rendererReady =
@@ -353,6 +355,9 @@ class _SystemOrbitsState extends State<SystemOrbits>
 
   @override
   Widget build(final BuildContext context) {
+    final links = widget.draggingFacility
+        ? const <EconomyConnection>[]
+        : _tradeMode.visible(widget.tradeLinks, widget.linkFocus);
     final bodies = widget.bodies
         .where(
           (final body) =>
@@ -506,20 +511,29 @@ class _SystemOrbitsState extends State<SystemOrbits>
                   in layout.cells.entries)
                 if (surfacePreview[node.body.id] case final marker?)
                   Positioned.fromRect(
-                    rect: Rect.fromCenter(
-                      center:
-                          cell +
-                          const Offset(-.7, -.7) * layout.tiles[node]!.radius,
-                      width: FacilityMarker.iconSize + 4,
-                      height: FacilityMarker.iconSize + 4,
+                    rect: Rect.fromCircle(
+                      center: cell,
+                      radius: math.min(
+                        BodyGlyph.discRadius(
+                              node.body.kind,
+                              layout.tiles[node]!.size,
+                            ) *
+                            .9,
+                        (FacilityMarker.iconSize + 4) * _facilityScale / 2,
+                      ),
                     ),
                     child: IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: const BoxDecoration(
-                          color: EdnaTheme.bgBlack,
-                          shape: BoxShape.circle,
+                      child: FittedBox(
+                        child: SizedBox.square(
+                          dimension: FacilityMarker.iconSize + 4,
+                          child: DecoratedBox(
+                            decoration: const BoxDecoration(
+                              color: EdnaTheme.bgBlack,
+                              shape: BoxShape.circle,
+                            ),
+                            child: marker,
+                          ),
                         ),
-                        child: marker,
                       ),
                     ),
                   ),
@@ -621,9 +635,9 @@ class _SystemOrbitsState extends State<SystemOrbits>
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-                          if (_linksVisible && t == 0)
+                          if (links.isNotEmpty && t == 0)
                             _tradeLayer(
-                              widget.tradeLinks,
+                              links,
                               layout,
                               pose,
                               size,
@@ -700,7 +714,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
               orrerySelected: widget.orrery,
               onModeChanged: widget.onModeChanged,
               extraTools: _tools,
-              tradeLinks: _linksVisible ? widget.tradeLinks : const [],
+              tradeLinks: links,
               diagram: {
                 for (final MapEntry(key: node, value: cell)
                     in layout.cells.entries)
@@ -788,18 +802,20 @@ class _SystemOrbitsState extends State<SystemOrbits>
     _moveTo(_fit);
   }
 
-  bool get _linksVisible =>
-      _showLinks && widget.tradeLinks.isNotEmpty && !widget.draggingFacility;
-
   List<Widget> get _tools => [
+    MapCopyButton(widget.system),
     ...widget.extraTools,
     if (widget.tradeLinks.isNotEmpty)
       IconButton(
-        tooltip: tr('Trade links'),
-        icon: const Icon(Icons.multiple_stop),
-        selectedIcon: const Icon(Icons.multiple_stop, color: Colors.white),
-        isSelected: _showLinks,
-        onPressed: () => setState(() => _showLinks = !_showLinks),
+        tooltip: "${tr('Trade links')} · ${_tradeMode.label}",
+        icon: CustomPaint(
+          size: const Size.square(24),
+          painter: _TradeArrows(_tradeMode),
+        ),
+        onPressed: () {
+          setState(() => _tradeMode = _tradeMode.next);
+          EdnaAppSettings().tradeLinkMode = _tradeMode;
+        },
       ),
   ];
 

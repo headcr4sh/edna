@@ -97,23 +97,29 @@ final class SystemStation {
   String? get secondaryEconomy =>
       secondaryEconomyFrom(economies.map((e) => (e.key, e.share)));
 
-  String? secondaryEconomyFrom(Iterable<(String, num)> weights) {
-    final primary = _data['economy'] as String?;
-    if (primary == null) return null;
-    final primaryKey = economyKey(primary);
+  String? secondaryEconomyFrom(
+    Iterable<(String, num)> weights, {
+    String? estimatedPrimary,
+  }) {
+    final primary = _data['economy'] as String? ?? estimatedPrimary;
+    return primary == null ? null : leadingEconomy(weights, excluding: primary);
+  }
+
+  String? leadingEconomy(Iterable<(String, num)> weights, {String? excluding}) {
+    final primaryKey = excluding == null ? null : economyKey(excluding);
     num weight = 0;
-    String? secondary;
+    String? winner;
     for (final (name, share) in weights) {
       final key = economyKey(name);
       if (key == primaryKey || share < weight) continue;
-      secondary = share == weight ? null : key;
+      winner = share == weight ? null : key;
       weight = share;
     }
-    if (secondary == null) return null;
+    if (winner == null) return null;
     for (final item in economies) {
-      if (economyKey(item.key) == secondary) return item.name;
+      if (economyKey(item.key) == winner) return item.name;
     }
-    return secondary == 'hightech' ? 'High Tech' : secondary;
+    return winner == 'hightech' ? 'High Tech' : winner;
   }
 
   bool get surface =>

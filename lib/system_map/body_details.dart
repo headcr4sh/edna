@@ -28,7 +28,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart'
     show kDoubleTapTimeout, kDoubleTapTouchSlop;
 import 'package:flutter/services.dart'
-    show BrowserContextMenu, LogicalKeyboardKey;
+    show BrowserContextMenu, Clipboard, ClipboardData, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 final _gasGiantClass = RegExp(
@@ -90,6 +90,25 @@ final class BodyRequest {
 typedef _BodyTap = ({Object source, TapUpDetails up});
 
 typedef _Hover = ({Object source, SystemBody body});
+
+Future<void> _copyName(String name) =>
+    Clipboard.setData(ClipboardData(text: name));
+
+class MapCopyButton extends StatelessWidget {
+  const MapCopyButton(this.system, {super.key});
+
+  final String system;
+
+  @override
+  Widget build(BuildContext context) {
+    final body = BodyDetailsOverlay.selectionOf(context)?.body;
+    return IconButton(
+      tooltip: tr('Copy name'),
+      icon: const Icon(Icons.copy),
+      onPressed: () => _copyName(body?.name ?? system),
+    );
+  }
+}
 
 /// Only rebuild the affected tiles and rows when crossing a busy system.
 class _SelectionScope extends InheritedModel<Object> {
@@ -673,6 +692,13 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
         ],
       ),
     );
+    final name =
+        body?.body.name ??
+        station?.name ??
+        site?.siteName ??
+        (carrier != null && carrier.name.isNotEmpty
+            ? carrier.name
+            : carrier?.callsign);
     final items = <PopupMenuEntry<VoidCallback>>[
       if (carrier != null)
         item(Icons.info_outline, tr('Details'), () {
@@ -682,6 +708,8 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
         }),
       if (focus != null)
         item(Icons.center_focus_strong, tr('Focus in Orrery'), focus),
+      if (name != null && name.isNotEmpty)
+        item(Icons.copy, tr('Copy name'), () => _copyName(name)),
       if (site != null && site.active)
         item(
           site.enabled ? Icons.pause : Icons.play_arrow,
@@ -756,6 +784,9 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
       final name = site.siteName ?? tr(site.siteType);
       return _BodyCard(
         bookmarks: _facilityBookmarks(null, site),
+        weights: widget.manageColony && site.plan.type != null
+            ? EconomyWeights.forSite(widget.map, site, widget.surveyBodies)
+            : null,
         manageColony: widget.manageColony,
         bodies: widget.map.bodies,
         name: name,
@@ -1198,6 +1229,15 @@ class _BodyCardState extends State<_BodyCard> {
                 else if (widget.site case final site?)
                   SiteDetails(
                     site,
+                    forecast: [
+                      if (widget.weights?.planned case final planned?)
+                        ..._economyFacts(
+                          planned,
+                          widget.manageColony,
+                          widget.weights,
+                          future: true,
+                        ),
+                    ],
                     bodies: widget.bodies,
                     manageColony: widget.manageColony,
                   )
@@ -1630,7 +1670,8 @@ class _ExpandableFactState extends State<_ExpandableFact> {
 }
 
 class StationContributions extends StatelessWidget {
-  const StationContributions(this.station, {super.key});
+  const StationContributions(this.station, {super.key, this.future = false});
+  final bool future;
   final SystemStation station;
 
   @override
@@ -1641,7 +1682,9 @@ class StationContributions extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SectionTitle(tr('Colony contribution')),
+        _SectionTitle(
+          future ? tr('Future colony contribution') : tr('Colony contribution'),
+        ),
         for (final entry in rows) _contribution(entry.key, entry.value.single),
       ],
     );
@@ -1669,12 +1712,21 @@ class StationContributions extends StatelessWidget {
   }
 }
 
-Iterable<Widget> _outgoingLinks(List<EconomyLink> links) sync* {
+Iterable<Widget> _outgoingLinks(
+  List<EconomyLink> links, {
+  required bool future,
+}) sync* {
   bool? previous;
   for (final link in links) {
     if (previous != link.strong) {
       yield _SectionTitle(
-        link.strong ? tr('Outgoing Strong Links') : tr('Outgoing Weak Links'),
+        future
+            ? (link.strong
+                  ? tr('Future Strong Links')
+                  : tr('Future Weak Links'))
+            : (link.strong
+                  ? tr('Outgoing Strong Links')
+                  : tr('Outgoing Weak Links')),
       );
       previous = link.strong;
     }
@@ -1796,6 +1848,66 @@ final _stationServiceNames = {
   'searchrescue': 'Search and Rescue',
 };
 
+List<Widget> _economyFacts(
+  SystemStation s,
+  bool manageColony,
+  EconomyWeights? weights, {
+  bool future = false,
+}) {
+  String label(String text) => tr(
+    _propertyName(
+      text
+          .replaceFirst(RegExp(r'^\$economy_'), '')
+          .replaceFirst(RegExp(r';$'), ''),
+    ),
+  );
+  final model = manageColony ? weights : null;
+  final primary = s.economy ?? model?.primaryEconomy;
+  final reported = s.secondaryEconomy;
+  final estimated = model?.secondaryEconomy;
+  final secondary = estimated ?? reported;
+  return [
+    if (primary != null) ...[
+      _SectionTitle(
+        future || s.economy != null ? tr('Economy') : tr('Estimated economy'),
+      ),
+      _FactRow(tr('Primary economy'), label(primary)),
+      if (secondary != null)
+        _FactRow(
+          tr('Secondary economy'),
+          label(secondary),
+          comparison: reported != null && reported != secondary
+              ? label(reported)
+              : null,
+        ),
+    ],
+    if (manageColony && s.economies.isNotEmpty) ...[
+      _SectionTitle(tr('Economy weights')),
+      for (final item in s.economies)
+        _weightRow(
+          ValueKey((s.marketId, item.key)),
+          label(item.name),
+          item.share,
+          weights?.breakdown(item.key, item.share),
+        ),
+    ] else if (model != null && model.estimates.isNotEmpty) ...[
+      _SectionTitle(
+        future ? tr('Economy weights') : tr('Estimated economy weights'),
+      ),
+      for (final entry in model.estimates)
+        _ExpandableFact(
+          label(entry.key == 'hightech' ? 'High Tech' : entry.key),
+          '${_number(entry.value.total)}%',
+          _weightDetails(entry.value),
+          key: ValueKey((s.marketId, entry.key)),
+        ),
+    ],
+    if (manageColony)
+      StationContributions(s, future: future, key: ValueKey(s.marketId)),
+    if (weights != null) ..._outgoingLinks(weights.outgoing, future: future),
+  ];
+}
+
 List<Widget> _stationFacts(
   BuildContext context,
   SystemStation s,
@@ -1806,16 +1918,6 @@ List<Widget> _stationFacts(
   bool editClassification,
   EconomyWeights? weights,
 ) {
-  String label(String text) => tr(
-    _propertyName(
-      text
-          .replaceFirst(RegExp(r'^\$economy_'), '')
-          .replaceFirst(RegExp(r';$'), ''),
-    ),
-  );
-  final reported = s.secondaryEconomy;
-  final estimated = manageColony ? weights?.secondaryEconomy : null;
-  final secondary = estimated ?? reported;
   final services =
       s.services
           .map(
@@ -1860,30 +1962,7 @@ List<Widget> _stationFacts(
         if (s.large case final n? when n > 0) (tr('Large'), '$n'),
       ],
     ),
-    if (s.economy case final name?) ...[
-      _SectionTitle(tr('Economy')),
-      _FactRow(tr('Primary economy'), label(name)),
-      if (secondary != null)
-        _FactRow(
-          tr('Secondary economy'),
-          label(secondary),
-          comparison: reported != null && reported != secondary
-              ? label(reported)
-              : null,
-        ),
-    ],
-    if (manageColony && s.economies.isNotEmpty) ...[
-      _SectionTitle(tr('Economy weights')),
-      for (final item in s.economies)
-        _weightRow(
-          ValueKey((s.marketId, item.key)),
-          label(item.name),
-          item.share,
-          weights?.breakdown(item.key, item.share),
-        ),
-    ],
-    if (manageColony) StationContributions(s, key: ValueKey(s.marketId)),
-    if (weights != null) ..._outgoingLinks(weights.outgoing),
+    ..._economyFacts(s, manageColony, weights),
     if (services.isNotEmpty) ...[
       _SectionTitle(tr('Station services')),
       Text(

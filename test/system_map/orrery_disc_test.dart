@@ -332,8 +332,16 @@ void main() {
       );
       expect(scene.tradeCurves, hasLength(3));
       final departure = scene.tradeCurves.first;
-      final arrival = scene.tradeCurves[1];
-      final crossing = scene.tradeCurves.last;
+      final crossing = scene.tradeCurves[1];
+      final arrival = scene.tradeCurves.last;
+      expect(departure.phaseAt(0), 0);
+      expect(departure.phaseAt(1), closeTo(crossing.phaseAt(0), 1e-10));
+      expect(crossing.phaseAt(1), closeTo(arrival.phaseAt(0), 1e-10));
+      expect(arrival.phaseAt(1), closeTo(1, 1e-10));
+      final control = crossing.origin + crossing.x * .5;
+      final midpoint = (departure.at(0) + arrival.at(1)) * .5;
+      final bend = control - midpoint;
+      expect(bend.dot(bend), lessThan(.000001));
       expect(departure.sweep, isPositive);
       expect(arrival.sweep, isNegative);
       expect(crossing.at(0), departure.at(1));

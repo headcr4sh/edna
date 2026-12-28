@@ -741,8 +741,8 @@ final class OrreryRenderer {
             ..[3] = 1
             ..[4] = arc.width
             ..[5] = arc.width * 5
-            ..[6] = 1
-            ..[7] = frame.flow?.value ?? 0,
+            ..[6] = arc._span
+            ..[7] = (frame.flow?.value ?? 0) - arc._offset,
         );
       }
       for (final slot in markers) {

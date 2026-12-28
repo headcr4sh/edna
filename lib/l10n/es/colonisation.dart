@@ -1,6 +1,12 @@
 /// The Spanish texts for colonisation.
 const Map<String, String> esColonisation = {
+  'Estimated economy': 'Economía estimada',
+  'Estimated economy weights': 'Pesos económicos estimados',
+  'Focus': 'Enfoque',
   'Trade links': 'Enlaces comerciales',
+  'Future Strong Links': 'Vínculos fuertes futuros',
+  'Future Weak Links': 'Vínculos débiles futuros',
+  'Future colony contribution': 'Contribución futura a la colonia',
   'Outgoing Strong Links': 'Vínculos fuertes salientes',
   'Outgoing Weak Links': 'Vínculos débiles salientes',
   'Tourism': 'Turismo',

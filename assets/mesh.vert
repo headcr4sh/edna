@@ -41,7 +41,9 @@ void main(){
     vec2 perpendicular=vec2(-t.y,t.x)/max(length(t),1e-12);
     xy+=perpendicular*vertex.w*frame.viewport.z*w/frame.viewport.xy;
     v_texture_coords.x=.5+.5*vertex.w;
-    if(trade) v_texture_coords.y=vertex.x;
+    // Cancel perspective interpolation across the screen-space ribbon.
+    // The along-track parameter still interpolates in world space.
+    if(trade) v_texture_coords=vec2(.5*vertex.w*w, vertex.x);
   }
   // Reversed infinite projection. Near is measured in focus distances.
   float z=ortho?.5+p.z*.25: -frame.viewport.w;

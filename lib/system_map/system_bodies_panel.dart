@@ -196,6 +196,7 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
       Map<int, List<FacilityMarker>> facilities,
       Map<int, List<FacilityMarker>> surfaceFacilities,
       Map<int, Color> surfaceHighlights,
+      int? selectedStation,
     ) => _Overlays(
       toolbar: toolbar,
       verticalPadding: widget.contentPadding.vertical,
@@ -213,6 +214,7 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
                 bodies: map.bodies,
                 facilities: facilities,
                 tradeLinks: links,
+                linkFocus: {?selectedStation, ?_hovered},
                 draggingFacility: _dragging,
                 surfaceFacilities: surfaceFacilities,
                 surfaceHighlights: surfaceHighlights,
@@ -408,6 +410,7 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
                                   facilities,
                                   surfaceFacilities,
                                   surfaceHighlights,
+                                  selected?.marketId,
                                 ),
                                 if (widget.info case final info?)
                                   TweenAnimationBuilder<double>(
