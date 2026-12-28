@@ -71,7 +71,7 @@ import 'package:edna/codex/codex_log.dart' show CodexLog, CodexTracker;
 import 'package:edna/galaxy_map/planned_route.dart';
 import 'package:edna/galaxy_map/system_address.dart' show parseSystemAddress;
 import 'package:edna/camera/gallery.dart'
-    show GalleryEntry, picturesDirectory, scanGallery;
+    show GalleryEntry, GalleryWatcher, picturesDirectory, scanGallery;
 import 'package:edna/camera/screenshot_converter.dart';
 import 'package:edna/camera/screenshot_metadata.dart' show describeScreenshot;
 import 'package:edna/news/local_news.dart'
@@ -673,7 +673,14 @@ class SessionStorage with ChangeNotifier {
   }
 
   late final screenshots = ScreenshotConverter(refresh: refreshGallery);
+  GalleryWatcher? _galleryWatcher;
   int _galleryScan = 0;
+
+  void _stopGallery() {
+    _galleryScan++;
+    _galleryWatcher?.dispose();
+    _galleryWatcher = null;
+  }
 
   /// The photos of the game, the newest first: found in the pictures directory
   /// of this machine, and from the server on clients - the `gallery` block of
@@ -701,10 +708,9 @@ class SessionStorage with ChangeNotifier {
       }
       // Local file identities can change even if the public metadata is
       // identical. scanGallery reuses the entries of unchanged files.
-      if (!listEquals(gallery, found)) {
-        _galleryJson = null;
-        gallery = found;
-      }
+      if (listEquals(gallery, found)) return;
+      _galleryJson = null;
+      gallery = found;
     } on FileSystemException catch (error) {
       app.log(
         'Could not refresh the gallery',
@@ -1911,7 +1917,7 @@ class SessionStorage with ChangeNotifier {
     localNewsTracker.clear();
     _setLocalNews(const LocalNewsState());
     screenshots.clearContext();
-    _galleryScan++;
+    _stopGallery();
     _setGallery(const []);
     plannedTracker.clear();
     _setPlanned(const PlannedRoute());
@@ -1959,7 +1965,13 @@ class SessionStorage with ChangeNotifier {
     _replayMarked = source is LocalPlayerJournalEventRecordSource;
     _deferred.clear();
     // Paired clients need the gallery even if the current log has no photos.
-    if (_replayMarked) _publish(_setGallery, () => unawaited(refreshGallery()));
+    if (_replayMarked) {
+      final directory = picturesDirectory();
+      if (directory != null) {
+        _galleryWatcher = GalleryWatcher(directory, refreshGallery);
+      }
+      _publish(_setGallery, () => unawaited(refreshGallery()));
+    }
     _settleTimer?.cancel();
     _processCheck?.cancel();
     _processCheck = null;
@@ -2592,7 +2604,7 @@ class SessionStorage with ChangeNotifier {
     lockerTracker.clear();
     localNewsTracker.clear();
     screenshots.clearContext();
-    _galleryScan++;
+    _stopGallery();
     plannedTracker.clear();
     carrierTracker.clear();
     StateSections.instance.applyAll(null);
@@ -2616,6 +2628,7 @@ class SessionStorage with ChangeNotifier {
 
   @override
   void dispose() {
+    _stopGallery();
     _carrierView.dispose();
     _missionCheck?.cancel();
     _settleTimer?.cancel();

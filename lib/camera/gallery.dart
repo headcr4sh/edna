@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert' show base64Encode;
 import 'dart:io';
 import 'dart:typed_data';
@@ -166,6 +167,88 @@ Iterable<Directory> galleryDirectories(Directory dir) sync* {
   }
 }
 
+bool _isPhoto(String name) =>
+    !name.startsWith('.') &&
+    _extensions.contains(path.extension(name).toLowerCase());
+
+/// Watch the same directories that scanGallery reads. A single copy can
+/// generate many writes, and a rename can report either or both names.
+class GalleryWatcher {
+  GalleryWatcher(this.directory, this.refresh) {
+    _watch();
+  }
+
+  final Directory directory;
+  final Future<void> Function() refresh;
+  final _subscriptions = <String, StreamSubscription<FileSystemEvent>>{};
+  Timer? _debounce, _retry;
+
+  void _watch() {
+    final paths = {
+      if (directory.existsSync())
+        for (final dir in galleryDirectories(directory)) dir.path,
+    };
+    for (final old in _subscriptions.keys.toSet().difference(paths)) {
+      unawaited(_subscriptions.remove(old)?.cancel());
+    }
+    if (paths.isEmpty) _retryLater();
+    for (final name in paths) {
+      if (_subscriptions.containsKey(name)) continue;
+      void lost() {
+        _subscriptions.remove(name);
+        _retryLater();
+      }
+
+      try {
+        _subscriptions[name] = Directory(name).watch().listen(
+          _changed,
+          onError: (Object _) => lost(),
+          cancelOnError: true,
+          onDone: lost,
+        );
+      } on FileSystemException {
+        _retryLater();
+      }
+    }
+  }
+
+  // The game may only create the pictures folder on the first capture.
+  void _retryLater() {
+    _retry ??= Timer(const Duration(seconds: 5), () {
+      _retry = null;
+      _watch();
+      unawaited(refresh());
+    });
+  }
+
+  void _changed(FileSystemEvent event) {
+    bool relevant(String file) {
+      final name = path.basename(file);
+      return name == 'ED_Pictures' || _isPhoto(name);
+    }
+
+    final destination = event is FileSystemMoveEvent ? event.destination : null;
+    if (!relevant(event.path) &&
+        (destination == null || !relevant(destination))) {
+      return;
+    }
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 300), () {
+      _watch();
+      unawaited(refresh());
+    });
+  }
+
+  void dispose() {
+    _debounce?.cancel();
+    _retry?.cancel();
+    for (final subscription in _subscriptions.values) {
+      unawaited(subscription.cancel());
+    }
+    _subscriptions.clear();
+  }
+}
+
 /// Use just the files on disk. A matching name or a recent journal entry
 /// cannot establish the location of a particular photo.
 Future<List<GalleryEntry>> scanGallery(
@@ -181,7 +264,7 @@ Future<List<GalleryEntry>> scanGallery(
       if (e is! File) continue;
       final name = path.basename(e.path);
       final ext = path.extension(name).toLowerCase();
-      if (!_extensions.contains(ext) || name.startsWith('.')) continue;
+      if (!_isPhoto(name)) continue;
       // Use the same directory precedence as galleryFile.
       found.putIfAbsent(name, () => e);
       if (ext != '.bmp') {

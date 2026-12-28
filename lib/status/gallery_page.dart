@@ -845,16 +845,33 @@ class _PhotoViewerState extends State<PhotoViewer> {
 
   /// The photo as it is now: its description may have been changed, here or on
   /// another device.
-  GalleryEntry get _entry =>
-      SessionStorage().gallery
-          .where((e) => e.file == widget.entry.file && e.at == widget.entry.at)
-          .firstOrNull ??
-      widget.entry;
+  GalleryEntry? get _current => SessionStorage().gallery
+      .where((e) => e.file == widget.entry.file && e.at == widget.entry.at)
+      .firstOrNull;
+
+  bool _listed = false;
+
+  Widget _buildCurrent(BuildContext context) {
+    final current = _current;
+    if (current != null) {
+      _listed = true;
+    } else if (_listed) {
+      // The file was removed or renamed while the viewer was open.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            _current == null &&
+            ModalRoute.of(context)?.isCurrent == true) {
+          Navigator.pop(context);
+        }
+      });
+    }
+    return _build(context, current ?? widget.entry);
+  }
 
   @override
   Widget build(final BuildContext context) => ListenableBuilder(
     listenable: SessionStorage(),
-    builder: (final context, _) => _build(context, _entry),
+    builder: (final context, _) => _buildCurrent(context),
   );
 
   Widget _build(final BuildContext context, final GalleryEntry entry) {

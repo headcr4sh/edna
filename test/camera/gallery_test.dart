@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -113,6 +114,57 @@ void main() {
   tearDown(() {
     root.deleteSync(recursive: true);
     TrLocale.language = null;
+  });
+
+  test(
+    'external changes refresh both gallery directories without journal events',
+    () async {
+      final updates = StreamController<List<String>>();
+      final changes = StreamIterator(updates.stream);
+      final watcher = GalleryWatcher(root, () async {
+        final entries = await scanGallery(root);
+        updates.add([for (final entry in entries) entry.file]);
+      });
+      addTearDown(() async {
+        watcher.dispose();
+        await changes.cancel();
+        await updates.close();
+      });
+
+      Future<void> check(List<String> expected) async {
+        expect(
+          await changes.moveNext().timeout(const Duration(seconds: 5)),
+          isTrue,
+        );
+        expect(changes.current, expected);
+      }
+
+      final temp = File('${root.path}/incoming.tmp')..writeAsBytesSync(bmp());
+      final photo = temp.renameSync('${root.path}/first.bmp');
+      await check(['first.bmp']);
+      final renamed = photo.renameSync('${root.path}/second.bmp');
+      await check(['second.bmp']);
+      renamed.deleteSync();
+      await check([]);
+      final legacy = Directory('${root.path}/ED_Pictures')..createSync();
+      final copy = File('${legacy.path}/copy.BMP')..writeAsBytesSync(bmp());
+      await check(['copy.BMP']);
+      copy.deleteSync();
+      await check([]);
+    },
+  );
+
+  test('first capture creates the missing pictures directory', () async {
+    final photos = Directory('${root.path}/Pictures');
+    final seen = Completer<String>();
+    final watcher = GalleryWatcher(photos, () async {
+      final entries = await scanGallery(photos);
+      if (!seen.isCompleted) seen.complete(entries.single.file);
+    });
+    addTearDown(watcher.dispose);
+    photos.createSync();
+    File('${photos.path}/first.bmp').writeAsBytesSync(bmp());
+    expect(await seen.future.timeout(const Duration(seconds: 8)), 'first.bmp');
   });
 
   test('the pictures directory is next to Saved Games', () {
@@ -532,6 +584,12 @@ void main() {
       tester.widget<PhotoViewer>(find.byType(PhotoViewer)).entry.file,
       '9.png',
     );
+    session.gallery = [shot(6, '2')];
+    session.notifyListeners();
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.byType(PhotoViewer), findsNothing);
+    expect(photo(6), findsOneWidget);
   });
 
   testWidgets('a filename alone supplies no system or body details', (
