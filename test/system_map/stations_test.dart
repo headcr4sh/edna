@@ -1560,7 +1560,7 @@ void main() {
         IcarusIcons.planetaryPort,
         IcarusIcons.settlement,
         IcarusIcons.planetaryPortLarge,
-        IcarusIcons.planetaryPortLarge,
+        IcarusIcons.planetaryPort,
       ]);
       expect(icons.every((icon) => icon.color == StationGlyph.normal), isTrue);
       expect(

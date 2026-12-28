@@ -34,7 +34,8 @@ class StationGlyph extends StatelessWidget {
     'StationBernalSphere' => IcarusIcons.ocellusStarport,
     'AsteroidBase' => IcarusIcons.asteroidBase,
     'Outpost' => IcarusIcons.outpost,
-    'CraterPort' || 'CraterOutpost' => IcarusIcons.planetaryPortLarge,
+    'CraterPort' => IcarusIcons.planetaryPortLarge,
+    'CraterOutpost' => IcarusIcons.planetaryPort,
     'OnFootSettlement'
         when (station?.large ?? 0) > 0 ||
             site?.plan.subtype?.endsWith(' • Large') == true =>
