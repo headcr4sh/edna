@@ -280,6 +280,9 @@ final class OrreryScene extends CustomPainter {
   final DateTime? time;
   final ValueNotifier<DateTime>? surfaceClock;
   int surfaceTickMs = 1000;
+  int facilityTickMs = 1000;
+  // Freeze marker and trade endpoint positions together for each scene.
+  late final DateTime? facilityTime = surfaceClock?.value ?? time;
   final BodyMarkers markers;
   final Map<int, List<FacilityMarker>> facilities;
   final List<SystemBody> flightRoute;
@@ -475,6 +478,19 @@ final class OrreryScene extends CustomPainter {
   // equatorial track, independent of the system fit and the planet's moons.
   static const facilityOrbitFactor = 1.7;
 
+  // One extra lap relative to the ground, in the direction of rotation.
+  static const _lap = Duration(minutes: 90);
+
+  static double facilityPhase(SystemBody body, DateTime? time) {
+    final days = body.rotationPeriodDays;
+    final spin = rotationAngle(days, time);
+    if (time == null || body.kind != BodyKind.planet) return spin;
+    final fraction =
+        (time.microsecondsSinceEpoch % _lap.inMicroseconds) /
+        _lap.inMicroseconds;
+    return spin + ((days ?? 0) < 0 ? -1 : 1) * 2 * math.pi * fraction;
+  }
+
   static OrbitPoint orbitalDirection(
     OrbitAxes axes,
     double phase,
@@ -532,7 +548,26 @@ final class OrreryScene extends CustomPainter {
       _facilityTracks[node] = (path: track.path, opacity: opacity);
     }
     final ordered = FacilityMarker.orbitOrder(markers, node.body.id);
-    final phase = rotationAngle(node.body.rotationPeriodDays, time);
+    final phase = facilityPhase(node.body, facilityTime);
+    if (surfaceClock != null &&
+        opacity > 0 &&
+        node.body.kind == BodyKind.planet) {
+      // Limit orbital motion to a quarter pixel per update in close-ups.
+      final days = node.body.rotationPeriodDays;
+      final spin = days != null && days.isFinite && days != 0
+          ? 1 / (days.abs() * Duration.millisecondsPerDay)
+          : 0.0;
+      final speed =
+          2 *
+          math.pi *
+          disc.outerRadius *
+          factor *
+          (spin + 1 / _lap.inMilliseconds);
+      facilityTickMs = math.min(
+        facilityTickMs,
+        (.25 / speed).clamp(16, 1000).floor(),
+      );
+    }
     markersLoop:
     for (final (i, marker) in ordered.indexed) {
       final direction = orbitalDirection(axes, phase, i, ordered.length);

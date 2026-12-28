@@ -37,6 +37,32 @@ ViewProjection _view(double km) => OrbitCamera(
 ).view(_size);
 
 void main() {
+  test(
+    'orbital facilities lap the surface even on slow or retrograde worlds',
+    () {
+      final start = DateTime.utc(2026, 12, 28);
+      for (final days in [null, 0.0, 100.0, -1.0]) {
+        final body = SystemBody(
+          id: 1,
+          name: 'Test 1',
+          kind: BodyKind.planet,
+          rotationPeriodDays: days,
+        );
+        double relative(DateTime t) =>
+            OrreryScene.facilityPhase(body, t) - rotationAngle(days, t);
+        final quarter = start.add(const Duration(minutes: 22, seconds: 30));
+        expect(
+          relative(quarter) - relative(start),
+          closeTo((days ?? 0) < 0 ? -math.pi / 2 : math.pi / 2, 1e-9),
+        );
+        expect(
+          relative(start.add(const Duration(minutes: 90))),
+          closeTo(relative(start), 1e-9),
+        );
+      }
+    },
+  );
+
   testWidgets('no coordinate grid on non-landable worlds', (_) async {
     final node = OrreryModel(
       const SystemMap(name: 'Test', bodies: [_planet]),

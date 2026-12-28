@@ -2287,9 +2287,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(glyphWidth(), closeTo(closeUpWidth, .01));
 
-    // Edge-on, one station is behind the planet. The foreground one
-    // follows the same plane and remains interactive.
-    camera.rotate(0, -math.pi / 2);
+    // Follow the moving orbit so the same marker straddles the limb
+    // at the test tilt regardless of the wall clock.
+    final phase = OrreryScene.facilityPhase(planet, scene().facilityTime);
+    camera.rotate(phase, -math.pi / 2);
     await tester.pumpAndSettle();
     expect(markers, findsNWidgets(2));
     for (var i = 0; i < 2; i++) {

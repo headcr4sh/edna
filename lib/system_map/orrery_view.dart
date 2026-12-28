@@ -128,6 +128,8 @@ class _OrreryViewState extends State<OrreryView>
   final _surfaceClock = ValueNotifier(DateTime.now());
   Timer? _surfaceTimer;
   int _surfaceInterval = 1000;
+  int _facilityInterval = 1000;
+  DateTime? _lastFacilityFrame;
 
   // Keep the orbit calculation and controls at 1 Hz in real time.
   void _scheduleSurface(int interval) {
@@ -136,7 +138,15 @@ class _OrreryViewState extends State<OrreryView>
     _surfaceInterval = interval;
     if (interval < 1000) {
       _surfaceTimer = Timer.periodic(Duration(milliseconds: interval), (_) {
-        _surfaceClock.value = DateTime.now();
+        final now = DateTime.now();
+        _surfaceClock.value = now;
+        // Icons and their hit targets move together. Reuse the cached
+        // Kepler positions between one-second orbit updates.
+        if (_facilityInterval < 1000 &&
+            now.difference(_lastFacilityFrame ?? _time).inMilliseconds >=
+                _facilityInterval) {
+          setState(() => _lastFacilityFrame = now);
+        }
       });
     }
   }
@@ -241,7 +251,10 @@ class _OrreryViewState extends State<OrreryView>
     if (index < 0) return null;
     final radial = OrreryScene.orbitalDirection(
       axes,
-      rotationAngle(period, _time),
+      OrreryScene.facilityPhase(
+        node.body,
+        _speed == 1 ? _surfaceClock.value : _time,
+      ),
       index,
       ordered.length,
     );
@@ -467,7 +480,8 @@ class _OrreryViewState extends State<OrreryView>
         orbitOpacity: widget.orbitOpacity,
         flyingToBody: widget.focusRequest != null && widget.progress < 1,
       );
-      _scheduleSurface(scene.surfaceTickMs);
+      _facilityInterval = scene.facilityTickMs;
+      _scheduleSurface(math.min(scene.surfaceTickMs, _facilityInterval));
       final over = scene.hovered;
       syncBodyHover(
         widget.orrerySelected && over?.ring == null ? over?.node.body : null,

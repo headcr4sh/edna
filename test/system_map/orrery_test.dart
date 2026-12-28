@@ -178,7 +178,8 @@ void main() {
       expect(scene().focused!.body.id, 3);
       expect(scene().positions[scene().focused], orbitOrigin);
       expect(scene().view.distance, lessThan(distance * .01));
-      expect(find.byIcon(Icons.info_outline), findsNothing);
+      expect(find.byKey(const ValueKey('system-info')), findsOneWidget);
+      expect(find.byTooltip('Close'), findsNothing);
       await tap(find.byTooltip('Fit system'));
       expect(scene().view.distance, closeTo(distance, .002 * distance));
       await tap(find.byTooltip('View from above'));

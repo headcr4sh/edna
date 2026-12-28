@@ -65,7 +65,7 @@ List<TradeCurve> _tradeCurves(OrreryScene scene) {
         (disc == null ||
             OrreryScene._clearance(disc) > FacilityMarker.iconSize);
     final ordered = FacilityMarker.orbitOrder(markers, id);
-    final phase = rotationAngle(node.body.rotationPeriodDays, scene.time);
+    final phase = OrreryScene.facilityPhase(node.body, scene.facilityTime);
     for (final (i, marker) in ordered.indexed) {
       if (marker.station == null) continue;
       if (!resolved) {
