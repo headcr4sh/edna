@@ -45,6 +45,12 @@ class _Capture implements MapGpu {
       if (p.name == 'Band') return;
       expect(p.name, 'Globe');
       expect(p.depth, DepthTest.write);
+      if (frame[23] > 0) {
+        expect(fragment![27], 160);
+        expect(frame[0], 80.5);
+      } else {
+        expect(fragment![27], lessThanOrEqualTo(0));
+      }
       expect(vertices.length, count * 4);
       expect(vertices.every((v) => v.isFinite), isTrue);
       frames.add(frame);
@@ -153,7 +159,7 @@ void main() {
       expect(capture.frames.last, capture.frames.first);
       expect(capture.frames.first[12], isNot(0));
       expect(capture.frames.first[23], isNegative);
-      renderer.diagram(canvas, size, 1, [
+      renderer.diagram(canvas, size, 2, [
         (
           body: body,
           center: const Offset(100, 300),

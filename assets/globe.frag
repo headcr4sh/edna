@@ -24,8 +24,7 @@ layout(std140) uniform GlobeInfo {
 #define lavaPass 0.0
 #include "surface.glsl"
 
-void main() {
-  vec3 n = normalize(v_normal);
+vec3 shadeGlobe(vec3 n) {
   vec3 normal = vec3(dot(n,globe.right.xyz),dot(n,globe.down.xyz),dot(n,globe.eye.xyz));
   float z = clamp(dot(n,normalize(v_viewvector)),0.0,1.0);
   float daylight = 1.0;
@@ -34,7 +33,38 @@ void main() {
     daylight -= globe.plasma.w * (1.0-smoothstep(-.10,.10,dot(n,globe.suns[i].xyz)));
   }
   vec3 colour = surfaceColour(normal,z,daylight);
-  if (globe.down.w > 0.0) colour = airlight(colour,z,daylight);
+  if (globe.down.w > 0.0) colour = airlight(colour,z,daylight,globe.down.w);
   if (globe.pose.x > 0.0 && z*z < 2.0*globe.pose.x) colour=vec3(.255,.275,.29);
-  frag_color = vec4(mix(vec3(.020,.035,.051),colour,globe.tint.a),1.0);
+  return mix(vec3(.020,.035,.051),colour,globe.tint.a);
+}
+
+void main() {
+  // Positive for parallel projection, negative for perspective.
+  float radiusPx = globe.eye.w;
+  // Parallel projection preserves the sphere's local XY across triangles.
+  // Compute fractional coverage even when hardware MSAA is unavailable.
+  vec2 p = v_normal.xy * (radiusPx + 1.0);
+  float distancePx = radiusPx - length(p);
+  float coverage = radiusPx > 0.0 ? clamp(distancePx + .5, 0.0, 1.0) : 1.0;
+
+  // MSAA only smooths geometry. Sample the rotating terrain on a rotated
+  // grid too, converging to one sample as fine detail becomes resolvable.
+  float spread = radiusPx != 0.0 ? 1.0 - smoothstep(64.0, 128.0, abs(radiusPx)) : 0.0;
+  int count = spread > 0.0 ? 4 : 1;
+  vec2 offsetPx = vec2(.375,.125) * spread;
+  vec3 dx = dFdx(v_normal);
+  vec3 dy = dFdy(v_normal);
+  vec3 colour = vec3(0.0);
+  for (int i=0; i<count; ++i) {
+    vec3 n = v_normal;
+    if (radiusPx > 0.0) {
+      vec2 xy = (p + offsetPx) / radiusPx;
+      n = vec3(xy,sqrt(max(0.0,1.0-dot(xy,xy))));
+    } else if (spread > 0.0) {
+      n += dx * offsetPx.x + dy * offsetPx.y;
+    }
+    offsetPx = vec2(-offsetPx.y,offsetPx.x);
+    colour += shadeGlobe(normalize(n));
+  }
+  frag_color = vec4(colour / float(count),1.0) * coverage;
 }

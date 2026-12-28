@@ -962,33 +962,12 @@ final class OrreryScene extends CustomPainter {
     final schematic = 1.0 - (rings?.opacity ?? 0.0);
     // The GPU already owns the globe, its tint and any resolved rings.
     // Avoid a separate offscreen layer for each EDSM preview.
-    final gpu = renderer;
-    if (gpu != null &&
+    if (renderer != null &&
         body.kind == BodyKind.planet &&
-        (schematic == 0 || body.rings.isEmpty)) {
-      if (!body.hasSurfaceAtmosphere) return;
-      if (disc.radius <= BodyGlyph.smallGlobeRadius &&
-          (filter == null || body.edsmOnly)) {
-        final sky = gpu._sky ??= OrreryRenderer._makeSky();
-        if (!disc.enlarged) {
-          canvas.save();
-          disc.transform(canvas);
-        }
-        canvas.drawImageRect(
-          sky,
-          const Rect.fromLTWH(0, 0, 128, 128),
-          Rect.fromCircle(
-            center: disc.enlarged ? disc.center : Offset.zero,
-            radius: disc.radius * BodyGlyph.atmosphereScale,
-          ),
-          Paint()
-            ..color = Colors.white.withValues(
-              alpha: body.edsmOnly ? edsmPreviewOpacity : 1,
-            ),
-        );
-        if (!disc.enlarged) canvas.restore();
-        return;
-      }
+        (schematic == 0 || body.rings.isEmpty) &&
+        (!body.hasSurfaceAtmosphere ||
+            BodyGlyph.atmosphereOpacity(disc.radius) == 0)) {
+      return;
     }
     final highlighted = _highlighted(node);
     if (renderer == null) {

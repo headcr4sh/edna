@@ -85,12 +85,12 @@ vec3 volcanicSurface(vec3 uv, vec3 offset, float z, float daylight) {
 
 // The optical path through a thin atmosphere grows towards the limb.
 // Keep the centre clear and let the existing lighting dim the night side.
-vec3 airlight(vec3 colour, float z, float daylight) {
+vec3 airlight(vec3 colour, float z, float daylight, float opacity) {
   float edge = 1.0 - z;
   float haze = edge * edge;
   float rim = haze * haze;
   vec3 sky = mix(vec3(.19,.51,.95), vec3(.70,.90,1.0), rim);
-  return mix(colour, sky * daylight, .42 * haze + .55 * rim);
+  return mix(colour, sky * daylight, opacity * (.42 * haze + .55 * rim));
 }
 
 vec3 surfaceColour(vec3 normal, float z, float daylight) {

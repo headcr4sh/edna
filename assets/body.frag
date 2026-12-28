@@ -29,6 +29,6 @@ void main() {
   float k = perspectiveRatio;
   vec3 normal = vec3(xy * sqrt(1.0-k*k),z+k)/(1.0+k*z);
   vec3 colour = surfaceColour(normal,z,1.0);
-  if (atmosphere > 0.0 && lavaPass != 2.0) colour = airlight(colour,z,1.0);
+  if (atmosphere > 0.0 && lavaPass != 2.0) colour = airlight(colour,z,1.0,atmosphere);
   frag_color = vec4(colour,1.0);
 }

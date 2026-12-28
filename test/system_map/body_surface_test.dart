@@ -204,6 +204,55 @@ void main() {
     },
   );
 
+  testWidgets(
+    'small Orrery planets fade the lit sky through the former cutoff',
+    (tester) async {
+      await tester.runAsync(() async {
+        atmosphereProgram.value = await ui.FragmentProgram.fromAsset(
+          'assets/atmosphere.frag',
+        );
+        const body = SystemBody(
+          id: 1,
+          name: 'Example',
+          kind: BodyKind.planet,
+          atmosphere: 'Thin methane',
+        );
+        final recorder = ui.PictureRecorder();
+        final canvas = ui.Canvas(recorder);
+        const radii = [16, 23, 24, 25, 32];
+        for (final (i, r) in radii.indexed) {
+          BodyGlyph.paintAt(
+            canvas,
+            ui.Offset(50 + i * 100.0, 50),
+            body,
+            r / BodyGlyph.discRadius(body.kind, 1),
+            decorationsOnly: true,
+            limbLights: const [(x: 1.0, y: 0.0, z: 0.0)],
+          );
+        }
+        final picture = recorder.endRecording();
+        final image = await picture.toImage(500, 100);
+        final pixels = await image.toByteData();
+        int alpha(int i, int dx) =>
+            pixels!.getUint8((50 * 500 + 50 + i * 100 + dx) * 4 + 3);
+        var previous = 0;
+        for (final (i, r) in radii.indexed) {
+          final lit = alpha(i, r);
+          expect(alpha(i, 0), 0);
+          if (i == 0) {
+            expect(lit, 0);
+          } else {
+            expect(lit, greaterThan(previous));
+            expect(lit, greaterThan(alpha(i, -r - 1)));
+          }
+          previous = lit;
+        }
+        image.dispose();
+        picture.dispose();
+      });
+    },
+  );
+
   testWidgets('diagram keeps the landing arc outside the atmospheric limb', (
     tester,
   ) async {
@@ -229,15 +278,35 @@ void main() {
       final image = await picture.toImage(220, 220);
       final pixels = await image.toByteData();
       int alpha(int x) => pixels!.getUint8((110 * 220 + x) * 4 + 3);
-      // The entire annulus should stay visibly blue, up to its outer rim.
-      for (final x in [180, 186, 196, 200]) {
+      // Mesh decorations only draw the arc. The sky is behind the mesh.
+      expect(alpha(110), 0);
+      expect(alpha(11), greaterThan(100));
+      expect(alpha(180), 0);
+      image.dispose();
+      picture.dispose();
+    });
+  });
+
+  testWidgets('the sky brightens outwards with no hole behind the limb', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      BodyGlyph.paintSky(ui.Canvas(recorder), const ui.Offset(110, 110), 68);
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(220, 220);
+      final pixels = await image.toByteData();
+      int alpha(int x) => pixels!.getUint8((110 * 220 + x) * 4 + 3);
+      for (final x in [110, 177, 178, 180, 186, 196, 200]) {
         final i = (110 * 220 + x) * 4;
         expect(alpha(x), greaterThan(140));
         expect(pixels!.getUint8(i + 2), greaterThan(pixels.getUint8(i) + 60));
       }
-      expect(alpha(200), greaterThan(alpha(186)));
-      expect(alpha(110), 0);
-      expect(alpha(11), greaterThan(100));
+      expect(
+        pixels!.getUint8((110 * 220 + 199) * 4 + 2),
+        greaterThan(pixels.getUint8((110 * 220 + 178) * 4 + 2)),
+      );
+      expect(alpha(209), 0);
       image.dispose();
       picture.dispose();
     });

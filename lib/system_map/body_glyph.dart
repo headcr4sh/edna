@@ -182,29 +182,37 @@ class BodyGlyph extends StatelessWidget {
   static double hazeExtent(double radius) =>
       math.min(64.0, math.min(radius * .43, 8 + radius * .12));
 
-  // Diagram symbols and distant planets share the same radius ratio.
-  // One gradient works at any map scale, without per-star draw calls.
-  static const smallGlobeRadius = 24.0;
+  /// Fade both the lit sky and the surface haze in logical screen pixels.
+  static double atmosphereOpacity(double radius) {
+    final t = ((radius - 16) / 16).clamp(0.0, 1.0);
+    return t * t * (3 - 2 * t);
+  }
+
   static const atmosphereScale = 1.43;
   static const _sky = RadialGradient(
     colors: [
-      Color(0xF5AFEAFF),
-      Color(0xDF51C4FF),
-      Color(0xA32A9BE6),
-      Color(0x501767BE),
-      Color(0x00144494),
+      Color(0xD0144D76),
+      Color(0xCD2180B9),
+      Color(0xDA37B2E7),
+      Color(0x00338EB6),
     ],
-    stops: [.699, .734, .813, .911, 1],
+    stops: [.66, .82, .92, 1],
   );
 
-  static void paintSky(Canvas canvas, Offset center, double radius) {
+  // The globe covers the centre. A separate inner cutout would leave
+  // two antialiased edges and let the background show between them.
+  static void paintSky(
+    Canvas canvas,
+    Offset center,
+    double radius, {
+    double opacity = 1,
+  }) {
     final outer = radius * atmosphereScale;
     canvas.drawCircle(
       center,
-      (radius + outer) / 2,
+      outer,
       Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = outer - radius
+        ..color = Color.fromRGBO(255, 255, 255, opacity)
         ..shader = _sky.createShader(
           Rect.fromCircle(center: center, radius: outer),
         ),
@@ -419,21 +427,7 @@ class _GlyphPainter extends CustomPainter {
           ).createShader(Rect.fromCircle(center: c, radius: outer)),
       );
     } else if (hasAtmosphere && !projected) {
-      // The schematic uses a broad, evenly lit blue rim at every zoom.
-      // The globe itself covers the centre, or is clipped out above.
-      circle(
-        halo,
-        Paint()
-          ..shader = const RadialGradient(
-            colors: [
-              Color(0xB63CB4F0),
-              Color(0x992180B9),
-              Color(0xCC2B9DD4),
-              Color(0x40338EB6),
-            ],
-            stops: [.699, .78, .92, 1],
-          ).createShader(Rect.fromCircle(center: c, radius: halo)),
-      );
+      if (!externalDisc) BodyGlyph.paintSky(canvas, c, r);
     } else if (hasAtmosphere) {
       _drawAtmosphere(canvas, c, r, BodyGlyph.hazeExtent(r));
     }
@@ -500,7 +494,10 @@ class _GlyphPainter extends CustomPainter {
           ..setFloat(15, stellarDetail(clock?.radius ?? r))
           ..setFloat(16, surface.lavaExposure)
           ..setFloat(17, splitLava ? 1 : 0)
-          ..setFloat(18, hasAtmosphere ? 1 : 0);
+          ..setFloat(
+            18,
+            hasAtmosphere && projected ? BodyGlyph.atmosphereOpacity(r) : 0,
+          );
         circle(r, Paint()..shader = shader);
       } else if (starColour != null) {
         circle(r, Paint()..color = color);
@@ -543,11 +540,8 @@ class _GlyphPainter extends CustomPainter {
   }
 
   void _drawAtmosphere(Canvas canvas, Offset c, double r, double extent) {
-    if (extent <= 0) return;
-    if (r <= BodyGlyph.smallGlobeRadius) {
-      BodyGlyph.paintSky(canvas, c, r);
-      return;
-    }
+    final opacity = BodyGlyph.atmosphereOpacity(r);
+    if (opacity == 0) return;
     final shader = atmosphereProgram.value?.fragmentShader();
     if (shader == null) return;
     // Restrict shading to the annulus even when the planet fills the viewport.
@@ -561,7 +555,7 @@ class _GlyphPainter extends CustomPainter {
       ..setFloat(1, c.dy)
       ..setFloat(2, r)
       ..setFloat(3, extent)
-      ..setFloat(7, 1 / count);
+      ..setFloat(7, opacity / count);
     final paint = Paint()..shader = shader;
     if (count > 1) paint.blendMode = BlendMode.plus;
     for (int i = 0; i < count; i++) {

@@ -142,28 +142,12 @@ final class OrreryRenderer {
     }
   }
 
-  // Share one small, scale-independent halo across all distant planets.
-  ui.Image? _sky;
-  static ui.Image _makeSky() {
-    final recorder = ui.PictureRecorder();
-    BodyGlyph.paintSky(
-      Canvas(recorder),
-      const Offset(64, 64),
-      64 / BodyGlyph.atmosphereScale,
-    );
-    final picture = recorder.endRecording();
-    final image = picture.toImageSync(128, 128);
-    picture.dispose();
-    return image;
-  }
-
   bool _disposed = false;
 
   void dispose() {
     _disposed = true;
     _gpu.dispose();
     _aa?.dispose();
-    _sky?.dispose();
     _textures.clear();
     _trimLabels(0);
   }
@@ -375,7 +359,6 @@ final class OrreryRenderer {
         count == 0 ? 0 : .7 / count,
       ]);
 
-    data[23] = body.hasSurfaceAtmosphere ? 1 : 0;
     return data;
   }
 
@@ -407,6 +390,24 @@ final class OrreryRenderer {
       0,
       1,
     ]);
+    for (final e in entries) {
+      if (e.body.hasSurfaceAtmosphere &&
+          e.radius > 0 &&
+          (Offset.zero & size)
+              .inflate(e.radius * BodyGlyph.atmosphereScale)
+              .contains(e.center)) {
+        BodyGlyph.paintSky(
+          canvas,
+          e.center,
+          e.radius,
+          opacity: e.body.edsmOnly
+              ? edsmPreviewOpacity
+              : e.dimmed
+              ? .6
+              : 1,
+        );
+      }
+    }
     _paint(canvas, size, ratio, (submit) {
       for (final e in entries) {
         final r = e.radius;
@@ -424,9 +425,14 @@ final class OrreryRenderer {
           ..[19] = diagramSurface.roll
           ..[21] = -1
           ..[26] = 1;
+        // Cover the outer half of the edge pixels as well. The shader
+        // recovers the original silhouette in physical pixels.
+        final pixels = r * ratio;
+        data[27] = pixels;
+        final extent = r + 1 / ratio;
         final model = vm.Matrix4.translationValues(e.center.dx, -e.center.dy, 0)
-          ..scaleByDouble(r, r, 1, 1);
-        _mesh(submit, _globe, _geometry(r), model, lens, data);
+          ..scaleByDouble(extent, extent, 1, 1);
+        _mesh(submit, _globe, _geometry(pixels), model, lens, data);
       }
     });
   }
@@ -515,6 +521,10 @@ final class OrreryRenderer {
         direction(16, axes.p);
         direction(20, axes.normal * (-1));
         direction(24, axes.q * (-1));
+        if (body.hasSurfaceAtmosphere) {
+          data[23] = BodyGlyph.atmosphereOpacity(disc.radius);
+        }
+        if (body.kind == BodyKind.planet) data[27] = -disc.radius * pixelRatio;
         for (int i = 0; i < count; i++) {
           direction(28 + 4 * i, suns[i]);
         }
