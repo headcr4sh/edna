@@ -367,18 +367,6 @@ const List<ThirdPartyCredit> bundledAssets = [
     licenseAsset: 'assets/licenses/GeoPredictor-MIT.txt',
   ),
   ThirdPartyCredit(
-    name: 'Exploration Helper',
-    author: 'Klaus Reimer',
-    license: 'MIT',
-    url: 'https://github.com/kayahr/exploration-helper',
-  ),
-  ThirdPartyCredit(
-    name: 'edmap',
-    author: 'Klaus Reimer',
-    license: 'No licence stated',
-    url: 'https://github.com/kayahr/edmap',
-  ),
-  ThirdPartyCredit(
     name: 'EDTS',
     author: 'Andy Martin',
     license: 'BSD 3-Clause',

@@ -487,7 +487,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
   ) {
     final parentId = station?.parentId ?? site?.parentId ?? carrier?.parentId;
     if (parentId == null ||
-        site?.surface == true ||
+        (site != null && site.surface && !site.hasCoordinates) ||
         (station != null && station.surface && !station.hasCoordinates)) {
       return null;
     }
@@ -1229,7 +1229,8 @@ class _BodyCardState extends State<_BodyCard> {
                 else if (widget.site case final site?)
                   SiteDetails(
                     site,
-                    forecast: [
+                    additionalDetails: [
+                      _landingPads(site.small, site.medium, site.large),
                       if (widget.weights?.planned case final planned?)
                         ..._economyFacts(
                           planned,
@@ -1237,6 +1238,7 @@ class _BodyCardState extends State<_BodyCard> {
                           widget.weights,
                           future: true,
                         ),
+                      ..._stationServices(context, site.services),
                     ],
                     bodies: widget.bodies,
                     manageColony: widget.manageColony,
@@ -1908,6 +1910,40 @@ List<Widget> _economyFacts(
   ];
 }
 
+Widget _landingPads(int? small, int? medium, int? large) => _Facts(
+  title: tr('Landing pads'),
+  facts: [
+    if (small case final n? when n > 0) (tr('Small'), '$n'),
+    if (medium case final n? when n > 0) (tr('Medium'), '$n'),
+    if (large case final n? when n > 0) (tr('Large'), '$n'),
+  ],
+);
+
+List<Widget> _stationServices(BuildContext context, Iterable<String> names) {
+  final services =
+      names
+          .map(
+            (service) => tr(
+              _stationServiceNames[service.toLowerCase()] ??
+                  _propertyName(service),
+            ),
+          )
+          .toSet()
+          .toList()
+        ..sort();
+  return [
+    if (services.isNotEmpty) ...[
+      _SectionTitle(tr('Station services')),
+      Text(
+        services.join(' · '),
+        style: Theme.of(
+          context,
+        ).textTheme.bodySmall?.copyWith(color: EdnaTheme.textMediumEmphasis),
+      ),
+    ],
+  ];
+}
+
 List<Widget> _stationFacts(
   BuildContext context,
   SystemStation s,
@@ -1918,17 +1954,6 @@ List<Widget> _stationFacts(
   bool editClassification,
   EconomyWeights? weights,
 ) {
-  final services =
-      s.services
-          .map(
-            (service) => tr(
-              _stationServiceNames[service.toLowerCase()] ??
-                  _propertyName(service),
-            ),
-          )
-          .toSet()
-          .toList()
-        ..sort();
   return [
     _Facts(
       facts: [
@@ -1942,36 +1967,12 @@ List<Widget> _stationFacts(
           if (s.subtype case final v?) (tr('Subtype'), facilityLabel(v)),
           if (s.layout case final v?) (tr('Layout'), facilityLabel(v)),
         ],
-        if (parent != null) (tr('Parent body'), parent),
-        if (s.latitude case final n?)
-          (tr('Latitude'), '${_number(n.toDouble(), digits: 6)}°'),
-        if (s.longitude case final n?)
-          (tr('Longitude'), '${_number(n.toDouble(), digits: 6)}°'),
-        if (s.distanceLs case final n?)
-          (
-            tr('Distance from arrival'),
-            tr('{ls} ls', {'ls': formatNumber(n.round())}),
-          ),
+        ...facilityLocationFacts(parent, s.latitude, s.longitude, s.distanceLs),
       ],
     ),
-    _Facts(
-      title: tr('Landing pads'),
-      facts: [
-        if (s.small case final n? when n > 0) (tr('Small'), '$n'),
-        if (s.medium case final n? when n > 0) (tr('Medium'), '$n'),
-        if (s.large case final n? when n > 0) (tr('Large'), '$n'),
-      ],
-    ),
+    _landingPads(s.small, s.medium, s.large),
     ..._economyFacts(s, manageColony, weights),
-    if (services.isNotEmpty) ...[
-      _SectionTitle(tr('Station services')),
-      Text(
-        services.join(' · '),
-        style: Theme.of(
-          context,
-        ).textTheme.bodySmall?.copyWith(color: EdnaTheme.textMediumEmphasis),
-      ),
-    ],
+    ..._stationServices(context, s.services),
     const SizedBox(height: 12),
     Align(
       alignment: Alignment.centerRight,

@@ -37,6 +37,7 @@ typedef _Symbol = ({
   OrreryLight? light,
   OrreryRings? rings,
 });
+typedef _SpinAxis = ({OrbitPoint center, OrbitPoint pole, Color color});
 typedef _Caption = ({
   OrreryNode node,
   Offset start,
@@ -348,11 +349,10 @@ final class OrreryScene extends CustomPainter {
       final zoom = ((disc.radius - _surfaceThreshold) / 32).clamp(0.0, 1.0);
       const rad = math.pi / 180;
       for (final marker in entry.value) {
-        final station = marker.station!;
         if (renderer != null) {
           final axes = host.node.equator;
-          final latitude = station.latitude! * rad;
-          final longitude = station.longitude! * rad + turn;
+          final latitude = marker.latitude * rad;
+          final longitude = marker.longitude * rad + turn;
           final normal = axes.surfaceNormal(latitude, longitude);
           final position = positions[host.node]! + normal * _radius(host);
           final eye = view.frustum.eye - position;
@@ -377,8 +377,8 @@ final class OrreryScene extends CustomPainter {
         }
         final spot = disc.surfacePoint(
           pose,
-          station.latitude! * rad,
-          station.longitude! * rad + turn,
+          marker.latitude * rad,
+          marker.longitude * rad + turn,
         );
         if (spot == null || spot.facing <= .12) continue;
         final point = spot.point;
@@ -435,7 +435,7 @@ final class OrreryScene extends CustomPainter {
     return visibleTo(
       point,
       view.depth(position),
-      host: slot.normal == null ? null : slot.marker.station?.parentId,
+      host: slot.normal == null ? null : slot.marker.parentId,
     );
   }
 
@@ -748,8 +748,10 @@ final class OrreryScene extends CustomPainter {
       }
     }
     for (final s in _symbols) {
-      _axis(canvas, s);
+      final axis = renderer == null ? _axis(s) : null;
+      if (axis != null) _drawAxis(canvas, axis, front: false);
       _drawBody(canvas, s);
+      if (axis != null) _drawAxis(canvas, axis, front: true);
       if (_facilityTracks[s.node] case final track?) {
         canvas.drawPath(
           track.path,
@@ -936,27 +938,46 @@ final class OrreryScene extends CustomPainter {
     );
   }
 
-  void _axis(Canvas canvas, _Symbol symbol) {
+  static const _axisLength = 1.45;
+  static const _axisWidth = 1.4;
+
+  _SpinAxis? _axis(_Symbol symbol) {
     final node = symbol.node;
     if (node.body.kind != BodyKind.planet ||
         symbol.disc.enlarged ||
         symbol.disc.radius <= 16 ||
         orbitOpacity <= 0) {
-      return;
+      return null;
     }
-    final center = positions[node]!;
-    final pole = node.equator.normal * (_radius(symbol) * 1.45);
-    final segment = view.projectSegment(center - pole, center + pole);
-    if (segment == null) return;
     final alpha =
         ((symbol.disc.radius - 16) / 20).clamp(0.0, 1.0) * orbitOpacity;
-    canvas.drawLine(
-      segment.$1,
-      segment.$2,
-      Paint()
-        ..strokeWidth = 1.4
-        ..color = const Color(0xFF409CFF).withValues(alpha: .9 * alpha),
+    return (
+      center: positions[node]!,
+      pole: node.equator.normal * _radius(symbol),
+      color: const Color(0xFF409CFF).withValues(alpha: .9 * alpha),
     );
+  }
+
+  // The Canvas fallback has no depth buffer. Paint a spoke in front only
+  // when the eye is above the tangent plane at that pole.
+  void _drawAxis(Canvas canvas, _SpinAxis axis, {required bool front}) {
+    final eye = view.frustum.eye - axis.center;
+    for (final sign in const [-1.0, 1.0]) {
+      final pole = axis.pole * sign;
+      if ((eye.dot(pole) > pole.dot(pole)) != front) continue;
+      final segment = view.projectSegment(
+        axis.center + pole,
+        axis.center + pole * _axisLength,
+      );
+      if (segment == null) continue;
+      canvas.drawLine(
+        segment.$1,
+        segment.$2,
+        Paint()
+          ..strokeWidth = _axisWidth
+          ..color = axis.color,
+      );
+    }
   }
 
   SurfaceView _surfaceView(OrreryNode node, OrreryDisc disc) {

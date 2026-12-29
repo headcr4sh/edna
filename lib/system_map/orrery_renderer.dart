@@ -190,6 +190,10 @@ final class OrreryRenderer {
   final _transform = Float32List(24);
   final _globeData = Float32List(156);
   final _bandData = Float32List(140);
+  static final _axisStrip = Float32List.fromList([
+    for (final end in [-OrreryScene._axisLength, OrreryScene._axisLength])
+      for (final side in [-1.0, 1.0]) ...[end, -1, 0, side],
+  ]);
   static final _tradeStrip = Float32List.fromList([
     for (var i = 0; i <= 128; i++)
       for (final side in [-1.0, 1.0]) ...[i / 128, 1, 0, side],
@@ -351,7 +355,7 @@ final class OrreryRenderer {
         0,
         surface.seed,
         surface.kind.index.toDouble(),
-        ((335 - (body.temperatureK ?? 290)) / 400).clamp(0.0, .35),
+        surface.polarCap,
         surface.lavaExposure,
         phase,
         stellarDetail(pixels),
@@ -539,6 +543,41 @@ final class OrreryRenderer {
           data,
         );
       }
+      void stroke(
+        Float32List strip,
+        vm.Matrix4 model,
+        Color color,
+        double width,
+      ) {
+        _mesh(
+          submit,
+          _track,
+          strip,
+          model,
+          lens,
+          _trackData
+            ..[0] = color.r
+            ..[1] = color.g
+            ..[2] = color.b
+            ..[3] = color.a
+            ..[4] = width
+            ..[5] = width + 2
+            ..[6] = 0,
+        );
+      }
+
+      // The globe depth test clips the interior and the far pole, even
+      // when the near end projects entirely inside the planet's disc.
+      for (final symbol in frame._symbols) {
+        final axis = frame._axis(symbol);
+        if (axis == null) continue;
+        final pole = rotate(axis.pole) * (1 / unit);
+        final model = vm.Matrix4.translation(point(axis.center))
+          ..setEntry(0, 0, pole.x)
+          ..setEntry(1, 0, pole.y)
+          ..setEntry(2, 0, pole.z);
+        stroke(_axisStrip, model, axis.color, OrreryScene._axisWidth);
+      }
       // Reuse unit circles. The projection expands the stroke in screen
       // pixels while each vertex keeps its own depth in the orbital plane.
       void track(
@@ -590,21 +629,7 @@ final class OrreryRenderer {
               ],
           ]),
         );
-        _mesh(
-          submit,
-          _track,
-          circle,
-          model,
-          lens,
-          _trackData
-            ..[0] = color.r
-            ..[1] = color.g
-            ..[2] = color.b
-            ..[3] = color.a
-            ..[4] = width
-            ..[5] = width + 2
-            ..[6] = 0,
-        );
+        stroke(circle, model, color, width);
       }
 
       for (final rings in [

@@ -103,6 +103,27 @@ Future<_Pixel Function(OrbitPoint)> _render(
 }
 
 void main() {
+  testWidgets('only the near polar axis appears over the disc', (tester) async {
+    for (final sign in [-1.0, 1.0]) {
+      final pixel = await _render(
+        tester,
+        distance: 30000,
+        elevation: sign * 1.2,
+        rings: const [],
+      );
+      // Both tips project inside the disc. Only the segment beyond the
+      // visible pole should be blue, leaving the interior unobstructed.
+      int blue(double y) {
+        final c = pixel((x: 0, y: sign * y, z: 0));
+        return c.b - c.r;
+      }
+
+      expect(blue(7300), greaterThan(60));
+      expect(blue(3500), lessThan(40));
+      expect(blue(-7300), lessThan(40));
+    }
+  });
+
   testWidgets('a stellar belt is a pickable wireframe at the measured radii', (
     tester,
   ) async {

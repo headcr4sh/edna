@@ -236,11 +236,11 @@ class _OrreryViewState extends State<OrreryView>
     for (final marker
         in widget.surfaceFacilities[parent] ?? const <FacilityMarker>[]) {
       if (marker.marketId != id) continue;
-      final station = marker.station!;
+
       const rad = math.pi / 180;
       final direction = axes.surfaceNormal(
-        station.latitude! * rad,
-        station.longitude! * rad + rotationAngle(period, _time),
+        marker.latitude * rad,
+        marker.longitude * rad + rotationAngle(period, _time),
       );
       return (direction: direction, focus: orbitOrigin);
     }

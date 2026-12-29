@@ -1417,6 +1417,11 @@ void main() {
         marketId: 55,
         updated: DateTime.utc(2026),
         station: 'Orbital Construction Site: Relay One',
+        dockDetails: const {
+          'DistFromStarLS': 28.7,
+          'LandingPads': {'Small': 0, 'Medium': 1, 'Large': 2},
+          'StationServices': ['dock', 'rearm'],
+        },
         plan: const FacilityData(
           type: 'Installation',
           subtype: 'Relay',
@@ -1449,6 +1454,12 @@ void main() {
       await tester.tap(item('site-55'));
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
+      expect(find.text('29 ls'), findsOneWidget);
+      expect(find.text('Large'), findsOneWidget);
+      expect(find.text('Small'), findsNothing);
+      expect(find.text('Dock · Rearm'), findsOneWidget);
+      expect(find.text('Latitude'), findsNothing);
+      expect(find.text('Longitude'), findsNothing);
       expect(find.text('Enodia'), findsOneWidget);
       expect(find.text('Edit'), findsOneWidget);
       await tester.tap(find.text('Edit'));

@@ -1,6 +1,11 @@
 {
-  "version": 6,
+  "version": 7,
   "history": [
+    {
+      "version": 7,
+      "date": "2026-12-29",
+      "reason": "Recover construction site coordinates, distances, landing pads and services from approach and docking records"
+    },
     {
       "version": 6,
       "date": "2026-12-24",

@@ -19,6 +19,7 @@ uniform float lavaPass;
 uniform float atmosphere;
 out vec4 frag_color;
 
+#define bodyPixels radius
 #include "surface.glsl"
 
 void main() {

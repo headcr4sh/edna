@@ -216,13 +216,20 @@ class FacilityMarker extends StatefulWidget {
   final bool selected, hovered;
   final bool linkReceiver;
   int get marketId => carrier?.marketId ?? station?.marketId ?? site!.marketId;
+  int? get parentId => station?.parentId ?? site?.parentId ?? carrier?.parentId;
+  num get latitude => station?.latitude ?? site!.position!.latitude;
+  num get longitude => station?.longitude ?? site!.position!.longitude;
   static const extent = 28.0;
   static const iconSize = 18.0;
   static const _frameRadius = (iconSize - 1) / 2;
   static const lineColor = Color(0xff898989);
 
   bool get _planetaryPort => station?.group == StationGroup.ports;
-  double get surfaceExtent => _planetaryPort ? 32 : 24;
+  double get surfaceExtent => site != null
+      ? extent
+      : _planetaryPort
+      ? 32
+      : 24;
   bool get _outpost => station?.group == StationGroup.outposts;
   double get connectorRadius => _outpost ? _frameRadius : iconSize / 2 + 2;
 

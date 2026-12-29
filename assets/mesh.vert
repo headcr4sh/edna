@@ -14,7 +14,11 @@ void main(){
   // Trade ribbons use a unit interval. The unused Y column holds the
   // signed arc angle and the radial spacing between economy lanes.
   bool trade=frame.viewport.z>0.0 && vertex.y==1.0;
-  if(trade){
+  if(frame.viewport.z>0.0 && vertex.y==-1.0){
+    // A straight track runs along the model's X column.
+    local=vec3(vertex.x,0,0);
+    dir=vec3(1,0,0);
+  }else if(trade){
     float t=vertex.x;
     float angle=frame.model[1].x;
     if(angle==0.0){

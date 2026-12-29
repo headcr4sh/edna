@@ -26,15 +26,12 @@ class _Coordinates extends CustomPainter {
       }
       if (host == null || host.node.body.landable != true) return;
     }
-    final station = slot?.marker.station;
+    final marker = slot?.marker;
     final node = host.node;
     const rad = math.pi / 180;
-    final location = station == null
+    final location = marker == null
         ? scene.surfaceCoordinates(node, cursor)
-        : (
-            latitude: station.latitude! * rad,
-            longitude: station.longitude! * rad,
-          );
+        : (latitude: marker.latitude * rad, longitude: marker.longitude * rad);
     if (location == null) return;
     final (:latitude, :longitude) = location;
     final axes = node.equator;
@@ -138,9 +135,8 @@ class _Coordinates extends CustomPainter {
     )..layout(maxWidth: math.max(0, size.width - 16));
     String degrees(double angle) =>
         '${(angle / rad).toStringAsFixed(3).padLeft(8)}°';
-    final name = station == null
-        ? null
-        : text(station.name, Colors.white, title: true);
+    final title = marker?.station?.name ?? marker?.site?.siteName;
+    final name = title == null ? null : text(title, Colors.white, title: true);
     final rows = [
       (text(tr('Latitude'), blue), text(degrees(latitude), blue, number: true)),
       (

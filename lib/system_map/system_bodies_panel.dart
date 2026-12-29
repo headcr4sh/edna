@@ -8,6 +8,7 @@ import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/player_journal/status.dart';
 import 'package:edna/system_map/body_details.dart';
 import 'package:edna/system_map/body_markers.dart';
+import 'package:edna/system_map/body_surface.dart';
 import 'package:edna/system_map/installations_panel.dart';
 import 'package:edna/system_map/orrery_view.dart';
 import 'package:edna/system_map/station_glyph.dart';
@@ -111,8 +112,18 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    prepareBodySurfaces(widget.map.addressKey, widget.map.bodies);
+  }
+
+  @override
   void didUpdateWidget(SystemBodiesPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.map.bodies != oldWidget.map.bodies ||
+        widget.map.addressKey != oldWidget.map.addressKey) {
+      prepareBodySurfaces(widget.map.addressKey, widget.map.bodies);
+    }
     if ((oldWidget.map.addressKey ?? oldWidget.map.name) !=
         (widget.map.addressKey ?? widget.map.name)) {
       _hovered = null;
@@ -368,13 +379,21 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
                 for (final site in widget.sites) {
                   final parent = site.parentId;
                   if (parent == null) continue;
+                  final layer = site.surface ? surfaceFacilities : facilities;
+                  final slots = layer[parent] ??= [];
                   if (site.surface) {
-                    surfaceFacilities[parent] ??= [];
-                    continue;
+                    if (siteId == site.marketId) {
+                      surfaceHighlights[parent] = Colors.white;
+                    } else if (_hovered == site.marketId) {
+                      surfaceHighlights[parent] ??= StationGlyph.normal;
+                    }
+                    if (!site.hasCoordinates) continue;
                   }
-                  (facilities[parent] ??= []).add(
+                  slots.add(
                     FacilityMarker(
-                      key: ValueKey('orbit-site-${site.marketId}'),
+                      key: ValueKey(
+                        '${site.surface ? 'surface' : 'orbit'}-site-${site.marketId}',
+                      ),
                       site: site,
                       selected: siteId == site.marketId,
                       hovered: _hovered == site.marketId,

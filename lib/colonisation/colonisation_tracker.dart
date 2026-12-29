@@ -108,6 +108,16 @@ final class ConstructionResource {
   }
 }
 
+/// Coordinates are only meaningful on the body reported at approach.
+typedef SitePosition = ({int body, num latitude, num longitude});
+
+SitePosition? _position(Object? json) => switch (json) {
+  {'BodyID': int body, 'Latitude': num lat, 'Longitude': num lon}
+      when body >= 0 && lat.abs() <= 90 && lon.abs() <= 180 =>
+    (body: body, latitude: lat, longitude: lon),
+  _ => null,
+};
+
 /// A construction site of colonisation - a station, port or settlement being
 /// built - as its depot told the last time the player docked there.
 final class ConstructionDepot {
@@ -115,6 +125,8 @@ final class ConstructionDepot {
     required this.marketId,
     required this.updated,
     this._station,
+    this.position,
+    this._dockDetails = const {},
     this.plan = const FacilityData(),
     this.system,
     this.systemAddress,
@@ -135,6 +147,20 @@ final class ConstructionDepot {
   final DateTime updated;
 
   final String? _station;
+  // These describe the temporary depot, not the facility being built.
+  final Map<String, dynamic> _dockDetails;
+  num? get distanceLs => _dockDetails['DistFromStarLS'] as num?;
+  int? _pads(String size) =>
+      (_dockDetails['LandingPads'] as Map?)?[size] as int?;
+  int? get small => _pads('Small');
+  int? get medium => _pads('Medium');
+  int? get large => _pads('Large');
+  Iterable<String> get services =>
+      (_dockDetails['StationServices'] as List? ?? const [])
+          .whereType<String>();
+
+  final SitePosition? position;
+  bool get hasCoordinates => position != null && position!.body == parentId;
   final FacilityData plan;
   int? get parentId => plan.parentId;
 
@@ -208,6 +234,8 @@ final class ConstructionDepot {
   ConstructionDepot copyWith({
     final String? station,
     final FacilityData? plan,
+    final SitePosition? position,
+    final Map<String, dynamic>? dockDetails,
     final DateTime? finishedAt,
     final String? system,
     final int? systemAddress,
@@ -221,6 +249,8 @@ final class ConstructionDepot {
     updated: finishedAt ?? updated,
     station: station ?? _station,
     plan: plan ?? this.plan,
+    position: position ?? this.position,
+    dockDetails: dockDetails ?? _dockDetails,
     system: system ?? this.system,
     systemAddress: systemAddress ?? this.systemAddress,
     primaryPort: primaryPort ?? this.primaryPort,
@@ -237,6 +267,13 @@ final class ConstructionDepot {
     'marketId': marketId,
     'updated': updated.toUtc().toIso8601String(),
     'station': ?station,
+    if (_dockDetails.isNotEmpty) 'dockDetails': _dockDetails,
+    if (position case final p?)
+      'position': {
+        'BodyID': p.body,
+        'Latitude': p.latitude,
+        'Longitude': p.longitude,
+      },
     if (plan.toJson().isNotEmpty) 'plan': plan.toJson(),
     'system': ?system,
     'systemAddress': ?systemAddress,
@@ -262,6 +299,10 @@ final class ConstructionDepot {
       marketId: (j['marketId'] as num).toInt(),
       updated: updated,
       station: _constructionStationName(station),
+      position: _position(j['position']),
+      dockDetails: j['dockDetails'] is Map<String, dynamic>
+          ? j['dockDetails'] as Map<String, dynamic>
+          : const {},
       plan: j['plan'] is Map
           ? FacilityData.fromJson(j['plan'] as Map<Object?, Object?>)
           : const FacilityData(),
@@ -422,6 +463,7 @@ final class ColonisationState {
 /// Older snapshots do not replace newer ones when replaying the journal.
 class ColonisationTracker {
   static const events = {
+    'ApproachSettlement',
     'Docked',
     'Location',
     'Undocked',
@@ -462,6 +504,8 @@ class ColonisationTracker {
   /// The names of the stations the player docked at, and of their systems
   /// with their address, by market.
   Map<String, dynamic>? _dock;
+  // Approach, docking and the first depot report can arrive in separate batches.
+  Map<String, dynamic>? _approach;
   final _docks =
       <
         int,
@@ -471,6 +515,7 @@ class ColonisationTracker {
           int? address,
           bool primaryPort,
           int? parent,
+          Map<String, dynamic> details,
         })
       >{};
 
@@ -483,6 +528,7 @@ class ColonisationTracker {
     _claimEndedAt = null;
     _journalClaim = null;
     _dock = null;
+    _approach = null;
     _transferred.clear();
     _docks.clear();
   }
@@ -519,6 +565,9 @@ class ColonisationTracker {
         _transferred.addAll(ids.whereType<int>());
       }
       _claimEndedAt = DateTime.tryParse('${json['claimEndedAt']}');
+      if (json['approach'] case final Map<String, dynamic> approach) {
+        _approach = approach;
+      }
       if (json['dock'] case final Map<String, dynamic> dock) {
         _docked(dock, restoring: true);
       }
@@ -539,6 +588,7 @@ class ColonisationTracker {
   Map<String, Object?> snapshot({bool includeDepots = true}) => {
     if (_transferred.isNotEmpty) 'transferred': _transferred.toList(),
     if (_dock != null) 'dock': _dock,
+    'approach': ?_approach,
     ..._state.toJson(includeDepots: includeDepots),
     if (_claimEndedAt case final at?) 'claimEndedAt': at.toIso8601String(),
   };
@@ -635,7 +685,10 @@ class ColonisationTracker {
       }
     }
     final dock = _dock;
-    return apply(json) || !identical(dock, _dock);
+    final approach = _approach;
+    return apply(json) ||
+        !identical(dock, _dock) ||
+        !identical(approach, _approach);
   }
 
   /// Takes the journal event [json] into account; returns whether the state
@@ -649,6 +702,37 @@ class ColonisationTracker {
     final at = DateTime.tryParse('${json['timestamp']}')?.toUtc();
     if (at == null) return false;
     switch (json['event']) {
+      case 'ApproachSettlement':
+        final id = json['MarketID'];
+        final address = json['SystemAddress'];
+        final position = _position(json);
+        if (id is! int ||
+            address is! int ||
+            position == null ||
+            !ConstructionDepot._prefix.hasMatch(_s(json['Name']) ?? '')) {
+          break;
+        }
+        _approach = {
+          for (final key in const [
+            'MarketID',
+            'SystemAddress',
+            'BodyID',
+            'Latitude',
+            'Longitude',
+          ])
+            key: json[key],
+        };
+        final site = _depotOf(id);
+        if (site != null &&
+            site.systemAddress == address &&
+            (site.position != position || site.parentId != position.body)) {
+          _replace(
+            site.copyWith(
+              position: position,
+              plan: site.plan.withParent(position.body),
+            ),
+          );
+        }
       case 'Docked':
         _docked(json);
       case 'Location':
@@ -666,6 +750,7 @@ class ColonisationTracker {
           'Shutdown' ||
           'Died':
         _dock = null;
+        _approach = null;
       case 'CompleteConstruction':
         final id = json['MarketID'] ?? _dock?['MarketID'];
         if (id is! int) break;
@@ -744,12 +829,24 @@ class ColonisationTracker {
         _isColonisationShip(rawStation) ||
         d?.primaryPort == true ||
         _docks[marketId]?.primaryPort == true;
+    Map<String, dynamic> details = const {};
     if (primaryPort ||
         json['StationType'] == 'SpaceConstructionDepot' ||
         json['StationType'] == 'PlanetaryConstructionDepot' ||
         (station != null && ConstructionDepot._prefix.hasMatch(station))) {
+      details = <String, dynamic>{
+        ...?d?._dockDetails,
+        ...?_docks[marketId]?.details,
+        if (json['DistFromStarLS'] case final num distance)
+          'DistFromStarLS': distance,
+        if (json['LandingPads'] case final Map<String, dynamic> pads)
+          'LandingPads': pads,
+        if (json['StationServices'] case final List<dynamic> services)
+          'StationServices': services,
+      };
       // Dock and depot can arrive in separate journal transactions.
       _dock = {
+        ...details,
         for (final key in const [
           'timestamp',
           'MarketID',
@@ -772,6 +869,7 @@ class ColonisationTracker {
         ? json['BodyID'] as int
         : json['siteParent'] as int?;
     _docks[marketId] = (
+      details: details,
       parent: parent,
       station: station,
       system: system,
@@ -781,7 +879,8 @@ class ColonisationTracker {
     // A cached dock gives context to the next depot snapshot. Only a
     // fresh journal observation may replace a subsequent user edit.
     if (d == null || restoring) return;
-    if ((parent == null || d.parentId == parent) &&
+    if (details.entries.every((e) => d._dockDetails[e.key] == e.value) &&
+        (parent == null || d.parentId == parent) &&
         d._station == station &&
         d.system == system &&
         d.systemAddress == address &&
@@ -790,6 +889,7 @@ class ColonisationTracker {
     }
     _replace(
       d.copyWith(
+        dockDetails: details,
         plan: parent == null ? d.plan : d.plan.withParent(parent),
         station: station,
         system: system,
@@ -815,6 +915,11 @@ class ColonisationTracker {
     }
     final names = _docks[marketId];
     final systemAddress = names?.address ?? old?.systemAddress;
+    final position =
+        _approach?['MarketID'] == marketId &&
+            _approach?['SystemAddress'] == systemAddress
+        ? _position(_approach)
+        : null;
     final primaryPort = names?.primaryPort ?? old?.primaryPort ?? false;
     final complete = json['ConstructionComplete'] == true;
     if (old != null &&
@@ -838,7 +943,11 @@ class ColonisationTracker {
         marketId: marketId,
         updated: at,
         complete: complete,
-        plan: old?.plan ?? FacilityData(parentId: names?.parent),
+        position: position ?? old?.position,
+        dockDetails: old?._dockDetails ?? names?.details ?? const {},
+        plan:
+            old?.plan ??
+            FacilityData(parentId: names?.parent ?? position?.body),
         station: names?.station ?? old?._station,
         system: names?.system ?? old?.system,
         systemAddress: systemAddress,

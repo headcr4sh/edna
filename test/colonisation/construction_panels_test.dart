@@ -302,7 +302,10 @@ void main() {
     await tester.pumpWidget(
       _host(
         SiteDetails(
-          _site(system: system, parentId: 6),
+          _site(system: system, parentId: 6).copyWith(
+            position: (body: 6, latitude: 42.712471, longitude: 162.028671),
+            dockDetails: const {'DistFromStarLS': 1143.134256},
+          ),
           bodies: const [
             SystemBody(name: '$system 5 a', id: 6, kind: BodyKind.planet),
           ],
@@ -311,6 +314,9 @@ void main() {
       ),
     );
     expect(find.text('5 a'), findsOneWidget);
+    expect(find.text('42.712471°'), findsOneWidget);
+    expect(find.text('162.028671°'), findsOneWidget);
+    expect(find.text('1,143 ls'), findsOneWidget);
     expect(find.textContaining(system), findsNothing);
   });
 

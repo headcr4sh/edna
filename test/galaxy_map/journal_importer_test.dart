@@ -881,9 +881,9 @@ void main() {
     expect(await visited.lastFullRead(), isNotNull);
   }, skip: Platform.isWindows ? 'chmod' : null);
 
-  test('the app is version 6 of the importer', () async {
+  test('the app is version 7 of the importer', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    expect(await loadJournalImporterVersion(), 6);
+    expect(await loadJournalImporterVersion(), 7);
   });
 
   test(
@@ -1046,6 +1046,84 @@ void main() {
   );
 
   group('construction handover', () {
+    test(
+      'a surface site keeps approach coordinates across journal batches',
+      () async {
+        const site = 'Planetary Construction Site: Shao Hub';
+        const market = ',"MarketID":4413560067,"SystemAddress":42';
+        for (final batch in [
+          _commander('10:00:00Z') +
+              _line(
+                '10:01:00Z',
+                'ApproachSettlement',
+                '$market,"Name":"$site","BodyID":6,"Latitude":42.712471,"Longitude":162.028671',
+              ),
+          _line(
+            '10:02:00Z',
+            'Docked',
+            '$market,"StationName":"$site","StationType":"PlanetaryConstructionDepot",'
+                '"DistFromStarLS":1143.134256,"LandingPads":{"Small":2,"Medium":2,"Large":3},"StationServices":["dock","rearm"]',
+          ),
+          _line('10:03:00Z', 'ColonisationConstructionDepot', market),
+          _line('10:04:00Z', 'Undocked', market),
+          _line('10:05:00Z', 'ColonisationConstructionDepot', market),
+        ]) {
+          log(first).writeAsStringSync(batch, mode: FileMode.append);
+          await visited.importJournals(journal);
+        }
+        final depot = (await visited.colonisation('F1'))!.depots.single;
+        expect(depot.position, (
+          body: 6,
+          latitude: 42.712471,
+          longitude: 162.028671,
+        ));
+        expect(depot.hasCoordinates, isTrue);
+        expect(depot.distanceLs, 1143.134256);
+        expect((depot.small, depot.medium, depot.large), (2, 2, 3));
+        expect(depot.services, ['dock', 'rearm']);
+        expect(
+          depot.copyWith(plan: const FacilityData(parentId: 7)).hasCoordinates,
+          isFalse,
+        );
+        expect((await visited.scans(42, 'F1')).stations, isEmpty);
+      },
+    );
+
+    test(
+      'replay backfills an existing site without a new depot report',
+      () async {
+        const market = ',"MarketID":7,"SystemAddress":42';
+        const name = 'Planetary Construction Site: Shao Hub';
+        final dock =
+            _line(
+              '10:02:00Z',
+              'Docked',
+              '$market,"StationName":"$name","StationType":"PlanetaryConstructionDepot"',
+            ) +
+            _line('10:03:00Z', 'ColonisationConstructionDepot', market);
+        log(first).writeAsStringSync(_commander('10:00:00Z') + dock);
+        await visited.importJournals(journal);
+        expect(
+          (await visited.colonisation('F1'))!.depots.single.hasCoordinates,
+          isFalse,
+        );
+        log(first).writeAsStringSync(
+          _commander('10:00:00Z') +
+              _line(
+                '10:01:00Z',
+                'ApproachSettlement',
+                '$market,"Name":"$name","BodyID":6,"Latitude":0,"Longitude":0',
+              ) +
+              dock,
+        );
+        visited.importerVersion++;
+        await visited.importJournals(journal);
+        final site = (await visited.colonisation('F1'))!.depots.single;
+        expect(site.parentId, 6);
+        expect(site.hasCoordinates, isTrue);
+      },
+    );
+
     test('a depot keeps its star from a paired drop across live batches', () async {
       const site = 'Orbital Construction Site: Relay One';
       for (final batch in [

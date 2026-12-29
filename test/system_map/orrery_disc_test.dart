@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:ui' hide TextStyle;
 
+import 'package:edna/colonisation/colonisation_tracker.dart';
+import 'package:edna/colonisation/facility_data.dart';
 import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/system_map/body_glyph.dart';
 import 'package:edna/system_map/body_markers.dart';
@@ -100,7 +102,7 @@ void main() {
     final lon =
         math.atan2(eye.dot(axes.p), -eye.dot(axes.q)) -
         rotationAngle(null, now);
-    final marker = FacilityMarker(
+    var marker = FacilityMarker(
       station: SystemStation.fromJson({
         'name': 'Dock',
         'market_id': 17,
@@ -150,6 +152,31 @@ void main() {
     expect(first, hasLength(4));
     pointer.value = center - const Offset(3, 5);
     expect(draw(), first);
+
+    // Construction and completed settlement must project to the same spot.
+    marker = FacilityMarker(
+      site: ConstructionDepot(
+        marketId: 18,
+        updated: now,
+        station: 'Planetary Construction Site: Dock',
+        plan: const FacilityData(parentId: 1),
+        position: (body: 1, latitude: 5, longitude: lon * 180 / math.pi),
+      ),
+      onTap: null,
+      onHover: null,
+      selected: false,
+      hovered: false,
+    );
+    final construction = makeScene(pointer.value);
+    expect(construction.facilityMarkers.single.rect.center, center);
+    final canvas = TestRecordingCanvas();
+    construction.coordinates(pointer)!.paint(canvas, _size);
+    expect(
+      canvas.invocations.where(
+        (call) => call.invocation.memberName == #drawParagraph,
+      ),
+      hasLength(5),
+    );
   });
 
   testWidgets('hover coordinates follow the rotating tilted globe', (_) async {

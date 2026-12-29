@@ -39,17 +39,35 @@ Future<bool?> confirmSiteRemoval(BuildContext context, ConstructionDepot d) {
   );
 }
 
+List<(String, String)> facilityLocationFacts(
+  String? parent,
+  num? latitude,
+  num? longitude,
+  num? distanceLs,
+) => [
+  if (parent != null) (tr('Parent body'), parent),
+  if (latitude != null)
+    (tr('Latitude'), '${formatDecimal(latitude.toDouble(), digits: 6)}°'),
+  if (longitude != null)
+    (tr('Longitude'), '${formatDecimal(longitude.toDouble(), digits: 6)}°'),
+  if (distanceLs != null)
+    (
+      tr('Distance from arrival'),
+      tr('{ls} ls', {'ls': formatNumber(distanceLs.round())}),
+    ),
+];
+
 class SiteDetails extends StatelessWidget {
   const SiteDetails(
     this.site, {
     super.key,
     required this.bodies,
     required this.manageColony,
-    this.forecast = const [],
+    this.additionalDetails = const [],
   });
   final List<SystemBody> bodies;
   final bool manageColony;
-  final List<Widget> forecast;
+  final List<Widget> additionalDetails;
   final ConstructionDepot site;
 
   static Future<void> remove(
@@ -78,6 +96,7 @@ class SiteDetails extends StatelessWidget {
       context,
     ).textTheme.labelMedium?.copyWith(color: EdnaTheme.orange);
     final missing = site.missing;
+    final position = site.hasCoordinates ? site.position : null;
     final parent = bodies
         .where(
           (b) => b.id != null && b.id == site.parentId && b.name.isNotEmpty,
@@ -112,6 +131,7 @@ class SiteDetails extends StatelessWidget {
         ),
         for (final (label, value) in [
           if (manageColony) ...[
+            if (site.primaryPort) (tr('Primary port'), tr('Yes')),
             if (facilityTier(site.plan.type, site.plan.subtype)
                 case final tier?)
               (tr('Tier'), '$tier'),
@@ -120,8 +140,12 @@ class SiteDetails extends StatelessWidget {
             if (site.plan.layout case final v?)
               (tr('Layout'), facilityLabel(v)),
           ],
-          if (parent != null)
-            (tr('Parent body'), parentBodyLabel(parent.name, site.system)),
+          ...facilityLocationFacts(
+            parent == null ? null : parentBodyLabel(parent.name, site.system),
+            position?.latitude,
+            position?.longitude,
+            site.distanceLs,
+          ),
         ])
           Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -153,7 +177,7 @@ class SiteDetails extends StatelessWidget {
             ],
           ),
         ],
-        ...forecast,
+        ...additionalDetails,
         const Divider(),
         Align(
           alignment: Alignment.centerRight,

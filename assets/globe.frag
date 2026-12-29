@@ -22,6 +22,7 @@ layout(std140) uniform GlobeInfo {
 #define activityPhase globe.plasma.x
 #define stellarDetail globe.plasma.y
 #define lavaPass 0.0
+#define bodyPixels abs(globe.eye.w)
 #include "surface.glsl"
 
 vec3 shadeGlobe(vec3 n) {

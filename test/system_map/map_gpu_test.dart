@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// Record the actual float stream sent to both drivers without requiring
 /// a graphics context in the widget test runner.
 class _Capture implements MapGpu {
+  final axes = <Float32List>[];
   final tracks = <Float32List>[];
   final frames = <Float32List>[];
   @override
@@ -39,7 +40,12 @@ class _Capture implements MapGpu {
     }) {
       if (p.name == 'Track') {
         expect(p.depth, DepthTest.read);
-        tracks.add(fragment!);
+        // The renderer reuses both uniform buffers on the next draw.
+        if (count == 4 && vertices[1] == -1) {
+          axes.add(Float32List.fromList(frame));
+        } else {
+          tracks.add(Float32List.fromList(fragment!));
+        }
         return;
       }
       if (p.name == 'Band') return;
@@ -53,7 +59,7 @@ class _Capture implements MapGpu {
       }
       expect(vertices.length, count * 4);
       expect(vertices.every((v) => v.isFinite), isTrue);
-      frames.add(frame);
+      frames.add(Float32List.fromList(frame));
     });
     final recorder = PictureRecorder();
     Canvas(recorder);
@@ -100,6 +106,7 @@ void main() {
           ),
         ).view(const Size(800, 600));
         for (final selected in [false, true]) {
+          capture.axes.clear();
           capture.tracks.clear();
           final scene = OrreryScene(
             view,
@@ -111,6 +118,14 @@ void main() {
             selectedRing: selected ? ring : null,
           );
           renderer.render(canvas, scene, 1);
+          expect(capture.axes, hasLength(belt ? 0 : 1));
+          if (!belt) {
+            // At this inclination the pole has both height and depth.
+            final axis = capture.axes.single;
+            expect(axis[1].abs(), greaterThan(.1));
+            expect(axis[2].abs(), greaterThan(.05));
+            expect(axis[14], closeTo(-1, .0001));
+          }
           expect(capture.tracks, hasLength(selected || belt ? 2 : 0));
           for (final stroke in capture.tracks) {
             expect(stroke[4], closeTo(selected ? 1.5 : 1.2, .001));

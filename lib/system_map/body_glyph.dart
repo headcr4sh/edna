@@ -191,10 +191,10 @@ class BodyGlyph extends StatelessWidget {
   static const atmosphereScale = 1.43;
   static const _sky = RadialGradient(
     colors: [
-      Color(0xD0144D76),
-      Color(0xCD2180B9),
-      Color(0xDA37B2E7),
-      Color(0x00338EB6),
+      Color(0xD00E385E),
+      Color(0xCD16547E),
+      Color(0xDA23729A),
+      Color(0x00215D78),
     ],
     stops: [.66, .82, .92, 1],
   );
@@ -458,11 +458,8 @@ class _GlyphPainter extends CustomPainter {
       final splitLava =
           shader != null && shade != null && surface.kind == SurfaceKind.lava;
       if (shader != null) {
-        final temperature = body?.temperatureK ?? 290;
         final instant = time ?? clock?.value;
-        final plasma = surface.kind == SurfaceKind.star
-            ? activityTime ?? instant
-            : null;
+        final plasma = surface.kind.activeStar ? activityTime ?? instant : null;
         shader
           ..setFloat(0, c.dx)
           ..setFloat(1, c.dy)
@@ -474,7 +471,7 @@ class _GlyphPainter extends CustomPainter {
           ..setFloat(7, color.b)
           ..setFloat(8, surfaceView.roll)
           ..setFloat(9, starColour == null ? diagram : 0)
-          ..setFloat(10, ((335 - temperature) / 400).clamp(0.0, .35))
+          ..setFloat(10, surface.polarCap)
           ..setFloat(11, surfaceView.latitude)
           ..setFloat(
             12,

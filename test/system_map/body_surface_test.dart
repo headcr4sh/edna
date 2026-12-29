@@ -48,13 +48,124 @@ void main() {
     );
     expect(surface('Ammonia world').kind, SurfaceKind.cloud);
     expect(
-      surface('T Tauri Star', temp: 419, kind: BodyKind.star).kind,
-      SurfaceKind.bands,
-    );
-    expect(
       surface('T Tauri Star', temp: 8162, kind: BodyKind.star).kind,
       SurfaceKind.star,
     );
+  });
+
+  test('T Tauri primaries and companions share the same active surfaces', () {
+    for (final (kelvin, expected) in [
+      (586, SurfaceKind.bandedTauri),
+      (1242, SurfaceKind.bandedTauri),
+      (1380, SurfaceKind.redTauri),
+      (1752, SurfaceKind.redTauri),
+      (2368, SurfaceKind.goldTauri),
+      (3514, SurfaceKind.goldTauri),
+      (4592, SurfaceKind.star),
+    ]) {
+      final primary = SystemBody.fromScan({
+        'BodyName': 'Example',
+        'BodyID': 0,
+        'DistanceFromArrivalLS': 0,
+        'StarType': 'TTS',
+        'SurfaceTemperature': kelvin,
+      })!;
+      final companion = SystemBody.fromEdsm({
+        'name': 'Example B 5',
+        'type': 'Star',
+        'subType': 'T Tauri Star',
+        'surfaceTemperature': kelvin,
+        'parents': [
+          {'Star': 1},
+        ],
+      })!;
+      for (final body in [primary, companion]) {
+        expect(bodySurface(body.kind, body.subType, body).kind, expected);
+        expect(surfaceIntervalMs(body, 20), 1000);
+        expect(surfaceIntervalMs(body, 120), 16);
+      }
+    }
+  });
+
+  test('the complete address and body ID determine the surface seed', () {
+    double seed(String address, int id, String name) {
+      final body = SystemBody(
+        kind: BodyKind.planet,
+        subType: 'Water world',
+        id: id,
+        name: name,
+      );
+      prepareBodySurfaces(address, [body]);
+      return bodySurface(body.kind, body.subType, body).seed;
+    }
+
+    const address = '9007199254740992';
+    final first = seed(address, 1, 'A');
+    expect(seed(address, 1, 'Renamed'), first);
+    expect(seed(address, 2, 'A'), isNot(first));
+    expect(seed('9007199254740993', 1, 'A'), isNot(first));
+  });
+
+  test('a moon reflects its host star when the scan arrives', () {
+    const moon = SystemBody(
+      id: 4,
+      name: 'Example B 1 a',
+      kind: BodyKind.planet,
+      subType: 'Icy body',
+      parents: [BodyParent('Planet', 3), BodyParent('Star', 2)],
+    );
+    const cool = SystemBody(
+      id: 1,
+      name: 'Example A',
+      kind: BodyKind.star,
+      temperatureK: 3200,
+    );
+    const hot = SystemBody(
+      id: 2,
+      name: 'Example B',
+      kind: BodyKind.star,
+      temperatureK: 12000,
+    );
+    BodySurface material(List<SystemBody> stars) {
+      prepareBodySurfaces('123', [moon, ...stars]);
+      return bodySurface(moon.kind, moon.subType, moon);
+    }
+
+    final unlit = material([]);
+    expect(material([cool]), unlit);
+    final lit = material([cool, hot]);
+    expect(lit.seed, unlit.seed);
+    expect(lit.color.b, greaterThan(unlit.color.b));
+    expect(lit.color.r, lessThan(unlit.color.r));
+    expect(material([hot, cool]), lit);
+  });
+
+  test('water worlds distinguish storms, polar ice and thick cloud', () {
+    final cold = surface('Water world', pressure: 1, temp: 215);
+    expect(cold.kind, SurfaceKind.water);
+    expect(cold.polarCap, greaterThan(0));
+    expect(surface('Water world', pressure: 1, temp: 252).polarCap, 0);
+    expect(surface('Water world', pressure: 6).kind, SurfaceKind.calmWater);
+    final giant = surface('Water giant', temp: 160);
+    expect(giant.kind, SurfaceKind.bands);
+    expect(giant.color.r, greaterThan(giant.color.b));
+  });
+
+  test('journal scans select dry ammonia shores and sulphur deposits', () {
+    SurfaceKind texture(String type, String air) {
+      final body = SystemBody.fromScan({
+        'BodyName': 'Example 4',
+        'PlanetClass': type,
+        'AtmosphereType': air,
+        'SurfacePressure': 0,
+        'Volcanism': 'major rocky magma',
+      })!;
+      return bodySurface(body.kind, body.subType, body).kind;
+    }
+
+    expect(texture('Ammonia world', 'None'), SurfaceKind.bareAmmonia);
+    expect(texture('Rocky body', 'SulphurDioxide'), SurfaceKind.sulphur);
+    expect(texture('Rocky body', 'None'), SurfaceKind.rock);
   });
 
   test('neighbouring moons have distinct terrain and bright ice', () {
@@ -445,12 +556,16 @@ void main() {
         subType: 'G (White-Yellow) Star',
       );
       final start = DateTime.utc(2026, 12, 24);
-      Future<List<int>> render(int hour, {int activityMs = 0}) async {
+      Future<List<int>> render(
+        int hour, {
+        int activityMs = 0,
+        SystemBody body = sun,
+      }) async {
         final recorder = ui.PictureRecorder();
         BodyGlyph.paintAt(
           ui.Canvas(recorder),
           const ui.Offset(50, 50),
-          sun,
+          body,
           150,
           time: start.add(Duration(hours: hour)),
           activityTime: start.add(Duration(milliseconds: activityMs)),
@@ -458,12 +573,12 @@ void main() {
         final picture = recorder.endRecording();
         final image = await picture.toImage(100, 100);
         final pixels = await image.toByteData();
-        final blues = [
-          for (var x = 20; x < 80; x++) pixels!.getUint8((5000 + x) * 4 + 2),
+        final colours = [
+          for (var x = 20; x < 80; x++) pixels!.getUint32((5000 + x) * 4),
         ];
         image.dispose();
         picture.dispose();
-        return blues;
+        return colours;
       }
 
       final first = await render(0);
@@ -472,6 +587,21 @@ void main() {
       expect(await render(24), equals(first));
       expect(await render(0, activityMs: 500), isNot(equals(first)));
       expect(await render(0, activityMs: 60000), equals(first));
+      for (final kelvin in [903.0, 1739.0, 2368.0]) {
+        final star = SystemBody(
+          id: 4,
+          name: 'Example A 1',
+          kind: BodyKind.star,
+          subType: 'T Tauri Star',
+          temperatureK: kelvin,
+        );
+        final initial = await render(0, body: star);
+        expect(
+          await render(0, body: star, activityMs: 500),
+          isNot(equals(initial)),
+        );
+        expect(await render(0, body: star, activityMs: 60000), equals(initial));
+      }
     });
   });
 }
