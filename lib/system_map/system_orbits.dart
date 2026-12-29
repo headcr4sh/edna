@@ -21,7 +21,12 @@ import 'package:edna/system_map/system_body.dart';
 import 'package:edna/system_map/system_toolbar.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:flutter/gestures.dart'
-    show DragStartBehavior, GestureBinding, PointerScrollEvent;
+    show
+        GestureBinding,
+        PointerScrollEvent,
+        ScaleGestureRecognizer,
+        TapGestureRecognizer,
+        kPrimaryButton;
 import 'package:material_ui/material_ui.dart';
 
 part 'trade_links.dart';
@@ -243,18 +248,24 @@ class _SystemOrbitsState extends State<SystemOrbits>
     }
   }
 
-  void _zoom(_DiagramPlan plan, Offset anchor, double factor) {
-    final old = _target!;
+  void _panZoom(
+    _DiagramPlan plan,
+    Offset position,
+    double factor, {
+    bool drag = false,
+  }) {
+    final old = drag ? _dragStart : _target!;
+    final anchor = drag ? _anchor : position;
     final scale = (old.scale * factor).clamp(_fit.scale * .2, 8.0);
-    if (scale == old.scale) return;
+    if (scale == old.scale && position == anchor) return;
     _automatic = false;
     _moveTo((
       offset:
-          anchor -
+          position -
           plan.reflow((anchor - old.offset) / old.scale, old.scale, scale) *
               scale,
       scale: scale,
-    ), milliseconds: 140);
+    ), milliseconds: drag ? 0 : 140);
   }
 
   late final _transition = AnimationController(
@@ -385,7 +396,12 @@ class _SystemOrbitsState extends State<SystemOrbits>
       system: widget.system,
       predictMissing: bodyCount == null || known < bodyCount,
     );
-    final surfaceBodies = widget.surfaceFacilities.keys.toSet();
+    // A bookmark alone does not add settlement bars to the landing arc.
+    final surfaceBodies = {
+      for (final entry in widget.surfaceFacilities.entries)
+        if (entry.value.isEmpty || entry.value.any((m) => m.pin == null))
+          entry.key,
+    };
     final metrics = <String, ({Size size, double leading})>{};
     final preview = _preview;
     final drag = preview?.drag;
@@ -830,7 +846,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
         onPointerSignal: (event) {
           if (event is PointerScrollEvent && event.scrollDelta.dy != 0) {
             GestureBinding.instance.pointerSignalResolver.register(event, (_) {
-              _zoom(
+              _panZoom(
                 plan,
                 event.localPosition,
                 math.exp(-event.scrollDelta.dy * .0016),
@@ -838,33 +854,33 @@ class _SystemOrbitsState extends State<SystemOrbits>
             });
           }
         },
-        child: GestureDetector(
+        child: RawGestureDetector(
           behavior: HitTestBehavior.opaque,
-          dragStartBehavior: DragStartBehavior.down,
-          onTap: () => BodyDetailsOverlay.close(context),
-          onScaleStart: (details) {
-            _dragStart = _pose;
-            _anchor = details.localFocalPoint;
-          },
-          onScaleUpdate: (details) {
-            final scale = (_dragStart.scale * details.scale).clamp(
-              _fit.scale * .2,
-              8.0,
-            );
-            final position = details.localFocalPoint;
-            if (scale == _dragStart.scale && position == _anchor) return;
-            _automatic = false;
-            _moveTo((
-              offset:
-                  position -
-                  plan.reflow(
-                        (_anchor - _dragStart.offset) / _dragStart.scale,
-                        _dragStart.scale,
-                        scale,
-                      ) *
-                      scale,
-              scale: scale,
-            ), milliseconds: 0);
+          gestures: {
+            TapGestureRecognizer:
+                GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
+                  TapGestureRecognizer.new,
+                  (tap) => tap.onTap = () => BodyDetailsOverlay.close(context),
+                ),
+            ScaleGestureRecognizer:
+                GestureRecognizerFactoryWithHandlers<ScaleGestureRecognizer>(
+                  () => ScaleGestureRecognizer(
+                    allowedButtonsFilter: (buttons) =>
+                        buttons == kPrimaryButton,
+                  ),
+                  (gesture) {
+                    gesture.onStart = (details) {
+                      _dragStart = _pose;
+                      _anchor = details.localFocalPoint;
+                    };
+                    gesture.onUpdate = (details) => _panZoom(
+                      plan,
+                      details.localFocalPoint,
+                      details.scale,
+                      drag: true,
+                    );
+                  },
+                ),
           },
           child: layer,
         ),

@@ -536,6 +536,7 @@ void main() {
       body: null,
       bodyId: null,
       marketId: null,
+      position: null,
     ));
     await follow(find.text('Earth').last);
     expect(systemMapFocus.value, (
@@ -544,6 +545,7 @@ void main() {
       body: 'Earth',
       bodyId: null,
       marketId: null,
+      position: null,
     ));
     await follow(find.text('Show on the galaxy map'));
     expect(pageRequest.value, 'galaxy_map');

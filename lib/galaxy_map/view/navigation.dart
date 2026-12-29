@@ -211,9 +211,7 @@ class _GalaxyNavigationState extends State<GalaxyNavigation>
   }
 
   void _down(final PointerDownEvent event) {
-    if (event.buttons &
-            (kPrimaryButton | kSecondaryButton | kMiddleMouseButton) ==
-        0) {
+    if (event.buttons != kPrimaryButton && event.buttons != kSecondaryButton) {
       return;
     }
     _focus.requestFocus();
@@ -253,9 +251,7 @@ class _GalaxyNavigationState extends State<GalaxyNavigation>
         final pitch = math.max(0.3, math.sin(_camera.elevation).abs());
         _camera.move(-delta.dx * units, delta.dy * units / pitch, 0);
       } else {
-        if (pointer.buttons == kSecondaryButton) {
-          _camera.rotate(-delta.dx * _turnPerPixel, 0);
-        }
+        _camera.rotate(-delta.dx * _turnPerPixel, 0);
         _camera.move(0, 0, delta.dy * units);
       }
     }

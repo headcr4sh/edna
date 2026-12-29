@@ -20,6 +20,8 @@ import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/system_map/body_value.dart';
+import 'package:edna/system_map/surface_details.dart';
+import 'package:edna/system_map/surface_position.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/system_map/system_station.dart';
 import 'package:edna/theme/edna_theme.dart';
@@ -83,7 +85,8 @@ typedef BodySelection = ({
 
 /// Each request opens the details once, even for the same body.
 final class BodyRequest {
-  const BodyRequest(this.name, {this.bodyId, this.marketId});
+  const BodyRequest(this.name, {this.bodyId, this.marketId, this.position});
+  final ({double latitude, double longitude})? position;
   final String? name;
   final int? bodyId, marketId;
 }
@@ -222,7 +225,12 @@ class BodyDetailsOverlay extends StatefulWidget {
   )
   builder;
   final bool orrery;
-  final void Function(SystemBody body, BodyRing? belt, {int? facilityId})
+  final void Function(
+    SystemBody body,
+    BodyRing? belt, {
+    int? facilityId,
+    SurfaceSpot? spot,
+  })
   onFocus;
   final SystemMap map;
   final Iterable<SurveyBody> surveyBodies;
@@ -264,23 +272,50 @@ class BodyDetailsOverlay extends StatefulWidget {
       context.findAncestorStateOfType<_BodyDetailsOverlayState>()?._close();
 
   /// The Orrery already recognises double clicks through GalaxyNavigation.
-  static void preview(BuildContext context, SystemBody body, BodyRing? ring) =>
-      context.findAncestorStateOfType<_BodyDetailsOverlayState>()?._preview((
-        body: body,
-        ring: ring,
-        name: body.name,
-        survey: null,
-      ));
+  static void preview(
+    BuildContext context,
+    SystemBody body,
+    BodyRing? ring, {
+    SurfaceSpot? spot,
+  }) => context.findAncestorStateOfType<_BodyDetailsOverlayState>()?._preview((
+    body: body,
+    ring: ring,
+    name: body.name,
+    survey: null,
+  ), spot: spot);
 
-  static void showBodyMenu(
+  static SurfaceSpot? selectedSpot(BuildContext context) =>
+      context.findAncestorStateOfType<_BodyDetailsOverlayState>()?._spot;
+
+  static void setTime(BuildContext context, DateTime time) {
+    final state = context.findAncestorStateOfType<_BodyDetailsOverlayState>();
+    if (state != null &&
+        state._clock.value.millisecondsSinceEpoch ~/ 1000 !=
+            time.millisecondsSinceEpoch ~/ 1000) {
+      state._clock.value = time;
+    }
+  }
+
+  static void selectSpot(BuildContext context, SurfaceSpot spot) => context
+      .findAncestorStateOfType<_BodyDetailsOverlayState>()
+      ?._selectSpot(spot);
+
+  static Future<void> showBodyMenu(
     BuildContext context,
     Offset point,
     BodySelection target,
     VoidCallback? focus,
+  ) async => await context
+      .findAncestorStateOfType<_BodyDetailsOverlayState>()
+      ?._menu(point, body: target, focus: focus);
+
+  static void showSpotMenu(
+    BuildContext context,
+    Offset point,
+    SurfaceSpot spot,
   ) => context.findAncestorStateOfType<_BodyDetailsOverlayState>()?._menu(
     point,
-    body: target,
-    focus: focus,
+    spot: spot,
   );
 
   static void cancelPreview(BuildContext context) => context
@@ -329,6 +364,32 @@ class FacilityContextMenu extends StatelessWidget {
 
 class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
   BodySelection? _selection;
+  SurfaceSpot? _spot;
+  final _clock = ValueNotifier(DateTime.now().toUtc());
+
+  void _selectSpot(SurfaceSpot spot) => _commit((
+    body: spot.body,
+    name: spot.body.name,
+    ring: null,
+    survey: null,
+  ), spot: spot);
+
+  List<BookmarkTarget> _spotTargets(SurfaceSpot spot) => [
+    if (widget.map.addressKey case final address?)
+      (
+        kind: BookmarkKind.surface,
+        label: '${spot.body.name} ${spot.coordinates}',
+        params: {
+          'systemAddress': address,
+          'systemName': widget.map.name,
+          'body': spot.body.name,
+          'bodyId': ?spot.body.id,
+          'lat': spot.latitude,
+          'lon': spot.longitude,
+          if (spot.body.physicalRadiusKm case final km?) 'radius': km * 1000,
+        },
+      ),
+  ];
   SystemStation? _station;
   ConstructionDepot? _site;
   MapCarrier? _carrier, _candidateCarrier;
@@ -374,6 +435,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
       if (station == null && site == null) return;
       _pending = null;
       _clearPreview();
+      _spot = null;
       _selection = null;
       _carrier = null;
       _station = station;
@@ -392,6 +454,18 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
       _station = null;
       _carrier = null;
       _site = null;
+      _spot = null;
+      if (request.position case final point? when body.landable == true) {
+        final spot = (
+          body: body,
+          latitude: point.latitude,
+          longitude: point.longitude,
+        );
+        _spot = spot;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _spot == spot) widget.onFocus(body, null, spot: spot);
+        });
+      }
       _selection = (body: body, ring: ring, name: name, survey: null);
       return;
     }
@@ -401,6 +475,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
   void dispose() {
     _confirmation?.cancel();
     if (_restoreMenu) BrowserContextMenu.enableContextMenu();
+    _clock.dispose();
     _hovered.dispose();
     super.dispose();
   }
@@ -441,6 +516,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
   void _preview(
     BodySelection? next, {
     _BodyTap? tap,
+    SurfaceSpot? spot,
     int? facilityId,
     SystemStation? station,
     ConstructionDepot? site,
@@ -458,6 +534,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
         kDoubleTapTimeout,
         () => _commit(
           _candidate,
+          spot: spot,
           station: _candidateStation,
           site: _candidateSite,
           carrier: _candidateCarrier,
@@ -531,6 +608,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
 
   void _commit(
     BodySelection? next, {
+    SurfaceSpot? spot,
     SystemStation? station,
     ConstructionDepot? site,
     MapCarrier? carrier,
@@ -539,6 +617,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
       _carrier = carrier;
       _clearPreview();
       _pending = null;
+      _spot = spot;
       _selection = next;
       _station = station;
       _site = site;
@@ -559,6 +638,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
         old.addressKey != null &&
             map.addressKey != null &&
             old.addressKey != map.addressKey) {
+      _spot = null;
       _selection = null;
       _station = null;
       _carrier = null;
@@ -568,7 +648,10 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
       _openRequested();
       return;
     }
-    if (oldWidget.orrery != widget.orrery) _clearPreview();
+    if (oldWidget.orrery != widget.orrery) {
+      _clearPreview();
+      if (!widget.orrery) _spot = null;
+    }
     if (_carrier != null && !widget.carriers.contains(_carrier)) {
       _carrier = null;
     }
@@ -598,7 +681,15 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
           .firstOrNull;
       if (_candidateSite == null) _clearPreview();
     }
-    if (_selection case final selected?) _selection = _refresh(selected, old);
+    if (_selection case final selected?) {
+      _selection = _refresh(selected, old);
+      if (_spot case final spot?) {
+        final body = _selection?.body;
+        _spot = body?.landable == true
+            ? (body: body!, latitude: spot.latitude, longitude: spot.longitude)
+            : null;
+      }
+    }
     if (_candidate case final candidate?) {
       _candidate = _refresh(candidate, old);
       if (_candidate == null) _clearPreview();
@@ -661,20 +752,25 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
     SystemStation? station,
     ConstructionDepot? site,
     BodySelection? body,
+    SurfaceSpot? spot,
     MapCarrier? carrier,
     VoidCallback? focus,
   }) async {
     final map = widget.map;
-    final actions = body == null ? null : _bodyActions(body);
-    if (body == null) focus = _facilityFocus(station, site, carrier);
+    final facility = station != null || site != null;
+    if (facility || carrier != null) {
+      focus = _facilityFocus(station, site, carrier);
+    }
     _cancelPreview();
     RawTooltip.dismissAllToolTips();
     final overlay =
         Overlay.of(context).context.findRenderObject()! as RenderBox;
     final bookmark = BookmarkButton(
-      targets: carrier != null
-          ? const []
-          : actions?.bookmarks ?? _facilityBookmarks(station, site),
+      targets: switch ((body, spot)) {
+        (final target?, _) => _bodyActions(target).bookmarks.take(1).toList(),
+        (_, final position?) => _spotTargets(position),
+        _ => facility ? _facilityBookmarks(station, site) : const [],
+      },
     ).action(context);
     PopupMenuItem<VoidCallback> item(
       IconData icon,
@@ -701,14 +797,20 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
             ? carrier.name
             : carrier?.callsign);
     final items = <PopupMenuEntry<VoidCallback>>[
+      if (focus != null)
+        item(Icons.center_focus_strong, tr('Focus in Orrery'), focus),
+      if (spot != null)
+        item(
+          Icons.copy,
+          tr('Copy coordinates'),
+          () => _copyName(spot.coordinates),
+        ),
       if (carrier != null)
         item(Icons.info_outline, tr('Details'), () {
           if (widget.carriers.contains(carrier)) {
             _commit(null, carrier: carrier);
           }
         }),
-      if (focus != null)
-        item(Icons.center_focus_strong, tr('Focus in Orrery'), focus),
       if (name != null && name.isNotEmpty)
         item(Icons.copy, tr('Copy name'), () => _copyName(name)),
       if (site != null && site.active)
@@ -719,14 +821,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
         ),
       if (bookmark.run case final run?)
         item(bookmark.icon, bookmark.label, run),
-      if (actions?.onDelete case final delete?)
-        item(
-          Icons.delete_outline,
-          tr('Delete'),
-          delete,
-          color: EdnaTheme.danger,
-        ),
-      if (body == null && carrier == null) ...[
+      if (facility) ...[
         item(
           Icons.tune,
           tr('Edit'),
@@ -828,8 +923,12 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
     final selection = _selection;
     if (selection == null) return null;
     final actions = _bodyActions(selection);
+    final spot = _spot;
     return _BodyCard(
       body: selection.body,
+      surfaceDetails: spot == null
+          ? null
+          : SurfaceDetails(spot: spot, map: widget.map, clock: _clock),
       reserveLevel: widget.map.reserveLevel,
       ring: selection.ring,
       name: selection.ring?.name ?? selection.name,
@@ -1070,7 +1169,9 @@ class _BodyDetailsState extends State<BodyDetails> with BodyHoverSource {
 }
 
 class _BodyCard extends StatefulWidget {
+  final Widget? surfaceDetails;
   _BodyCard({
+    this.surfaceDetails,
     this.ring,
     this.reserveLevel,
     this.body,
@@ -1348,6 +1449,7 @@ class _BodyCardState extends State<_BodyCard> {
             style: theme.textTheme.bodySmall?.copyWith(color: EdnaTheme.ok),
           ),
         ),
+      ?widget.surfaceDetails,
       DetailFacts(
         title: tr('Estimated cartographics payout'),
         facts: [

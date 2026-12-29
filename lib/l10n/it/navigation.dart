@@ -59,13 +59,22 @@ const Map<String, String> itNavigation = {
   "Landing pads": "Landing Pads",
   "Primary economy": "Economia principale",
   "Secondary economy": "Economia secondaria",
-  "First seen": "Primo rilevamento",
-  "Last seen": "Ultimo rilevamento",
+  "No primary port selected. Mark the first port built as Primary port.":
+      "Nessun porto principale selezionato. Contrassegna il primo porto costruito come Primary port.",
   "Planetary port": "Planetary Port",
   "Planetary outpost": "Planetary Outpost",
   "Outpost": "Outpost",
   "Asteroid base": "Asteroid Base",
   "Settlement": "Settlement",
+  "Surface Position": "Posizione sulla superficie",
+  "None until {time}": "Nessuno fino a {time}",
+  "Copy coordinates": "Copia coordinate",
+  "Elevation": "Elevazione",
+  "Azimuth": "Azimut",
+  "Sunrise": "Alba",
+  "Sunset": "Tramonto",
+  "Insufficient rotation or orbit data":
+      "Dati di rotazione o orbita insufficienti",
   "Surface spot": "Punto in superficie",
   "Biological find": "Reperto biologico",
   "Codex entry": "Voce del Codex",
@@ -241,18 +250,14 @@ const Map<String, String> itNavigation = {
   'Spansh found no route.': 'Spansh non ha trovato nessuna rotta.',
   'Gallery': 'Galleria',
   'Show in the gallery': 'Mostra nella galleria',
-  'Description':
-      'Descrizione',
-  'Add description':
-      'Aggiungi descrizione',
-  'Edit description':
-      'Modifica descrizione',
+  'Description': 'Descrizione',
+  'Add description': 'Aggiungi descrizione',
+  'Edit description': 'Modifica descrizione',
   'Convert the bitmap to add a description':
       'Converti la bitmap per aggiungere una descrizione',
   'Saved in the photo: whoever gets the file can read it.':
       'Salvata nella foto: chi riceve il file può leggerla.',
-  'Could not save the description.':
-      'Impossibile salvare la descrizione.',
+  'Could not save the description.': 'Impossibile salvare la descrizione.',
   'Show all': 'Mostra tutto',
   'No photos found. Screenshots taken in the game show up here.':
       'Nessuna foto trovata. Gli screenshot fatti nel gioco compaiono qui.',

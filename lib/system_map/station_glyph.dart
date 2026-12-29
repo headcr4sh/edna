@@ -3,9 +3,10 @@ import 'dart:ui' as ui;
 
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/facility_data.dart';
+import 'package:edna/system_map/surface_position.dart';
 import 'package:edna/system_map/body_glyph.dart';
 import 'package:edna/system_map/body_details.dart'
-    show FacilityContextMenu, MapCarrier;
+    show FacilityContextMenu, MapCarrier, BodyDetailsOverlay;
 import 'package:edna/system_map/system_station.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/icarus_icons.dart';
@@ -184,7 +185,16 @@ class FacilityDrag {
 /// Shared selection and hover with the catalogue. The broken rim marks a
 /// depot, independently of how much of its eventual layout is known.
 class FacilityMarker extends StatefulWidget {
+  final ({
+    SurfaceSpot spot,
+    Color color,
+    String name,
+    VoidCallback focus,
+    bool saved,
+  })?
+  pin;
   const FacilityMarker({
+    this.pin,
     super.key,
     this.station,
     this.site,
@@ -197,7 +207,8 @@ class FacilityMarker extends StatefulWidget {
   }) : preview = null;
 
   FacilityMarker.preview(FacilityDrag drag, Color color)
-    : carrier = null,
+    : pin = null,
+      carrier = null,
       station = drag.station,
       site = drag.site,
       preview = color,
@@ -216,9 +227,15 @@ class FacilityMarker extends StatefulWidget {
   final bool selected, hovered;
   final bool linkReceiver;
   int get marketId => carrier?.marketId ?? station?.marketId ?? site!.marketId;
-  int? get parentId => station?.parentId ?? site?.parentId ?? carrier?.parentId;
-  num get latitude => station?.latitude ?? site!.position!.latitude;
-  num get longitude => station?.longitude ?? site!.position!.longitude;
+  int? get parentId =>
+      pin?.spot.body.id ??
+      station?.parentId ??
+      site?.parentId ??
+      carrier?.parentId;
+  num get latitude =>
+      pin?.spot.latitude ?? station?.latitude ?? site!.position!.latitude;
+  num get longitude =>
+      pin?.spot.longitude ?? station?.longitude ?? site!.position!.longitude;
   static const extent = 28.0;
   static const iconSize = 18.0;
   static const _frameRadius = (iconSize - 1) / 2;
@@ -265,6 +282,7 @@ class FacilityMarker extends StatefulWidget {
 
   // Cache by appearance, never by position, station name or frame.
   Object get spriteKey => (
+    pin?.color,
     station?.resolvedType,
     site?.plan.type,
     site != null,
@@ -273,7 +291,9 @@ class FacilityMarker extends StatefulWidget {
     selected,
     _spriteIcon,
   );
-  IconData get _spriteIcon => carrier != null
+  IconData get _spriteIcon => pin != null
+      ? (pin!.saved ? Icons.bookmark : Icons.location_on)
+      : carrier != null
       ? IcarusIcons.fleetCarrier
       : station != null
       ? StationGlyph(station, size: iconSize)._icon
@@ -283,17 +303,21 @@ class FacilityMarker extends StatefulWidget {
   Future<ui.Image> spriteImage() async {
     const pixels = 192;
     final recorder = ui.PictureRecorder();
-    final ground = station?.surface == true;
+    final ground = pin != null || station?.surface == true;
     final span = ground ? surfaceExtent : extent;
     final canvas = Canvas(recorder)..scale(pixels / span);
     final size = Size.square(span);
     final tint = _planetaryPort ? EdnaTheme.orange : const Color(0xff74e4e6);
-    final color = hovered || selected
-        ? Colors.white
-        : ground
-        ? tint
-        : StationGlyph.normal;
-    if (ground) {
+    final color =
+        pin?.color ??
+        (hovered || selected
+            ? Colors.white
+            : ground
+            ? tint
+            : StationGlyph.normal);
+    if (pin != null) {
+      if (selected) BodyBrackets(Colors.white).paint(canvas, size);
+    } else if (ground) {
       final rim = selected ? Colors.white : tint;
       if (_planetaryPort) {
         canvas.drawCircle(
@@ -492,6 +516,34 @@ class _FacilityMarkerState extends State<FacilityMarker> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.pin case final pin?) {
+      void open(Offset point) =>
+          BodyDetailsOverlay.showSpotMenu(context, point, pin.spot);
+      return MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          onDoubleTap: pin.focus,
+          onSecondaryTapUp: (e) => open(e.globalPosition),
+          onLongPressStart: (e) => open(e.globalPosition),
+          child: CustomPaint(
+            foregroundPainter: widget.selected
+                ? BodyBrackets(Colors.white)
+                : null,
+            child: Center(
+              child: Icon(
+                widget._spriteIcon,
+                color: pin.color,
+                size: FacilityMarker.iconSize,
+                semanticLabel: pin.name,
+                shadows: const [Shadow(blurRadius: 3)],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final symbol = widget._symbol();
     if (widget.preview != null) return IgnorePointer(child: symbol);
     return MouseRegion(

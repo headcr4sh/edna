@@ -202,6 +202,9 @@ void showBookmark(Bookmark bookmark) {
       body: bookmark.body,
       bodyId: bookmark.bodyId,
       marketId: bookmark.marketId,
+      position: bookmark.kind == BookmarkKind.surface && bookmark.hasPosition
+          ? (latitude: bookmark.latitude!, longitude: bookmark.longitude!)
+          : null,
     );
   } else {
     showSystemOnGalaxyMap(name, address: bookmark.systemAddress);

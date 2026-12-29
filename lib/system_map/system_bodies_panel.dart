@@ -6,6 +6,11 @@ import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/exploration/survey_system_signal.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/player_journal/status.dart';
+import 'package:edna/galaxy_map/bookmarks.dart';
+import 'package:edna/galaxy_map/view/bookmark_colors.dart';
+import 'package:edna/status/session_storage.dart';
+import 'package:edna/l10n/tr.dart';
+import 'package:edna/system_map/surface_position.dart';
 import 'package:edna/system_map/body_details.dart';
 import 'package:edna/system_map/body_markers.dart';
 import 'package:edna/system_map/body_surface.dart';
@@ -140,13 +145,68 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
     });
   }
 
-  void _focusBody(SystemBody body, BodyRing? belt, {int? facilityId}) {
+  Map<int, List<FacilityMarker>> _withPins(
+    BuildContext context,
+    Map<int, List<FacilityMarker>> ground,
+  ) {
+    final map = widget.map;
+    final selected = BodyDetailsOverlay.selectedSpot(context);
+    final pins = <SurfaceSpot, Bookmark?>{};
+    for (final b in SessionStorage().bookmarks) {
+      if (b.kind != BookmarkKind.surface ||
+          !b.hasPosition ||
+          b.systemAddress != map.addressKey) {
+        continue;
+      }
+      final body = map.bodies
+          .where((v) => b.bodyId != null ? v.id == b.bodyId : v.name == b.body)
+          .firstOrNull;
+      if (body == null || body.landable != true) continue;
+      pins[(body: body, latitude: b.latitude!, longitude: b.longitude!)] = b;
+    }
+    if (selected != null) pins.putIfAbsent(selected, () => null);
+    if (pins.isEmpty) return ground;
+    final result = {
+      for (final e in ground.entries) e.key: [...e.value],
+    };
+    for (final entry in pins.entries) {
+      final spot = entry.key, saved = entry.value;
+      final id = spot.body.id;
+      if (id == null) continue;
+      (result[id] ??= []).add(
+        FacilityMarker(
+          pin: (
+            spot: spot,
+            color: saved == null
+                ? Colors.white
+                : bookmarkCategoryColor(saved.category),
+            saved: saved != null,
+            name: saved?.customName ?? tr('Surface spot'),
+            focus: () => _focusBody(spot.body, null, spot: spot),
+          ),
+          onTap: () => BodyDetailsOverlay.selectSpot(context, spot),
+          onHover: null,
+          selected: spot == selected,
+          hovered: false,
+        ),
+      );
+    }
+    return result;
+  }
+
+  void _focusBody(
+    SystemBody body,
+    BodyRing? belt, {
+    int? facilityId,
+    SurfaceSpot? spot,
+  }) {
     setState(() {
       _focus = OrreryFocus(
         body,
         belt: belt,
         facilityId: facilityId,
-        closeUp: !_orrery || facilityId != null,
+        spot: spot,
+        closeUp: !_orrery || facilityId != null || spot != null,
       );
       _orrery = true;
     });
@@ -227,7 +287,9 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
                 tradeLinks: links,
                 linkFocus: {?selectedStation, ?_hovered},
                 draggingFacility: _dragging,
-                surfaceFacilities: surfaceFacilities,
+                surfaceFacilities: _orrery
+                    ? _withPins(context, surfaceFacilities)
+                    : surfaceFacilities,
                 surfaceHighlights: surfaceHighlights,
                 markers: markers,
                 flightRoute: widget.flightRoute,

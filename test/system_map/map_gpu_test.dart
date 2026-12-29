@@ -1,17 +1,21 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui';
 
+import 'package:edna/app_settings.dart';
 import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/render/map_gpu.dart';
 import 'package:edna/system_map/kepler_orbit.dart';
 import 'package:edna/system_map/orrery_model.dart';
 import 'package:edna/system_map/orrery_scene.dart';
+import 'package:edna/system_map/station_glyph.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Record the actual float stream sent to both drivers without requiring
 /// a graphics context in the widget test runner.
 class _Capture implements MapGpu {
+  int sprites = 0;
   final axes = <Float32List>[];
   final tracks = <Float32List>[];
   final frames = <Float32List>[];
@@ -38,6 +42,11 @@ class _Capture implements MapGpu {
       texture,
       stencil = false,
     }) {
+      if (p.name == 'Sprite') {
+        expect(texture, isNotNull);
+        sprites++;
+        return;
+      }
       if (p.name == 'Track') {
         expect(p.depth, DepthTest.read);
         // The renderer reuses both uniform buffers on the next draw.
@@ -71,6 +80,122 @@ class _Capture implements MapGpu {
 }
 
 void main() {
+  test(
+    'ring uniforms span native GPU blocks across repeated frames',
+    () async {
+      // With 256-byte alignment, the globe, axis and first two rings leave
+      // only 256 bytes for the third ring's 560-byte fragment uniform.
+      final body = SystemBody(
+        id: 1,
+        name: 'Test 1',
+        kind: BodyKind.planet,
+        radiusKm: 6000,
+        rings: [
+          for (int i = 0; i < 3; i++)
+            BodyRing(
+              name: 'Ring $i',
+              innerRadiusKm: 9000.0 + i * 1000,
+              outerRadiusKm: 10000.0 + i * 1000,
+            ),
+        ],
+      );
+      final node = OrreryModel(
+        SystemMap(name: 'Test', bodies: [body]),
+      ).primary!;
+      final camera = OrbitCamera(
+        galacticBounds: false,
+        pose: (
+          focus: orbitOrigin,
+          azimuth: .1,
+          elevation: .5,
+          distance: 45000.0,
+        ),
+      );
+      addTearDown(camera.dispose);
+      final renderer = await OrreryRenderer.create(() {}, aa: OrreryAA.none);
+      addTearDown(renderer.dispose);
+      final scene = OrreryScene(
+        camera.view(const Size(192, 192)),
+        'Test',
+        {node: orbitOrigin},
+        null,
+        null,
+        renderer: renderer,
+      );
+      for (int frame = 0; frame < 8; frame++) {
+        final recorder = PictureRecorder();
+        renderer.render(Canvas(recorder), scene, 1);
+        recorder.endRecording().dispose();
+      }
+    },
+    skip: ImageFilter.isShaderFilterSupported
+        ? false
+        : 'Requires --enable-impeller --enable-flutter-gpu',
+  );
+
+  test(
+    'selected positions and saved bookmarks retain their GPU textures',
+    () async {
+      const body = SystemBody(
+        id: 1,
+        name: 'Test 1',
+        kind: BodyKind.planet,
+        landable: true,
+        radiusKm: 6000,
+      );
+      final node = OrreryModel(
+        SystemMap(name: 'Test', bodies: [body]),
+      ).primary!;
+      final capture = _Capture();
+      final ready = Completer<void>();
+      final renderer = OrreryRenderer(capture, ready.complete, null);
+      addTearDown(renderer.dispose);
+      final camera = OrbitCamera(
+        galacticBounds: false,
+        pose: (
+          focus: orbitOrigin,
+          azimuth: 0.0,
+          elevation: 0.0,
+          distance: 20000.0,
+        ),
+      );
+      addTearDown(camera.dispose);
+      final markers = [
+        for (final saved in [false, true])
+          FacilityMarker(
+            pin: (
+              spot: (body: body, latitude: 0.0, longitude: saved ? 15.0 : 0.0),
+              color: saved ? const Color(0xff00ff00) : const Color(0xffffffff),
+              name: 'Hill',
+              focus: () {},
+              saved: saved,
+            ),
+            selected: !saved,
+            hovered: false,
+            onTap: null,
+            onHover: null,
+          ),
+      ];
+      expect(renderer.prepare(markers), isFalse);
+      await ready.future.timeout(const Duration(seconds: 5));
+      final scene = OrreryScene(
+        camera.view(const Size(800, 600)),
+        'Test',
+        {node: orbitOrigin},
+        node,
+        null,
+        renderer: renderer,
+        surfaceFacilities: {1: markers},
+      );
+      expect(scene.facilityMarkers, hasLength(2));
+      final recorder = PictureRecorder();
+      renderer.render(Canvas(recorder), scene, 1);
+      recorder.endRecording().dispose();
+      expect(capture.sprites, 2);
+      expect(capture.frames, isNotEmpty);
+    },
+  );
+
   test(
     'selected rings and stellar belts use two anti-aliased orbit strokes',
     () {

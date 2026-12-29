@@ -60,13 +60,21 @@ const Map<String, String> deNavigation = {
   "Landing pads": "Landeplätze",
   "Primary economy": "Hauptwirtschaft",
   "Secondary economy": "Nebenwirtschaft",
-  "First seen": "Erstmals erfasst",
-  "Last seen": "Zuletzt erfasst",
+  "No primary port selected. Mark the first port built as Primary port.":
+      "Kein Haupthafen ausgewählt. Markiere den zuerst gebauten Hafen als Haupthafen.",
   "Planetary port": "Planetarer Hafen",
   "Planetary outpost": "Planetarer Außenposten",
   "Outpost": "Außenposten",
   "Asteroid base": "Asteroidenbasis",
   "Settlement": "Siedlung",
+  "Surface Position": "Oberflächenposition",
+  "None until {time}": "Keiner bis {time}",
+  "Copy coordinates": "Koordinaten kopieren",
+  "Elevation": "Höhenwinkel",
+  "Azimuth": "Azimut",
+  "Sunrise": "Sonnenaufgang",
+  "Sunset": "Sonnenuntergang",
+  "Insufficient rotation or orbit data": "Rotations- oder Bahndaten fehlen",
   "Surface spot": "Ort auf der Oberfläche",
   "Biological find": "Biologischer Fund",
   "Codex entry": "Kodex-Eintrag",
@@ -240,12 +248,9 @@ const Map<String, String> deNavigation = {
   'Spansh found no route.': 'Spansh hat keine Route gefunden.',
   'Gallery': 'Galerie',
   'Show in the gallery': 'In der Galerie zeigen',
-  'Description':
-      'Beschreibung',
-  'Add description':
-      'Beschreibung hinzufügen',
-  'Edit description':
-      'Beschreibung bearbeiten',
+  'Description': 'Beschreibung',
+  'Add description': 'Beschreibung hinzufügen',
+  'Edit description': 'Beschreibung bearbeiten',
   'Convert the bitmap to add a description':
       'Bitmap konvertieren, um eine Beschreibung hinzuzufügen',
   'Saved in the photo: whoever gets the file can read it.':

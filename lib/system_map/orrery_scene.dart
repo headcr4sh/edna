@@ -628,7 +628,11 @@ final class OrreryScene extends CustomPainter {
     // GPU orbital pins are billboards. Ground markers already fade at the limb.
     final slots = renderer == null ? facilityMarkers : _surfaceMarkers();
     for (final slot in slots) {
-      if (slot.marker.marketId != id || slot.opacity <= 0) continue;
+      if (slot.marker.pin != null ||
+          slot.marker.marketId != id ||
+          slot.opacity <= 0) {
+        continue;
+      }
       final center = slot.rect.center;
       if (renderer != null && !hitsFacility(slot, center)) return;
       canvas.save();

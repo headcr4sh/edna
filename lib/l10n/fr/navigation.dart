@@ -59,13 +59,22 @@ const Map<String, String> frNavigation = {
   "Landing pads": "Aires d’atterrissage",
   "Primary economy": "Économie principale",
   "Secondary economy": "Économie secondaire",
-  "First seen": "Première détection",
-  "Last seen": "Dernière détection",
+  "No primary port selected. Mark the first port built as Primary port.":
+      "Aucun port principal sélectionné. Désignez le premier port construit comme port principal.",
   "Planetary port": "Port planétaire",
   "Planetary outpost": "Avant-poste planétaire",
   "Outpost": "Avant-poste",
   "Asteroid base": "Base sur astéroïde",
   "Settlement": "Colonie",
+  "Surface Position": "Position en surface",
+  "None until {time}": "Aucun avant {time}",
+  "Copy coordinates": "Copier les coordonnées",
+  "Elevation": "Hauteur",
+  "Azimuth": "Azimut",
+  "Sunrise": "Lever du soleil",
+  "Sunset": "Coucher du soleil",
+  "Insufficient rotation or orbit data":
+      "Données de rotation ou d’orbite insuffisantes",
   "Surface spot": "Point en surface",
   "Biological find": "Découverte biologique",
   "Codex entry": "Entrée du Codex",
@@ -241,18 +250,14 @@ const Map<String, String> frNavigation = {
   'Spansh found no route.': 'Spansh n’a trouvé aucun itinéraire.',
   'Gallery': 'Galerie',
   'Show in the gallery': 'Afficher dans la galerie',
-  'Description':
-      'Description',
-  'Add description':
-      'Ajouter une description',
-  'Edit description':
-      'Modifier la description',
+  'Description': 'Description',
+  'Add description': 'Ajouter une description',
+  'Edit description': 'Modifier la description',
   'Convert the bitmap to add a description':
       'Convertir le bitmap pour ajouter une description',
   'Saved in the photo: whoever gets the file can read it.':
       'Enregistrée dans la photo : quiconque reçoit le fichier peut la lire.',
-  'Could not save the description.':
-      'Impossible d’enregistrer la description.',
+  'Could not save the description.': 'Impossible d’enregistrer la description.',
   'Show all': 'Tout afficher',
   'No photos found. Screenshots taken in the game show up here.':
       'Aucune photo trouvée. Les captures d’écran prises dans le jeu '

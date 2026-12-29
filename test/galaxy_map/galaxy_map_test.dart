@@ -311,6 +311,7 @@ void main() {
         body: body,
         bodyId: null,
         marketId: null,
+        position: null,
       );
       for (var i = 0; i < 5; i++) {
         await tester.pump(const Duration(milliseconds: 100));

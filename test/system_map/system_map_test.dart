@@ -27,7 +27,12 @@ import 'package:edna/system_map/system_map_service.dart';
 import 'package:edna/system_map/system_orbits.dart';
 import 'package:edna/system_map/system_tracker.dart';
 import 'package:flutter/gestures.dart'
-    show PointerDeviceKind, PointerScrollEvent;
+    show
+        PointerDeviceKind,
+        PointerScrollEvent,
+        kMiddleMouseButton,
+        kPrimaryMouseButton,
+        kSecondaryMouseButton;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -1911,6 +1916,41 @@ void main() {
       }
     },
   );
+
+  testWidgets('only the left mouse button pans the system diagram', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SystemOrbits(
+            system: 'Colonia',
+            bodies: [
+              SystemBody(id: 1, name: 'Colonia 1', kind: BodyKind.planet),
+            ],
+          ),
+        ),
+      ),
+    );
+    final planet = find.byType(BodyGlyph);
+    Future<Offset> drag(int buttons) async {
+      final before = tester.getCenter(planet);
+      await tester.dragFrom(
+        const Offset(80, 80),
+        const Offset(80, 40),
+        kind: PointerDeviceKind.mouse,
+        buttons: buttons,
+      );
+      await tester.pumpAndSettle();
+      return tester.getCenter(planet) - before;
+    }
+
+    expect(await drag(kSecondaryMouseButton), Offset.zero);
+    expect(await drag(kMiddleMouseButton), Offset.zero);
+    final moved = await drag(kPrimaryMouseButton);
+    expect(moved.dx, greaterThan(0));
+    expect(moved.dy, greaterThan(0));
+  });
 
   testWidgets('hover brackets frame the planet and leave its label clear', (
     tester,

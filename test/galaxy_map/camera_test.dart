@@ -308,6 +308,14 @@ void main() {
       await mouse.moveBy(const Offset(20, 10));
       await mouse.up();
       expect(camera.elevation, closeTo(0.71, 1e-9));
+      final beforeMiddleDrag = camera.pose;
+      await tester.dragFrom(
+        cursor,
+        const Offset(30, 45),
+        kind: PointerDeviceKind.mouse,
+        buttons: kMiddleMouseButton,
+      );
+      expect(camera.pose, beforeMiddleDrag);
       final secondary = await tester.createGesture(
         kind: PointerDeviceKind.mouse,
         buttons: kSecondaryButton,

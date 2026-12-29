@@ -148,7 +148,10 @@ MarketSearchResult refreshMarkets(
   );
 }
 
-/// Exhaust orbital suppliers before considering surface markets for the deficit.
+const _carrierRangeLy = 500.0;
+
+/// Prefer a single carrier jump from the reference system. Within each
+/// range, exhaust orbital suppliers before considering surface markets.
 Future<MarketSearchResult> findConstructionMarkets({
   required String system,
   required int? pad,
@@ -187,6 +190,34 @@ Future<MarketSearchResult> findConstructionMarkets({
     }
   }
   final pools = <_Pool>[];
+  final distant = <List<SupplyMarket>>[];
+  final distantIds = <Object>{};
+
+  void accountFor(SupplyMarket station) {
+    for (final offer in station.offers) {
+      final left = (remaining[offer.symbol] ?? 0) - offer.stock;
+      if (left > 0) {
+        remaining[offer.symbol] = left;
+      } else {
+        remaining.remove(offer.symbol);
+      }
+    }
+  }
+
+  // Reserve only still-unfilled quantities for each successive pool. Keep
+  // the complete offers for the All results tab.
+  void allocate(List<SupplyMarket> stations, Map<String, int> demand) {
+    if (stations.isEmpty) return;
+    pools.add((
+      stations: stations,
+      demand: {
+        for (final e in demand.entries)
+          if (e.value > (remaining[e.key] ?? 0))
+            e.key: e.value - (remaining[e.key] ?? 0),
+      },
+    ));
+  }
+
   for (final surface in [false, true]) {
     if (remaining.isEmpty || failed && cached.isEmpty || cancelled()) break;
     final demand = {...remaining};
@@ -370,16 +401,18 @@ Future<MarketSearchResult> findConstructionMarkets({
         continue;
       }
       // Count each market only once, even if it appeared in several searches.
-      final stock = <String, int>{};
+      remaining
+        ..clear()
+        ..addAll(demand);
+      var distantStock = 0;
       for (final market in markets.values) {
-        for (final offer in market.offers) {
-          stock[offer.symbol] = (stock[offer.symbol] ?? 0) + offer.stock;
+        if (market.distance <= _carrierRangeLy) {
+          accountFor(market);
+        } else if (target != null) {
+          for (final offer in market.offers) {
+            if (offer.symbol == target) distantStock += offer.stock;
+          }
         }
-      }
-      remaining.clear();
-      for (final e in demand.entries) {
-        final missing = e.value - (stock[e.key] ?? 0);
-        if (missing > 0) remaining[e.key] = missing;
       }
       if (failed) break;
       if (useCache) {
@@ -387,9 +420,16 @@ Future<MarketSearchResult> findConstructionMarkets({
         target = remaining.keys.firstOrNull;
         continue;
       }
+      final beyondRange = switch (response.lastOrNull) {
+        {'distance': num distance} => distance > _carrierRangeLy,
+        _ => false,
+      };
       if (target != null &&
           remaining.containsKey(target) &&
           response.length == 100 &&
+          // Results are distance-sorted. Once the page crosses the limit,
+          // keep paging only if even the fallback supply is insufficient.
+          (!beyondRange || distantStock < remaining[target]!) &&
           (page == 0 || markets.length > previousCount) &&
           page < 99) {
         page++;
@@ -401,17 +441,24 @@ Future<MarketSearchResult> findConstructionMarkets({
           .firstOrNull;
       if (target == null) break;
     }
-    final stations = markets.values.where((s) => s.offers.isNotEmpty).toList();
-    if (stations.isNotEmpty) {
-      pools.add((
-        stations: stations,
-        demand: {
-          for (final e in demand.entries)
-            if (e.value > (remaining[e.key] ?? 0))
-              e.key: e.value - (remaining[e.key] ?? 0),
-        },
-      ));
+    final nearby = <SupplyMarket>[];
+    final fallback = <SupplyMarket>[];
+    for (final entry in markets.entries) {
+      final station = entry.value;
+      if (station.offers.isEmpty) continue;
+      if (station.distance <= _carrierRangeLy) {
+        nearby.add(station);
+      } else if (distantIds.add(entry.key)) {
+        fallback.add(station);
+      }
     }
+    allocate(nearby, demand);
+    distant.add(fallback);
+  }
+  for (final fallback in distant) {
+    final demand = {...remaining};
+    fallback.forEach(accountFor);
+    allocate(fallback, demand);
   }
   final stations = cancelled()
       ? <SupplyMarket>[]
@@ -429,12 +476,11 @@ Future<MarketSearchResult> findConstructionMarkets({
 
 typedef _Pool = ({List<SupplyMarket> stations, Map<String, int> demand});
 
-/// The two pools serve disjoint quantities and cannot share stops. Their
-/// optima therefore combine without trading a surface stop for an orbital one.
+/// Each pool serves disjoint quantities and cannot share stops with another.
 List<SupplyMarket> _plan(List<_Pool> pools) {
   final stations = <SupplyMarket>[];
   for (final pool in pools) {
-    _optimise(pool);
+    if (pool.demand.isNotEmpty) _optimise(pool);
     stations.addAll(pool.stations);
   }
   stations.sort((a, b) {
@@ -451,7 +497,7 @@ void _optimise(_Pool pool) {
   };
   for (var i = 0; i < stations.length; i++) {
     for (final offer in stations[i].offers) {
-      suppliers[offer.symbol]![i] = offer;
+      suppliers[offer.symbol]?[i] = offer;
     }
   }
   final selected = <int>[];

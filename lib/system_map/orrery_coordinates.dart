@@ -135,7 +135,8 @@ class _Coordinates extends CustomPainter {
     )..layout(maxWidth: math.max(0, size.width - 16));
     String degrees(double angle) =>
         '${(angle / rad).toStringAsFixed(3).padLeft(8)}°';
-    final title = marker?.station?.name ?? marker?.site?.siteName;
+    final title =
+        marker?.pin?.name ?? marker?.station?.name ?? marker?.site?.siteName;
     final name = title == null ? null : text(title, Colors.white, title: true);
     final rows = [
       (text(tr('Latitude'), blue), text(degrees(latitude), blue, number: true)),

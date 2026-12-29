@@ -2194,7 +2194,7 @@ void main() {
     }
   });
 
-  testWidgets('body menus use the same focus and cache actions in both views', (
+  testWidgets('body menus focus in both views, delete is in details', (
     tester,
   ) async {
     const planet = SystemBody(
@@ -2226,7 +2226,7 @@ void main() {
       buttons: kSecondaryMouseButton,
     );
     await tester.pumpAndSettle();
-    expect(find.text('Delete'), findsOneWidget);
+    expect(find.text('Delete'), findsNothing);
     expect(find.text('Edit'), findsNothing);
     await click('Focus in Orrery');
     final canvas = find.byWidgetPredicate(
@@ -2238,9 +2238,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Focus in Orrery'), findsOneWidget);
     expect(find.text('Add Bookmark'), findsOneWidget);
-    await click('Delete');
-    expect(find.text('Delete body'), findsOneWidget);
-    await click('Cancel');
+    expect(find.text('Delete'), findsNothing);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
     await tester.tapAt(
       center,
       kind: PointerDeviceKind.mouse,
@@ -2251,6 +2251,13 @@ void main() {
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('orbit-body-details')), findsNothing);
+    await tester.tapAt(center);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Delete'));
+    await click('Delete');
+    expect(find.text('Delete body'), findsOneWidget);
+    await click('Cancel');
   });
 
   testWidgets('facility menus share actions across the list and map', (

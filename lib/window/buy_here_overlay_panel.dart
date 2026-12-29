@@ -7,21 +7,15 @@ typedef BuyHereItem = ({String name, int need});
 
 /// The construction shopping list in the station services layer.
 class BuyHereOverlayPanel extends StatelessWidget {
-  const BuyHereOverlayPanel({
-    super.key,
-    required this.items,
-    required this.width,
-  });
+  const BuyHereOverlayPanel({super.key, required this.items});
 
   final List<BuyHereItem> items;
-  final double width;
 
   @override
   Widget build(final BuildContext context) => FittedBox(
     fit: BoxFit.scaleDown,
     alignment: Alignment.centerRight,
-    child: SizedBox(
-      width: width,
+    child: IntrinsicWidth(
       child: OverlayPanel(
         title: tr('Buy here'),
         child: Padding(
@@ -36,14 +30,15 @@ class BuyHereOverlayPanel extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Table(
-                columnWidths: const {1: IntrinsicColumnWidth()},
+                defaultColumnWidth: const IntrinsicColumnWidth(),
+                columnWidths: const {0: IntrinsicColumnWidth(flex: 1)},
                 children: [
                   for (final (:name, :need) in items)
                     TableRow(
                       children: [
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Text(name),
+                          child: Text(name, softWrap: false),
                         ),
                         Padding(
                           padding: const EdgeInsetsDirectional.fromSTEB(

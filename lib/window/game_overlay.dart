@@ -550,7 +550,6 @@ class _OverlayHud extends StatelessWidget {
                     ? BuyHereOverlayPanel(
                         key: const ValueKey('buy-here-overlay'),
                         items: state.buyHere,
-                        width: math.min(360.0, constraints.maxWidth / 3),
                       )
                     : null,
               ),

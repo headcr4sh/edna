@@ -72,7 +72,7 @@ class _SystemMapPageState extends State<SystemMapPage> {
     if (!mounted || target == null) return;
     final request = ++_selectionRequest;
     systemMapFocus.value = null;
-    final (:name, :address, :body, :bodyId, :marketId) = target;
+    final (:name, :address, :body, :bodyId, :marketId, :position) = target;
     final live = SessionStorage().systemMap;
     GalaxySystem? star;
     if (live == null || !_same(name, address, live.name, live.addressKey)) {
@@ -103,7 +103,12 @@ class _SystemMapPageState extends State<SystemMapPage> {
           : (
               name: name,
               address: address,
-              body: BodyRequest(body, bodyId: bodyId, marketId: marketId),
+              body: BodyRequest(
+                body,
+                bodyId: bodyId,
+                marketId: marketId,
+                position: position,
+              ),
             );
     });
   }

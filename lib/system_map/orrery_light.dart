@@ -20,12 +20,14 @@ final class OrreryLight {
   final double radius;
   final double fade;
 
+  static bool isSun(OrreryNode node) =>
+      node.visible &&
+      node.body.kind == BodyKind.star &&
+      node.body.subType?.toLowerCase().contains('black hole') != true;
+
   static List<OrbitPoint> stars(Map<OrreryNode, OrbitPoint> positions) => [
     for (final entry in positions.entries)
-      if (entry.key.visible &&
-          entry.key.body.kind == BodyKind.star &&
-          entry.key.body.subType?.toLowerCase().contains('black hole') != true)
-        entry.value,
+      if (isSun(entry.key)) entry.value,
   ];
 
   static OrreryLight? at(

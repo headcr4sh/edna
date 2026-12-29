@@ -192,6 +192,64 @@ void main() {
       expect(result.stations.first.station, 'Winner');
     },
   );
+  test('two stops within carrier range beat one farther away', () async {
+    final result = await plan('water steel', [
+      port('Far', 501, 1, 'water steel'),
+      port('Near', 450, 1, 'water'),
+      port('Limit', 500, 1, 'steel'),
+    ]);
+    expect(result.stops, 2);
+    expect(result.stations.map((s) => s.station), ['Near', 'Limit', 'Far']);
+    expect(result.stations.last.buy, isEmpty);
+  });
+
+  test(
+    'use nearby ground stock before distant orbit and only buy the deficit',
+    () async {
+      final data = RemoteData(persist: false)
+        ..remote = (_, params) async {
+          final types =
+              ((params['filters'] as Map)['type'] as Map)['value'] as List;
+          return types.contains('Settlement')
+              ? [port('Ground', 300, 1, 'water', stock: 4)]
+              : [
+                  port('Orbit', 500, 1, 'steel'),
+                  port('Far', 501, 1, 'water steel'),
+                ];
+        };
+      final result = await findConstructionMarkets(
+        system: 'Sol',
+        pad: null,
+        needs: const {
+          'water': (name: 'Water', quantity: 10),
+          'steel': (name: 'Steel', quantity: 10),
+        },
+        cancelled: () => false,
+        data: data,
+      );
+      expect(result.shortfall, isEmpty);
+      expect(
+        {for (final s in result.stations) s.station: s.buy},
+        {
+          'Ground': {'water': 4},
+          'Orbit': {'steel': 10},
+          'Far': {'water': 6},
+        },
+      );
+    },
+  );
+
+  test(
+    'distant suppliers remain available when there are no nearer offers',
+    () async {
+      final result = await plan('water', [
+        port('Far', 600, 1, 'water', stock: 7),
+      ]);
+      expect(result.stations.single.buy, {'water': 7});
+      expect(result.shortfall.values.single, 3);
+    },
+  );
+
   test('surface suppliers only cover quantities missing in orbit', () async {
     final data = RemoteData(persist: false)
       ..remote = (_, params) async {

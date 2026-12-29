@@ -549,6 +549,7 @@ final systemMapFocus =
         String? body,
         int? bodyId,
         int? marketId,
+        ({double latitude, double longitude})? position,
       })?
     >(null);
 
@@ -559,6 +560,7 @@ void showSystemOnSystemMap(
   final String? body,
   final int? bodyId,
   final int? marketId,
+  final ({double latitude, double longitude})? position,
 }) {
   systemMapFocus.value = (
     name: name,
@@ -566,6 +568,7 @@ void showSystemOnSystemMap(
     body: body,
     bodyId: bodyId,
     marketId: marketId,
+    position: position,
   );
   pageRequest.value = 'system_map';
 }

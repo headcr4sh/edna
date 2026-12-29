@@ -7,6 +7,7 @@ import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/galaxy_map/view/navigation.dart';
 import 'package:edna/l10n/dates.dart';
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/system_map/surface_position.dart';
 import 'package:edna/system_map/body_details.dart';
 import 'package:edna/system_map/body_glyph.dart';
 import 'package:edna/system_map/body_markers.dart';
@@ -25,10 +26,17 @@ import 'package:material_ui/material_ui.dart';
 
 /// Each double click is a new camera request, even for the same body.
 final class OrreryFocus {
-  OrreryFocus(this.body, {this.belt, this.facilityId, this.closeUp = false});
+  OrreryFocus(
+    this.body, {
+    this.belt,
+    this.spot,
+    this.facilityId,
+    this.closeUp = false,
+  });
 
   final SystemBody body;
   final BodyRing? belt;
+  final SurfaceSpot? spot;
   final int? facilityId;
   final bool closeUp;
 }
@@ -159,10 +167,12 @@ class _OrreryViewState extends State<OrreryView>
       if (_speed == 1) {
         setState(() => _time = DateTime.now().toUtc());
         _surfaceClock.value = _time;
+        BodyDetailsOverlay.setTime(context, _time);
       }
     });
     _ticker = createTicker((elapsed) {
       setState(() => _time = _start!.add(elapsed * _speed));
+      BodyDetailsOverlay.setTime(context, _time);
     });
   }
 
@@ -173,6 +183,7 @@ class _OrreryViewState extends State<OrreryView>
       if (speed == 1) {
         _time = DateTime.now().toUtc();
         _surfaceClock.value = _time;
+        BodyDetailsOverlay.setTime(context, _time);
       } else {
         _start = _time;
         _ticker.start();
@@ -218,6 +229,7 @@ class _OrreryViewState extends State<OrreryView>
         node,
         belt: request.belt,
         facilityId: request.facilityId,
+        spot: request.spot,
         closeUp: request.closeUp,
         toggleZoom: !request.closeUp,
       );
@@ -235,7 +247,7 @@ class _OrreryViewState extends State<OrreryView>
     final period = node.body.rotationPeriodDays;
     for (final marker
         in widget.surfaceFacilities[parent] ?? const <FacilityMarker>[]) {
-      if (marker.marketId != id) continue;
+      if (marker.pin != null || marker.marketId != id) continue;
 
       const rad = math.pi / 180;
       final direction = axes.surfaceNormal(
@@ -296,6 +308,7 @@ class _OrreryViewState extends State<OrreryView>
     bool closeUp = false,
     BodyRing? belt,
     int? facilityId,
+    SurfaceSpot? spot,
   }) {
     final old = _anchor;
     _target = target;
@@ -335,8 +348,10 @@ class _OrreryViewState extends State<OrreryView>
       }
     }
     var center = orbitOrigin;
-    if (target != null && facilityId != null) {
-      final view = _facilityView(target, facilityId);
+    if (target != null && (facilityId != null || spot != null)) {
+      final view = spot == null
+          ? _facilityView(target, facilityId!)
+          : (direction: spot.normal(target, _time), focus: orbitOrigin);
       if (view != null) {
         center = view.focus;
         final direction = view.direction;
@@ -387,21 +402,46 @@ class _OrreryViewState extends State<OrreryView>
     _fit(node);
   }
 
-  void _bodyMenu(OrreryScene scene, Offset global, Offset local) {
-    final hit = scene.pick(local);
-    if (hit == null || hit.orbit) return;
-    final body = hit.node.body;
-    BodyDetailsOverlay.showBodyMenu(
-      context,
-      global,
-      (body: body, name: body.name, ring: hit.ring, survey: null),
-      () {
-        if (mounted) _select(hit, true);
-      },
+  bool _menuOpen = false;
+
+  SurfaceSpot? _spotAt(OrreryScene scene, OrreryHit? hit, Offset point) {
+    if (hit == null ||
+        hit.orbit ||
+        hit.ring != null ||
+        hit.node.body.landable != true ||
+        scene.progress != 1) {
+      return null;
+    }
+    final p = scene.surfaceCoordinates(hit.node, point);
+    if (p == null) return null;
+    const degrees = 180 / math.pi;
+    return (
+      body: hit.node.body,
+      latitude: p.latitude * degrees,
+      longitude: p.longitude * degrees,
     );
   }
 
-  void _select(OrreryHit? hit, bool center) {
+  Future<void> _bodyMenu(OrreryScene scene, Offset global, Offset local) async {
+    final hit = scene.pick(local);
+    if (hit == null || hit.orbit) return;
+    final body = hit.node.body;
+    _menuOpen = true;
+    try {
+      await BodyDetailsOverlay.showBodyMenu(
+        context,
+        global,
+        (body: body, name: body.name, ring: hit.ring, survey: null),
+        () {
+          if (mounted) _select(hit, true);
+        },
+      );
+    } finally {
+      _menuOpen = false;
+    }
+  }
+
+  void _select(OrreryHit? hit, bool center, {SurfaceSpot? spot}) {
     if (hit == null) {
       BodyDetailsOverlay.close(context);
     } else if (center) {
@@ -413,7 +453,7 @@ class _OrreryViewState extends State<OrreryView>
         belt: hit.ring?.isBelt == true ? hit.ring : null,
       );
     } else {
-      BodyDetailsOverlay.preview(context, hit.node.body, hit.ring);
+      BodyDetailsOverlay.preview(context, hit.node.body, hit.ring, spot: spot);
     }
   }
 
@@ -529,9 +569,13 @@ class _OrreryViewState extends State<OrreryView>
                   },
                   onClear: () => _select(null, false),
                   onSelect: (point, center, _) {
-                    if (!scene.overFacility(point)) {
-                      _select(scene.pick(point), center);
-                    }
+                    if (_menuOpen || scene.overFacility(point)) return;
+                    final hit = scene.pick(point);
+                    _select(
+                      hit,
+                      center,
+                      spot: center ? null : _spotAt(scene, hit, point),
+                    );
                   },
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
@@ -629,7 +673,9 @@ class _OrreryViewState extends State<OrreryView>
     final (:marker, :rect, :opacity, :tilt, :clip, normal: _, position: _) =
         slot;
     return Positioned.fromRect(
-      key: ValueKey(('orrery', marker.marketId)),
+      key: marker.pin == null
+          ? ValueKey(('orrery', marker.marketId))
+          : ValueKey(('surface', marker.pin!.spot)),
       rect: rect,
       child: scene.renderer != null
           ? _PickTarget(

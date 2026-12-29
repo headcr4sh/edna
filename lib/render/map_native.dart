@@ -49,6 +49,37 @@ gpu.VertexBuffer _layout(List<Attribute> attributes, {bool instance = false}) {
   );
 }
 
+// Flutter GPU's HostBuffer checks whether the aligned start fits in its
+// current block, even when the rest of the uniform would run past the end.
+// Switch blocks ourselves and let each HostBuffer rotate its in-flight frames.
+final class _Uniforms {
+  static const _blockSize = 4096;
+  final _alignment = gpu.gpuContext.minimumUniformByteAlignment;
+  final _blocks = <gpu.HostBuffer>[];
+  int _block = -1;
+  int _nextOffset = 0;
+
+  void reset() {
+    _block = -1;
+  }
+
+  gpu.BufferView emplace(ByteData data) {
+    if (_block < 0 || _nextOffset + data.lengthInBytes > _blockSize) {
+      _block++;
+      if (_block == _blocks.length) {
+        _blocks.add(
+          gpu.gpuContext.createHostBuffer(blockLengthInBytes: _blockSize),
+        );
+      }
+      _blocks[_block].reset();
+    }
+    final view = _blocks[_block].emplace(data);
+    final end = view.offsetInBytes + view.lengthInBytes;
+    _nextOffset = ((end + _alignment - 1) ~/ _alignment) * _alignment;
+    return view;
+  }
+}
+
 class _Device implements MapGpu {
   _Device(
     gpu.ShaderLibrary library,
@@ -123,7 +154,7 @@ class _Device implements MapGpu {
     _attachment = null;
   }
 
-  final _uniforms = gpu.gpuContext.createHostBuffer(blockLengthInBytes: 4096);
+  final _uniforms = _Uniforms();
   // The buffer survives camera motion and is released with the CPU data.
   final _buffers = Expando<gpu.BufferView>();
   final _screen = gpu.ColorBlendEquation(

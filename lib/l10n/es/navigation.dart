@@ -59,13 +59,21 @@ const Map<String, String> esNavigation = {
   "Landing pads": "Plataformas de aterrizaje",
   "Primary economy": "Economía principal",
   "Secondary economy": "Economía secundaria",
-  "First seen": "Primera detección",
-  "Last seen": "Última detección",
+  "No primary port selected. Mark the first port built as Primary port.":
+      "No se ha seleccionado un puerto principal. Marca como principal el primer puerto construido.",
   "Planetary port": "Puerto planetario",
   "Planetary outpost": "Puesto avanzado planetario",
   "Outpost": "Puesto avanzado",
   "Asteroid base": "Base de asteroide",
   "Settlement": "Asentamiento",
+  "Surface Position": "Posición en la superficie",
+  "None until {time}": "Ninguno hasta {time}",
+  "Copy coordinates": "Copiar coordenadas",
+  "Elevation": "Elevación",
+  "Azimuth": "Acimut",
+  "Sunrise": "Amanecer",
+  "Sunset": "Puesta del sol",
+  "Insufficient rotation or orbit data": "Faltan datos de rotación u órbita",
   "Surface spot": "Punto en la superficie",
   "Biological find": "Hallazgo biológico",
   "Codex entry": "Entrada del Códice",
@@ -242,18 +250,14 @@ const Map<String, String> esNavigation = {
   'Spansh found no route.': 'Spansh no ha encontrado ninguna ruta.',
   'Gallery': 'Galería',
   'Show in the gallery': 'Mostrar en la galería',
-  'Description':
-      'Descripción',
-  'Add description':
-      'Añadir descripción',
-  'Edit description':
-      'Editar descripción',
+  'Description': 'Descripción',
+  'Add description': 'Añadir descripción',
+  'Edit description': 'Editar descripción',
   'Convert the bitmap to add a description':
       'Convierte el mapa de bits para añadir una descripción',
   'Saved in the photo: whoever gets the file can read it.':
       'Se guarda en la foto: quien reciba el archivo puede leerla.',
-  'Could not save the description.':
-      'No se pudo guardar la descripción.',
+  'Could not save the description.': 'No se pudo guardar la descripción.',
   'Show all': 'Mostrar todo',
   'No photos found. Screenshots taken in the game show up here.':
       'No se han encontrado fotos. Aquí aparecen las capturas de pantalla '

@@ -243,6 +243,7 @@ final class OrreryRenderer {
         (false, true),
       ]) {
         final marker = FacilityMarker(
+          pin: m.pin,
           carrier: m.carrier,
           station: m.station,
           site: m.site,
@@ -771,12 +772,15 @@ final class OrreryRenderer {
         );
       }
       for (final slot in markers) {
+        // Keep the globe visible even if a marker texture is still pending.
+        final texture = _textures[slot.marker.spriteKey];
+        if (texture == null) continue;
         final center = point(slot.position!);
         final normal = slot.normal == null ? null : rotate(slot.normal!);
         _marker(
           submit,
           lens,
-          _textures[slot.marker.spriteKey]!,
+          texture,
           slot.opacity,
           center,
           slot.rect.width * (-center.z) / focal,
