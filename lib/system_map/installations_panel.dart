@@ -182,13 +182,15 @@ class InstallationsPanel extends StatelessWidget {
 
   Widget _carrierRow(MapCarrier signal) {
     final id = signal.marketId;
+    final active = selectedCarrier == signal;
+    final over = id != null && id == hovered;
     return _FacilityRow(
       carrier: signal,
       name: signal.name,
       callsign: signal.callsign,
-      selected: selectedCarrier == signal,
+      selected: active,
       destination: id != null && id == destinationId,
-      hovered: id != null && id == hovered,
+      hovered: over,
       onHover: id == null ? null : (v) => onHover?.call(id, v),
       onTap: () => onCarrier(signal),
       icon: Tooltip(
@@ -197,7 +199,7 @@ class InstallationsPanel extends StatelessWidget {
           signal.kind == SystemSignalKind.squadronCarrier
               ? IcarusIcons.fleetCarrierLg
               : IcarusIcons.fleetCarrier,
-          color: EdnaTheme.orange,
+          color: active || over ? Colors.white : StationGlyph.normal,
           size: 20,
         ),
       ),
