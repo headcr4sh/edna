@@ -88,6 +88,7 @@ void main() {
     expect(r.jurisdictions.first.factionId, 36029357268896099);
     expect(journalEventDefinition('CrimeConfirm'), isNotNull);
     expect(journalEventDefinition('CrimeBountyPayoff'), isNotNull);
+    expect(journalEventDefinition('Surrender'), isNotNull);
   });
 
   test('crimes are owed once confirmed and settled by CrimeBountyPayoff', () {
