@@ -39,6 +39,95 @@ final class PlannedFacility {
       );
 }
 
+/// Only the list and the preview travel to the client. The server keeps
+/// the saved target and compares it with its current catalogue.
+final class SavedPlan {
+  const SavedPlan({
+    required this.id,
+    required this.name,
+    required this.updated,
+  });
+
+  final int id;
+  final String name;
+  final DateTime updated;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    'updated': updated.toIso8601String(),
+  };
+
+  factory SavedPlan.fromJson(Map<Object?, Object?> row) => SavedPlan(
+    id: row['id'] as int,
+    name: row['name'] as String,
+    updated: DateTime.parse(row['updated'] as String),
+  );
+}
+
+final class PlanConflict {
+  const PlanConflict({
+    required this.name,
+    required this.reason,
+    this.parentId,
+    this.replacement,
+  });
+
+  final String name, reason;
+  final int? parentId;
+  final String? replacement;
+
+  Map<String, Object?> toJson() => {
+    'name': name,
+    'reason': reason,
+    'parentId': ?parentId,
+    'replacement': ?replacement,
+  };
+
+  factory PlanConflict.fromJson(Map<Object?, Object?> row) => PlanConflict(
+    name: row['name'] as String,
+    reason: row['reason'] as String,
+    parentId: row['parentId'] as int?,
+    replacement: row['replacement'] as String?,
+  );
+}
+
+final class LoadPreview {
+  const LoadPreview({
+    required this.stations,
+    required this.sites,
+    required this.builds,
+    required this.demolitions,
+    required this.conflicts,
+    required this.token,
+  });
+
+  final int stations, sites, builds, demolitions;
+  final List<PlanConflict> conflicts;
+  final String token;
+
+  Map<String, Object?> toJson() => {
+    'stations': stations,
+    'sites': sites,
+    'builds': builds,
+    'demolitions': demolitions,
+    'token': token,
+    'conflicts': [for (final c in conflicts) c.toJson()],
+  };
+
+  factory LoadPreview.fromJson(Map<Object?, Object?> data) => LoadPreview(
+    stations: data['stations'] as int,
+    sites: data['sites'] as int,
+    builds: data['builds'] as int,
+    demolitions: data['demolitions'] as int,
+    token: data['token'] as String,
+    conflicts: [
+      for (final c in data['conflicts'] as List<Object?>)
+        PlanConflict.fromJson(c as Map<Object?, Object?>),
+    ],
+  );
+}
+
 /// The active commander's plan for one claimed system. Slot counts are
 /// totals. Occupancy is derived from the current station and site lists.
 final class ColonyPlan {
@@ -46,6 +135,11 @@ final class ColonyPlan {
     this.slots = const {},
     this.facilities = const [],
     this.demolitions = const {},
+    this.savedPlans = const [],
+    this.activeId,
+    this.dirty = false,
+    this.revision = '',
+    this.preview,
   });
 
   static const maxSlots = 99;
@@ -54,6 +148,11 @@ final class ColonyPlan {
 
   /// Market IDs of existing stations and construction sites to remove in the plan.
   final Set<int> demolitions;
+  final List<SavedPlan> savedPlans;
+  final int? activeId;
+  final bool dirty;
+  final String revision;
+  final LoadPreview? preview;
 
   static Map<String, int> _counts(int body, BuildSlots counts) => {
     'bodyId': body,
@@ -65,6 +164,11 @@ final class ColonyPlan {
     'slots': [for (final e in slots.entries) _counts(e.key, e.value)],
     'facilities': [for (final p in facilities) p.toJson()],
     'demolitions': demolitions.toList(),
+    'savedPlans': [for (final plan in savedPlans) plan.toJson()],
+    'activeId': ?activeId,
+    'dirty': dirty,
+    'revision': revision,
+    'preview': ?preview?.toJson(),
   };
 
   factory ColonyPlan.fromJson(Map<Object?, Object?> data) => ColonyPlan(
@@ -85,7 +189,22 @@ final class ColonyPlan {
     demolitions:
         (data['demolitions'] as List<Object?>?)?.cast<int>().toSet() ??
         const {},
+    savedPlans: [
+      for (final row in data['savedPlans'] as List<Object?>? ?? const [])
+        SavedPlan.fromJson(row as Map<Object?, Object?>),
+    ],
+    activeId: data['activeId'] as int?,
+    dirty: data['dirty'] == true,
+    revision: data['revision'] as String? ?? '',
+    preview: data['preview'] is Map
+        ? LoadPreview.fromJson(data['preview'] as Map<Object?, Object?>)
+        : null,
   );
+
+  static Future<ColonyPlan> blueprint(
+    Object address,
+    Map<String, Object?> params,
+  ) => _request({...params, 'address': address});
 
   static Future<ColonyPlan> _request(Map<String, Object?> params) async =>
       ColonyPlan.fromJson(

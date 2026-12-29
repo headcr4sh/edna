@@ -148,7 +148,7 @@ void main() {
       await db.close();
       // Reproduce the released v5 schema, before either Spansh table existed.
       final seed = sqlite3.open(db.databaseFile.path);
-      expect(seed.userVersion, 17);
+      expect(seed.userVersion, 18);
       for (final table in [
         'fleet_carrier_order',
         'fleet_carrier_observation',
@@ -189,7 +189,7 @@ void main() {
         db.databaseFile.path,
         mode: OpenMode.readOnly,
       );
-      expect(reader.userVersion, 17);
+      expect(reader.userVersion, 18);
       expect(reader.select('SELECT * FROM res'), isEmpty);
       expect(reader.select('SELECT * FROM journal_read'), isEmpty);
       expect(reader.select('SELECT * FROM spansh_catalogue'), isEmpty);

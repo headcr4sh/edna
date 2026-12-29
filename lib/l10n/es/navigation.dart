@@ -1,5 +1,36 @@
 /// Spanish texts, see `tr`: the sections and pages of the navigation.
 const Map<String, String> esNavigation = {
+  'Plans': 'Planes',
+  'Unsaved changes': 'Cambios sin guardar',
+  'Save plan': 'Guardar plan',
+  'Save plan as…': 'Guardar plan como…',
+  'Load plan…': 'Cargar plan…',
+  'Manage plans…': 'Gestionar planes…',
+  'Reset planning': 'Restablecer planificación',
+  'Rename plan': 'Cambiar nombre del plan',
+  'Manage plans': 'Gestionar planes',
+  'Load plan': 'Cargar plan',
+  'Unsaved changes will be lost.': 'Se perderán los cambios sin guardar.',
+  'Delete saved plan “{name}”?': '¿Eliminar el plan guardado «{name}»?',
+  'Remove all planned facilities and demolitions from this system?':
+      '¿Eliminar todas las construcciones y demoliciones previstas en este sistema?',
+  'Matched stations': 'Estaciones coincidentes',
+  'Matched construction sites': 'Obras coincidentes',
+  'Planned demolitions': 'Demoliciones previstas',
+  'The current primary port will be kept.':
+      'Se conservará el puerto principal actual.',
+  'The current link receiver will be kept.':
+      'Se conservará el receptor de enlaces fuertes actual.',
+  'No free build slot. This facility will be skipped.':
+      'No hay espacio libre. Se omitirá esta instalación.',
+  'Build slots unknown. This facility will be skipped.':
+      'Se desconocen los espacios de construcción. Se omitirá esta instalación.',
+  'Will use “{name}” because this name is taken.':
+      'El nombre ya existe. Se usará «{name}».',
+  'Visit the completed facility before planning its demolition.':
+      'Visita la instalación terminada antes de planificar su demolición.',
+  'Incomplete facility data. No changes will be made here.':
+      'Datos incompletos de la instalación. No se harán cambios aquí.',
   'Plan demolition': 'Planificar demolición',
   'Cancel demolition': 'Cancelar demolición',
   'Simulate completion': 'Simular finalización',

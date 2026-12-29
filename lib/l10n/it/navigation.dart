@@ -1,5 +1,36 @@
 /// Italian texts, see `tr`: the sections and pages of the navigation.
 const Map<String, String> itNavigation = {
+  'Plans': 'Piani',
+  'Unsaved changes': 'Modifiche non salvate',
+  'Save plan': 'Salva piano',
+  'Save plan as…': 'Salva piano con nome…',
+  'Load plan…': 'Carica piano…',
+  'Manage plans…': 'Gestisci piani…',
+  'Reset planning': 'Azzera pianificazione',
+  'Rename plan': 'Rinomina piano',
+  'Manage plans': 'Gestisci piani',
+  'Load plan': 'Carica piano',
+  'Unsaved changes will be lost.': 'Le modifiche non salvate andranno perse.',
+  'Delete saved plan “{name}”?': 'Eliminare il piano salvato “{name}”?',
+  'Remove all planned facilities and demolitions from this system?':
+      'Rimuovere tutte le costruzioni e demolizioni pianificate in questo sistema?',
+  'Matched stations': 'Stazioni corrispondenti',
+  'Matched construction sites': 'Cantieri corrispondenti',
+  'Planned demolitions': 'Demolizioni pianificate',
+  'The current primary port will be kept.':
+      'Verrà mantenuto il porto principale attuale.',
+  'The current link receiver will be kept.':
+      'Verrà mantenuto il destinatario attuale degli Strong Links.',
+  'No free build slot. This facility will be skipped.':
+      'Nessuno spazio libero. Questa struttura verrà ignorata.',
+  'Build slots unknown. This facility will be skipped.':
+      'Spazi di costruzione sconosciuti. Questa struttura verrà ignorata.',
+  'Will use “{name}” because this name is taken.':
+      'Questo nome è già in uso. Verrà usato “{name}”.',
+  'Visit the completed facility before planning its demolition.':
+      'Visita la struttura completata prima di pianificarne la demolizione.',
+  'Incomplete facility data. No changes will be made here.':
+      'Dati della struttura incompleti. Nessuna modifica qui.',
   'Plan demolition': 'Pianifica demolizione',
   'Cancel demolition': 'Annulla demolizione',
   'Simulate completion': 'Simula il completamento',

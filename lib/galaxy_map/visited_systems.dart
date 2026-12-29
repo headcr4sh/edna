@@ -131,7 +131,7 @@ class VisitedSystems {
 
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
-  static const _schemaVersion = 17;
+  static const _schemaVersion = 18;
 
   final File Function() _file;
   final bool _startup;
@@ -190,6 +190,7 @@ class VisitedSystems {
     if (params.containsKey('facility') ||
         params.containsKey('delete') ||
         params.containsKey('demolition') ||
+        (params.containsKey('blueprint') && params['blueprint'] != 'preview') ||
         params.containsKey('slots')) {
       cellChanges.publishScans({address});
     }
@@ -1749,7 +1750,7 @@ class VisitedSystems {
               }
               await db.delete('journal_read');
             }
-            if (from < 17) await PlanStore.create(db);
+            if (from < 18) await PlanStore.create(db);
           },
           onOpen: (db) async {
             if (rebuilt) {
@@ -1795,6 +1796,7 @@ class VisitedSystems {
       'spansh_catalogue',
       'spansh_resume',
       'galaxy_fleet',
+      'colony_blueprint',
       'planned_demolition',
       'planned_facility',
       'colony_slots',

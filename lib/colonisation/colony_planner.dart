@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:async/async.dart' show StreamGroup;
 import 'package:edna/app_settings.dart';
+import 'package:edna/colonisation/blueprint_menu.dart';
 import 'package:edna/colonisation/construction_points.dart';
 import 'package:edna/colonisation/build_slots.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
@@ -227,24 +228,32 @@ class ColonyPlannerState extends State<ColonyPlanner> {
     ColonyPlan.load(_address!, predictions: missing ?? _project().missing),
   );
 
-  Future<void> _request(Future<ColonyPlan> request, {bool edit = false}) async {
+  Future<ColonyPlan?> _request(
+    Future<ColonyPlan> request, {
+    bool edit = false,
+  }) async {
     final revision = ++_revision;
+    final scope = _scope;
     try {
       final plan = await request;
-      if (!mounted || revision != _revision) return;
+      if (!mounted || scope != _scope) return null;
+      if (revision != _revision) return plan;
       setState(() {
         _plan = plan;
         _failed = false;
       });
+      return plan;
     } catch (error) {
-      if (!mounted || revision != _revision) return;
+      if (!mounted || scope != _scope) return null;
       debugPrint('E.D.N.A. colony plan: $error');
-      setState(() => _failed = true);
+      if (revision == _revision) setState(() => _failed = true);
       if (edit) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(tr('Could not update the colony plan.'))),
         );
+        unawaited(_load());
       }
+      return null;
     }
   }
 
@@ -259,6 +268,19 @@ class ColonyPlannerState extends State<ColonyPlanner> {
     if (!_enabled) return widget.builder(null);
     projection = _project();
     return widget.builder(this);
+  }
+
+  Widget plansButton() {
+    final scope = _scope;
+    return BlueprintMenu(
+      key: ValueKey(scope),
+      bodies: widget.map!.bodies,
+      plan: _plan,
+      request: (params) async {
+        if (!mounted || scope != _scope) return null;
+        return _request(ColonyPlan.blueprint(_address!, params), edit: true);
+      },
+    );
   }
 
   Widget button() => IconButton(

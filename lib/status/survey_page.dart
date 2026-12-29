@@ -347,6 +347,7 @@ class _SurveyViewState extends State<SurveyView> {
                   : () => _setClaim(address, !widget.colonyOwned),
             ),
           if (planner != null) planner.button(),
+          if (planner != null) planner.plansButton(),
           if (widget.colonising)
             IconButton(
               tooltip: tr('Shopping list'),

@@ -70,6 +70,7 @@ void main() {
 
   Future<void> restoreSchema14(Database db) async {
     for (final table in const [
+      'colony_blueprint',
       'planned_demolition',
       'planned_facility',
       'colony_slots',
@@ -1072,6 +1073,131 @@ void main() {
       await expectLater(ColonyPlan.save(42, hub), throwsStateError);
     });
 
+    test('a nameless depot inherits its plan when docked later', () async {
+      const outpost = PlannedFacility(
+        id: 0,
+        parentId: 5,
+        name: 'Willis Hub',
+        type: 'Outpost',
+        subtype: 'Commercial',
+        layout: 'Plutus',
+      );
+      await visited.colonisation('F1', claim: (address: 42, claimed: true));
+      await ColonyPlan.save(42, outpost);
+      const site = 'Orbital Construction Site: Willis Hub';
+      for (final batch in [
+        _commander('10:00:00Z') +
+            _line(
+              '10:00:20Z',
+              'ColonisationConstructionDepot',
+              ',"MarketID":7',
+            ),
+        _line(
+          '10:01:00Z',
+          'SupercruiseDestinationDrop',
+          ',"MarketID":7,"Type":"$site"',
+        ),
+        _line(
+          '10:01:01Z',
+          'SupercruiseExit',
+          '$system,"BodyType":"Planet","BodyID":2',
+        ),
+      ]) {
+        log(first).writeAsStringSync(batch, mode: FileMode.append);
+        await visited.importJournals(journal);
+        expect(
+          (await ColonyPlan.load(42)).facilities.single.name,
+          outpost.name,
+        );
+      }
+      log(first).writeAsStringSync(
+        _line(
+          '10:02:00Z',
+          'Docked',
+          '$system,"MarketID":7,"StationName":"$site","StationType":"SpaceConstructionDepot"',
+        ),
+        mode: FileMode.append,
+      );
+      await visited.importJournals(journal);
+      final depot = (await visited.colonisation('F1'))!.depots.single;
+      expect(depot.plan.toJson(), outpost.plan.withParent(2).toJson());
+      expect((await ColonyPlan.load(42)).facilities, isEmpty);
+      log(first).writeAsStringSync(
+        _line('10:03:00Z', 'CompleteConstruction', ',"MarketID":7') +
+            _line(
+              '10:04:00Z',
+              'Docked',
+              '$system,"MarketID":33,"StationName":"Willis Hub","StationType":"Outpost"',
+            ),
+        mode: FileMode.append,
+      );
+      await visited.readJournalsAgain(journal, onBytes: (_) {});
+      final station = (await visited.scans(42, 'F1')).stations.single;
+      expect(station.marketId, 33);
+      expect(station.subtype, outpost.subtype);
+      expect(station.layout, outpost.layout);
+      expect(station.parentId, 2);
+    });
+
+    test('a finished installation can inherit directly from a plan', () async {
+      await visited.colonisation('F1', claim: (address: 42, claimed: true));
+      await ColonyPlan.save(
+        42,
+        const PlannedFacility(
+          id: 0,
+          parentId: 5,
+          name: 'Relay One',
+          type: 'Installation',
+          subtype: 'Relay',
+          layout: 'Enodia',
+        ),
+      );
+      log(first).writeAsStringSync(
+        _commander('10:00:00Z') +
+            _line(
+              '10:01:00Z',
+              'SupercruiseDestinationDrop',
+              ',"MarketID":33,"Type":"RELAY ONE"',
+            ) +
+            _line(
+              '10:01:01Z',
+              'SupercruiseExit',
+              '$system,"BodyType":"Star","BodyID":0',
+            ),
+      );
+      await visited.importJournals(journal);
+      expect((await ColonyPlan.load(42)).facilities, isEmpty);
+      await visited.readJournalsAgain(journal, onBytes: (_) {});
+      final station = (await visited.scans(42, 'F1')).stations.single;
+      expect(station.resolvedType, 'Installation');
+      expect(station.subtype, 'Relay');
+      expect(station.layout, 'Enodia');
+      expect(station.parentId, 0);
+    });
+
+    test('a shared market cannot inherit from competing private plans', () async {
+      for (final fid in ['F1', 'F2']) {
+        await visited.colonisation(fid, claim: (address: 42, claimed: true));
+        await visited.colonyPlan(fid, 42, {
+          'facility': {...hub.toJson(), 'parentId': fid == 'F1' ? 5 : 6},
+        });
+      }
+      await visited.colonisation('F2', claim: (address: 42, claimed: false));
+      log(first).writeAsStringSync(
+        _commander('10:00:00Z') +
+            _line(
+              '10:01:00Z',
+              'Docked',
+              '$system,"MarketID":33,"StationName":"Shao Hub","StationType":"Hub"',
+            ),
+      );
+      await visited.importJournals(journal);
+      final station = (await visited.scans(42, 'F1')).stations.single;
+      expect(station.parentId, isNull);
+      expect(station.subtype, isNull);
+      expect(station.layout, isNull);
+    });
+
     test('planned demolition follows a real depot to the new station', () async {
       await visited.colonisation('F1', claim: (address: 42, claimed: true));
       final file = log(first)
@@ -1220,6 +1346,11 @@ void main() {
         );
         await visited.readJournalsAgain(journal, onBytes: (_) {});
         expect((await ColonyPlan.load(42)).facilities, isEmpty);
+        final station = (await visited.scans(42, 'F1')).stations.single;
+        expect(station.resolvedType, 'CraterPort');
+        expect(station.subtype, isNull);
+        expect(station.layout, isNull);
+        expect(station.parentId, hub.parentId);
         await expectLater(ColonyPlan.save(42, hub), throwsStateError);
       },
     );
@@ -1243,7 +1374,7 @@ void main() {
       expect((await ColonyPlan.load(42)).facilities.single.name, hub.name);
     });
 
-    for (final version in [15, 16]) {
+    for (final version in [15, 16, 17]) {
       test(
         'v$version upgrades plans without resetting the journal cursor',
         () async {
@@ -1252,11 +1383,12 @@ void main() {
                 _line('10:01:00Z', 'ColonisationSystemClaim', system),
           );
           await visited.importJournals(journal);
-          if (version == 16) await ColonyPlan.save(42, hub);
+          if (version >= 16) await ColonyPlan.save(42, hub);
           await visited.close();
           final db = await raw();
           final cursor = (await db.query('journal_read')).single;
-          await db.execute('DROP TABLE planned_demolition');
+          await db.execute('DROP TABLE colony_blueprint');
+          if (version < 17) await db.execute('DROP TABLE planned_demolition');
           if (version < 16) {
             await db.execute('DROP TABLE planned_facility');
             await db.execute('DROP TABLE colony_slots');
@@ -1266,12 +1398,12 @@ void main() {
           final plan = await ColonyPlan.load(42);
           expect(plan.demolitions, isEmpty);
           expect(plan.facilities.map((f) => f.name), [
-            if (version == 16) hub.name,
+            if (version >= 16) hub.name,
           ]);
           await visited.close();
           final upgraded = await raw();
           try {
-            expect(await upgraded.getVersion(), 17);
+            expect(await upgraded.getVersion(), 18);
             expect((await upgraded.query('journal_read')).single, cursor);
           } finally {
             await upgraded.close();
@@ -2000,7 +2132,7 @@ void main() {
         await visited.close();
         final upgraded = await raw();
         try {
-          expect(await upgraded.getVersion(), 17);
+          expect(await upgraded.getVersion(), 18);
           expect(await upgraded.rawQuery(stationSchema), expected);
           expect(await upgraded.query('journal_read'), isEmpty);
         } finally {
@@ -2078,7 +2210,7 @@ void main() {
         final upgraded = await raw();
         try {
           expect(await upgraded.rawQuery('PRAGMA user_version'), [
-            {'user_version': 17},
+            {'user_version': 18},
           ]);
           expect(await upgraded.rawQuery(carrierSchema), created);
           expect(await upgraded.query('journal_read'), isEmpty);
@@ -2145,7 +2277,7 @@ void main() {
         expect(await columns(upgraded), created);
         expect(
           (await upgraded.rawQuery('PRAGMA user_version')).single.values.single,
-          17,
+          18,
         );
       } finally {
         await upgraded.close();

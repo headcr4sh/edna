@@ -70,23 +70,7 @@ abstract final class ConstructionStore {
         'SELECT * FROM construction_site WHERE commander_id=? ORDER BY priority',
         [id],
       );
-      data['depots'] = [
-        for (final s in sites)
-          {
-            ...jsonDecode(s['depot'] as String) as Map<String, dynamic>,
-            'marketId': s['market_id'],
-            'systemAddress': s['system_address'],
-            'station': s['name'],
-            'complete': s['completed'] == 1,
-            'primaryPort': s['primary_ship'] == 1,
-            'plan': {
-              'type': s['planned_type'],
-              'subtype': s['subtype'],
-              'layout': s['layout'],
-              'parentId': s['parent_id'],
-            },
-          },
-      ];
+      data['depots'] = sites.map(depotData).toList();
       result[row['fid'] as String] = (
         id: id,
         tracker: ColonisationTracker()..restore(data),
@@ -94,6 +78,21 @@ abstract final class ConstructionStore {
     }
     return result;
   }
+
+  static Map<String, dynamic> depotData(Map<String, Object?> s) => {
+    ...jsonDecode(s['depot'] as String) as Map<String, dynamic>,
+    'marketId': s['market_id'],
+    'systemAddress': s['system_address'],
+    'station': s['name'],
+    'complete': s['completed'] == 1,
+    'primaryPort': s['primary_ship'] == 1,
+    'plan': {
+      'type': s['planned_type'],
+      'subtype': s['subtype'],
+      'layout': s['layout'],
+      'parentId': s['parent_id'],
+    },
+  };
 
   static void write(
     void Function(String, List<Object?>) execute,
@@ -208,15 +207,7 @@ abstract final class ConstructionStore {
         visit.address,
         station,
         stations,
-        _fillGaps(
-          FacilityData(
-            type: station.resolvedType,
-            subtype: station.subtype,
-            layout: station.layout,
-            parentId: station.parentId,
-          ),
-          site.plan,
-        ),
+        _inherit(station, site.plan),
         station.primaryPort || site.primaryPort,
       );
       _transfer(txn, tracker, visit.fid, site, station);
@@ -279,7 +270,7 @@ abstract final class ConstructionStore {
     };
     if (addresses.isEmpty) return;
     final plans = await PlanStore.inSystems(txn, addresses);
-    final stationNames = <int, Set<String>>{};
+    final catalogues = <int, List<SystemStation>>{};
     for (final row in plans) {
       final address = row['system_address'] as int;
       final fid = row['fid'] as String;
@@ -287,29 +278,72 @@ abstract final class ConstructionStore {
       if (tracker == null && !changedScans.contains(address)) continue;
       final plan = PlannedFacility.fromJson(row);
       final key = plan.name.toLowerCase();
-      final site = tracker?.state.depots
-          .where(
-            (site) =>
-                site.systemAddress == address &&
-                site.siteName?.toLowerCase() == key,
-          )
-          .firstOrNull;
+      final matches = tracker?.state.depots.where(
+        (site) =>
+            !site.failed &&
+            site.systemAddress == address &&
+            site.siteName?.toLowerCase() == key,
+      );
+      if (matches != null && matches.length > 1) continue;
+      final site = matches?.firstOrNull;
       if (site != null) {
-        if (site.surface == plan.surface) {
-          tracker!.edit(site.marketId, _fillGaps(site.plan, plan.plan));
+        if (site.surface != plan.surface ||
+            !tracker!.edit(site.marketId, _fillGaps(site.plan, plan.plan))) {
+          continue;
         }
       } else {
+        // A commander can first encounter the finished facility, especially
+        // a non-dockable installation. It never had a depot in this journal.
         if (!changedScans.contains(address)) continue;
-        final names = stationNames[address] ??= (await txn.query(
-          StationStore.catalogue,
-          [address],
-        )).map(PlanStore.stationName).toSet();
-        if (!names.contains(key)) continue;
+        final stations = catalogues[address] ??=
+            (await txn.query(StationStore.catalogue, [address]))
+                .map(
+                  (s) => SystemStation.fromJson({
+                    ...s,
+                    'name': PlanStore.stationName(s),
+                  }),
+                )
+                .toList();
+        final station = stations.where((s) => s.name == key).singleOrNull;
+        if (station == null) continue;
+        // Without a current claim there may be several commanders' plans.
+        // Never pick one arbitrarily for a shared market.
+        if (plans.any(
+          (other) =>
+              other['system_address'] == address &&
+              other['fid'] != fid &&
+              PlanStore.stationName(other) == key,
+        )) {
+          continue;
+        }
+        final knownLayer = station.surface || station.resolvedType != null;
+        if (knownLayer && station.surface != plan.surface) {
+          continue;
+        }
+        _save(
+          txn,
+          address,
+          station,
+          stations,
+          _inherit(station, plan.plan),
+          station.primaryPort,
+        );
       }
       txn.execute('DELETE FROM planned_facility WHERE id=?', [plan.id]);
       changedScans.add(address);
     }
   }
+
+  static FacilityData _inherit(SystemStation station, FacilityData plan) =>
+      _fillGaps(
+        FacilityData(
+          type: station.resolvedType,
+          subtype: station.subtype,
+          layout: station.layout,
+          parentId: station.parentId,
+        ),
+        plan,
+      );
 
   // A station may have been classified more precisely than the project.
   // Never attach a layout belonging to a different type or subtype.

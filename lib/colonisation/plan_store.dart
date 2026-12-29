@@ -1,8 +1,11 @@
-import 'dart:convert' show jsonEncode;
+import 'dart:convert' show jsonEncode, utf8;
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:edna/colonisation/build_slots.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
+import 'package:edna/colonisation/colony_blueprint.dart';
 import 'package:edna/colonisation/colony_plan.dart';
+import 'package:edna/colonisation/construction_store.dart';
 import 'package:edna/colonisation/facility_data.dart';
 import 'package:edna/galaxy_map/journal_writer.dart';
 import 'package:edna/system_map/body_store.dart';
@@ -28,6 +31,17 @@ abstract final class PlanStore {
       commander_id INTEGER NOT NULL REFERENCES commander(id),
       system_address INTEGER NOT NULL, market_id INTEGER NOT NULL,
       PRIMARY KEY(commander_id, system_address, market_id)) WITHOUT ROWID''');
+    await db.execute('''CREATE TABLE IF NOT EXISTS colony_blueprint(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      commander_id INTEGER NOT NULL REFERENCES commander(id),
+      system_address INTEGER NOT NULL, name TEXT NOT NULL COLLATE NOCASE,
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+      data TEXT NOT NULL, baseline TEXT,
+      UNIQUE(commander_id, system_address, name))''');
+    await db.execute(
+      '''CREATE UNIQUE INDEX IF NOT EXISTS active_blueprint
+      ON colony_blueprint(commander_id,system_address) WHERE baseline IS NOT NULL''',
+    );
   }
 
   static const _scope = 'commander_id=? AND system_address=?';
@@ -46,7 +60,9 @@ abstract final class PlanStore {
   ) => txn.query(
     'SELECT $_columns, system_address, '
     '(SELECT fid FROM commander WHERE id=p.commander_id) AS fid '
-    'FROM planned_facility p WHERE system_address IN (SELECT value FROM json_each(?))',
+    'FROM planned_facility p WHERE system_address IN (SELECT value FROM json_each(?)) '
+    'AND NOT EXISTS (SELECT 1 FROM colony c WHERE c.system_address=p.system_address '
+    'AND c.commander_id<>p.commander_id)',
     [jsonEncode(addresses.toList())],
   );
 
@@ -90,6 +106,9 @@ abstract final class PlanStore {
       throw StateError('Colony is not claimed by this commander');
     }
     final scope = [owner.single['id'] as int, address];
+    if (params.containsKey('blueprint')) {
+      return _blueprint(db, scope, params);
+    }
     final predictions = params['predictions'] as List<Object?>?;
     final edit = params['slots'] as Map<Object?, Object?>?;
     if (edit != null || predictions != null) {
@@ -142,13 +161,7 @@ abstract final class PlanStore {
           )) {
         throw StateError('A facility with this name already exists');
       }
-      final data = {
-        'parent_id': facility.parentId,
-        'name': name,
-        'type': facility.type,
-        'subtype': facility.subtype,
-        'layout': facility.layout,
-      };
+      final data = _fields(facility);
       if (facility.id == 0) {
         await db.insert('planned_facility', {
           ...data,
@@ -195,9 +208,37 @@ abstract final class PlanStore {
       }
     }
 
-    return ColonyPlan.fromJson({
+    return _read(db, scope);
+  }
+
+  static Map<String, Object?> _fields(PlannedFacility facility) => {
+    'parent_id': facility.parentId,
+    'name': facility.name.trim(),
+    'type': facility.type,
+    'subtype': facility.subtype,
+    'layout': facility.layout,
+  };
+
+  static String _digest(Object data) =>
+      sha256.convert(utf8.encode(jsonEncode(data))).toString();
+
+  // Only proposals and demolition marks can be lost when replacing a plan.
+  // Ignore generated row IDs so undoing an edit restores the clean state.
+  static String _baseline(ColonyPlan work) => _digest([
+    work.facilities.map(_fields).toList(),
+    work.demolitions.toList()..sort(),
+  ]);
+
+  static Future<ColonyPlan> _read(DatabaseExecutor db, List<int> scope) async {
+    final saved = await db.rawQuery(
+      'SELECT id, name, updated_at AS updated, baseline FROM colony_blueprint '
+      'WHERE $_scope ORDER BY updated_at DESC, id DESC',
+      scope,
+    );
+    final active = saved.where((p) => p['baseline'] != null).firstOrNull;
+    final rows = {
       'slots': await db.rawQuery(
-        'SELECT body_id AS bodyId, orbit, surface FROM colony_slots WHERE $_scope',
+        'SELECT body_id AS bodyId, orbit, surface FROM colony_slots WHERE $_scope ORDER BY body_id',
         scope,
       ),
       'facilities': await db.rawQuery(
@@ -206,12 +247,172 @@ abstract final class PlanStore {
       ),
       'demolitions': [
         for (final row in await db.rawQuery(
-          'SELECT market_id FROM planned_demolition WHERE $_scope',
+          'SELECT market_id FROM planned_demolition WHERE $_scope ORDER BY market_id',
           scope,
         ))
           row['market_id'],
       ],
-    });
+    };
+    final work = ColonyPlan.fromJson(rows);
+    return ColonyPlan(
+      facilities: work.facilities,
+      slots: work.slots,
+      demolitions: work.demolitions,
+      activeId: active?['id'] as int?,
+      savedPlans: saved.map(SavedPlan.fromJson).toList(),
+      dirty: active == null
+          ? work.facilities.isNotEmpty || work.demolitions.isNotEmpty
+          : active['baseline'] != _baseline(work),
+      revision: _digest([scope, rows, saved]),
+    );
+  }
+
+  static Future<ColonyPlan> _blueprint(
+    DatabaseExecutor db,
+    List<int> scope,
+    Map<String, Object?> params,
+  ) async {
+    final work = await _read(db, scope);
+    if (params['revision'] != work.revision) {
+      throw StateError('The colony plan has changed');
+    }
+    final op = params['blueprint'];
+    final id = params['id'] as int?;
+    if (id != null && !work.savedPlans.any((p) => p.id == id) ||
+        id == null && op != 'save' && op != 'reset') {
+      throw StateError('Unknown colony plan');
+    }
+    final name = (params['name'] as String?)?.trim();
+    if (op == 'rename' || (op == 'save' && id == null)) {
+      if (name == null ||
+          name.isEmpty ||
+          work.savedPlans.any(
+            (p) => p.id != id && p.name.toLowerCase() == name.toLowerCase(),
+          )) {
+        throw ArgumentError('Invalid or duplicate colony plan name');
+      }
+    }
+    final now = DateTime.now().toUtc().toIso8601String();
+    const where = '$_scope AND id=?';
+    final args = [...scope, id];
+    Future<void> deactivate() async {
+      await db.execute(
+        'UPDATE colony_blueprint SET baseline=NULL WHERE $_scope AND baseline IS NOT NULL',
+        scope,
+      );
+    }
+
+    Future<List<BlueprintFacility>> inventory() async {
+      final stations = await StationStore.read(db, scope.last);
+      final sites = await db.rawQuery(
+        'SELECT * FROM construction_site WHERE $_scope ORDER BY priority',
+        scope,
+      );
+      return ColonyBlueprint.inventory(stations, [
+        for (final row in sites)
+          ?ConstructionDepot.tryFromJson(ConstructionStore.depotData(row)),
+      ]);
+    }
+
+    switch (op) {
+      case 'delete':
+        await db.delete('colony_blueprint', where: where, whereArgs: args);
+      case 'rename':
+        await db.update(
+          'colony_blueprint',
+          {'name': name, 'updated_at': now},
+          where: where,
+          whereArgs: args,
+        );
+      case 'reset':
+        await _replace(db, scope, const [], const {});
+        await deactivate();
+      case 'save':
+        final data = {
+          'updated_at': now,
+          'data': ColonyBlueprint.save(await inventory(), work),
+          'baseline': _baseline(work),
+        };
+        if (id == null) {
+          await deactivate();
+          await db.insert('colony_blueprint', {
+            ...data,
+            'commander_id': scope.first,
+            'system_address': scope.last,
+            'name': name,
+            'created_at': now,
+          });
+        } else {
+          if (id != work.activeId) throw StateError('Inactive colony plan');
+          await db.update(
+            'colony_blueprint',
+            data,
+            where: where,
+            whereArgs: args,
+          );
+        }
+      case 'preview':
+      case 'load':
+        final saved = await db.rawQuery(
+          'SELECT data FROM colony_blueprint WHERE $where',
+          args,
+        );
+        final data = saved.single['data'] as String;
+        final real = await inventory();
+        // Neither another client's edits nor journal arrivals may invalidate
+        // the summary the commander confirmed while the dialog was open.
+        final token = _digest([work.revision, id, data, real]);
+        final result = PlanReconciliation(
+          ColonyBlueprint.read(data),
+          real,
+          work.slots,
+        );
+        if (op == 'preview') {
+          return ColonyPlan.fromJson({
+            ...work.toJson(),
+            'preview': result.preview(token).toJson(),
+          });
+        }
+        if (params['token'] != token) {
+          throw StateError('The colony has changed');
+        }
+        await _replace(db, scope, result.builds, result.demolitions);
+        await deactivate();
+        final baseline = _baseline(
+          ColonyPlan(
+            facilities: result.builds,
+            demolitions: result.demolitions,
+          ),
+        );
+        await db.update(
+          'colony_blueprint',
+          {'baseline': baseline},
+          where: where,
+          whereArgs: args,
+        );
+      default:
+        throw ArgumentError('Unknown colony plan operation');
+    }
+    return _read(db, scope);
+  }
+
+  static Future<void> _replace(
+    DatabaseExecutor db,
+    List<int> scope,
+    List<PlannedFacility> builds,
+    Set<int> demolitions,
+  ) async {
+    final batch = db.batch();
+    batch.delete('planned_facility', where: _scope, whereArgs: scope);
+    batch.delete('planned_demolition', where: _scope, whereArgs: scope);
+    final owner = {'commander_id': scope.first, 'system_address': scope.last};
+    for (final build in builds) {
+      batch.insert('planned_facility', {...owner, ..._fields(build)});
+    }
+    for (final market in demolitions) {
+      batch.insert('planned_demolition', {...owner, 'market_id': market});
+    }
+    await batch.apply(noResult: true);
   }
 
   static String stationName(Map<String, Object?> row) =>

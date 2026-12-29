@@ -1,5 +1,37 @@
 /// German texts, see `tr`: the sections and pages of the navigation.
 const Map<String, String> deNavigation = {
+  'Plans': 'Pläne',
+  'Unsaved changes': 'Ungespeicherte Änderungen',
+  'Save plan': 'Plan speichern',
+  'Save plan as…': 'Plan speichern unter…',
+  'Load plan…': 'Plan laden…',
+  'Manage plans…': 'Pläne verwalten…',
+  'Reset planning': 'Planung zurücksetzen',
+  'Rename plan': 'Plan umbenennen',
+  'Manage plans': 'Pläne verwalten',
+  'Load plan': 'Plan laden',
+  'Unsaved changes will be lost.':
+      'Ungespeicherte Änderungen gehen verloren.',
+  'Delete saved plan “{name}”?': 'Gespeicherten Plan „{name}“ löschen?',
+  'Remove all planned facilities and demolitions from this system?':
+      'Alle geplanten Anlagen und Abrisse in diesem System entfernen?',
+  'Matched stations': 'Zugeordnete Stationen',
+  'Matched construction sites': 'Zugeordnete Baustellen',
+  'Planned demolitions': 'Geplante Abrisse',
+  'The current primary port will be kept.':
+      'Der aktuelle Primärhafen bleibt erhalten.',
+  'The current link receiver will be kept.':
+      'Der aktuelle Empfänger starker Verbindungen bleibt erhalten.',
+  'No free build slot. This facility will be skipped.':
+      'Kein freier Bauplatz. Diese Anlage wird übersprungen.',
+  'Build slots unknown. This facility will be skipped.':
+      'Bauplätze unbekannt. Diese Anlage wird übersprungen.',
+  'Will use “{name}” because this name is taken.':
+      'Der Name ist vergeben. Stattdessen wird „{name}“ verwendet.',
+  'Visit the completed facility before planning its demolition.':
+      'Besuche die fertige Anlage, bevor du ihren Abriss planst.',
+  'Incomplete facility data. No changes will be made here.':
+      'Unvollständige Anlagendaten. Hier wird nichts geändert.',
   'Plan demolition': 'Abriss planen',
   'Cancel demolition': 'Abriss abbrechen',
   'Simulate completion': 'Fertigstellung simulieren',
