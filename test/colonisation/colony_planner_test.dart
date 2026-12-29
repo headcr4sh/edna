@@ -1,0 +1,268 @@
+import 'package:edna/app_settings.dart';
+import 'package:edna/colonisation/colonisation_tracker.dart';
+import 'package:edna/colonisation/colony_plan.dart';
+import 'package:edna/colonisation/colony_planner.dart';
+import 'package:edna/colonisation/colony_stats.dart';
+import 'package:edna/colonisation/economy_weights.dart';
+import 'package:edna/colonisation/facility_data.dart';
+import 'package:edna/commander/commander.dart';
+import 'package:edna/data/remote_data.dart';
+import 'package:edna/exploration/survey_tracker.dart';
+import 'package:edna/network/protocol.dart';
+import 'package:edna/status/session_storage.dart';
+import 'package:edna/status/survey_page.dart';
+import 'package:edna/system_map/system_body.dart';
+import 'package:edna/system_map/system_info.dart';
+import 'package:edna/system_map/system_orbits.dart';
+import 'package:edna/system_map/system_station.dart';
+import 'package:edna/theme/edna_theme.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../mock_preferences.dart';
+
+void main() {
+  const star = SystemBody(
+    name: 'Test A',
+    id: 0,
+    kind: BodyKind.star,
+    solarRadii: 1,
+  );
+  const moon = SystemBody(
+    name: 'Test A 1',
+    id: 1,
+    kind: BodyKind.planet,
+    landable: true,
+    radiusKm: 1600,
+  );
+  final port = SystemStation.fromJson({
+    'market_id': 1,
+    'station_type': 'Dodec',
+    'name': 'Atlas',
+    'parent_body_id': 0,
+  });
+  final map = SystemMap(
+    name: 'Test',
+    address: 12,
+    bodies: const [star, moon],
+    stations: [port],
+  );
+  final relay = ConstructionDepot(
+    marketId: 55,
+    updated: DateTime.utc(2026),
+    station: 'Orbital Construction Site: Relay One',
+    plan: const FacilityData(
+      type: 'Installation',
+      subtype: 'Relay',
+      parentId: 0,
+    ),
+    resources: const [
+      ConstructionResource(
+        symbol: 'water',
+        name: 'Water',
+        required: 100,
+        provided: 25,
+      ),
+    ],
+  );
+  const proposal = PlannedFacility(
+    id: 1,
+    name: 'Bar One',
+    type: 'Installation',
+    subtype: 'Space Bar',
+    layout: 'Bacchus',
+    parentId: 0,
+  );
+  const plan = ColonyPlan(
+    slots: {0: (orbit: 4, surface: 0), 1: (orbit: 1, surface: 2)},
+    facilities: [proposal],
+  );
+  test('only simulation counts both kinds of unfinished facilities', () {
+    for (final simulation in [false, true]) {
+      final view = ColonyProjection(
+        map,
+        [relay],
+        plan,
+        simulateCompletion: simulation,
+      );
+      expect(view.display.stations.length, 2);
+      expect(view.occupied[0], (orbit: 3, surface: 0));
+      expect(view.free[0]?.orbit, 1);
+      expect(
+        ColonyStats(view.calculated.stations).total(ColonyStat.score),
+        simulation ? 22 : 15,
+      );
+      final links = EconomyWeights.connections(view.calculated, const []);
+      expect(
+        links.map((l) => l.source.name),
+        simulation ? unorderedEquals(['Bar One', 'Relay One']) : isEmpty,
+      );
+      expect(links.every((l) => l.target == port && l.strong), isTrue);
+      if (simulation) {
+        expect(
+          EconomyWeights.forSite(view.calculated, relay).outgoing,
+          hasLength(1),
+        );
+        expect(view.calculated.stations.map((s) => s.marketId).toSet(), {
+          1,
+          -1,
+          55,
+        });
+      }
+    }
+    expect(map.stations, [port]);
+    expect(relay.complete, isFalse);
+    expect(relay.resources.single.provided, 25);
+  });
+
+  test(
+    'occupancy reconciles real and planned names while a refresh is pending',
+    () {
+      const duplicate = ColonyPlan(
+        facilities: [
+          PlannedFacility(id: 2, parentId: 0, name: ' ATLAS ', type: 'Orbis'),
+          PlannedFacility(
+            id: 3,
+            parentId: 0,
+            name: 'RELAY ONE',
+            type: 'Installation',
+          ),
+          PlannedFacility(
+            id: 4,
+            parentId: 1,
+            name: 'Mountain',
+            type: 'CraterPort',
+          ),
+        ],
+      );
+      final view = ColonyProjection(
+        map,
+        [relay],
+        duplicate,
+        simulateCompletion: true,
+      );
+      expect(view.display.stations.map((s) => s.name), ['Atlas', 'Mountain']);
+      expect(view.occupied, {
+        0: (orbit: 2, surface: 0),
+        1: (orbit: 0, surface: 1),
+      });
+      expect(view.missing[1], (orbit: 1, surface: 2));
+      expect(view.calculated.stations, hasLength(3));
+    },
+  );
+
+  testWidgets(
+    'plan is local to owned colonies, toggles, edits and deletes through the map',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1400, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      mockPreferences();
+      final settings = await EdnaAppSettings().initialize();
+      final session = SessionStorage();
+      final oldCommander = session.cmdr;
+      final data = RemoteData.instance;
+      final previous = data.remote;
+      addTearDown(() {
+        settings.simulateCompletion = false;
+        data.remote = previous;
+        session.cmdr = oldCommander;
+      });
+      session.cmdr = const Commander(fid: 'F1');
+      var current = plan;
+      var requests = 0;
+      data.remote = (kind, params) async {
+        expect(kind, DataKind.colonyPlan);
+        expect(params['address'], '12');
+        requests++;
+        if (params['facility'] case final Map<String, Object?> f) {
+          current = ColonyPlan(
+            slots: plan.slots,
+            facilities: [PlannedFacility.fromJson(f)],
+          );
+        }
+        if (params['delete'] case final int id) {
+          expect(id, proposal.id);
+          current = const ColonyPlan(
+            slots: {0: (orbit: 4, surface: 0), 1: (orbit: 1, surface: 2)},
+          );
+        }
+        return current.toJson();
+      };
+      Future<void> show(bool owned) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: EdnaTheme.darkTheme,
+            home: Scaffold(
+              body: SurveyView(
+                systemMap: map,
+                exploration: false,
+                colonising: true,
+                colonyOwned: owned,
+                sites: [relay],
+                survey: const SystemSurvey(system: 'Test', address: 12),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> tap(Finder item) async {
+        await tester.tap(item);
+        // Link animations continue while the facility is selected.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+
+      final mode = find.byKey(const ValueKey('colony-planning'));
+      final details = find.byKey(const ValueKey('orbit-body-details'));
+      final panel = find.byType(ColonyStatsPanel);
+      SystemOrbits diagram() =>
+          tester.widget<SystemOrbits>(find.byType(SystemOrbits));
+      await show(false);
+      expect(mode, findsNothing);
+      expect(requests, 0);
+      await show(true);
+      expect(requests, 1);
+      expect(settings.simulateCompletion, isFalse);
+      expect(find.text('Bar One'), findsOneWidget);
+      expect(diagram().tradeLinks, isEmpty);
+      await tap(mode);
+      expect(settings.simulateCompletion, isTrue);
+      expect(diagram().tradeLinks, hasLength(2));
+      await tap(find.byKey(const ValueKey('system-info')));
+      expect(tester.widget<ColonyStatsPanel>(panel).map.stations, hasLength(3));
+      await tap(find.text('System score'));
+      await tap(find.descendant(of: panel, matching: find.text('Relay One')));
+      expect(
+        find.descendant(of: details, matching: find.text('Relay One')),
+        findsOneWidget,
+      );
+      await tap(find.descendant(of: panel, matching: find.text('Bar One')));
+      expect(
+        find.descendant(of: details, matching: find.text('Bar One')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('body-bookmark')), findsNothing);
+      await tap(find.byKey(const ValueKey('system-info')));
+      await tap(find.text('Edit'));
+      await tester.enterText(find.byType(TextFormField), 'Another Bar');
+      await tester.pump();
+      await tap(find.text('Save'));
+      expect(current.facilities.single.name, 'Another Bar');
+      await tap(mode);
+      expect(settings.simulateCompletion, isFalse);
+      expect(diagram().tradeLinks, isEmpty);
+      expect(find.text('Another Bar'), findsWidgets);
+      await tap(find.text('Another Bar').first);
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      await tap(find.text('Delete'));
+      await tap(find.text('Remove'));
+      expect(current.facilities, isEmpty);
+      expect(find.text('Another Bar'), findsNothing);
+      expect(requests, 3);
+    },
+  );
+}

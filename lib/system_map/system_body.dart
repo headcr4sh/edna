@@ -861,6 +861,22 @@ final class SystemMap {
 
   SystemMap get journalOnly => _sources?.journal ?? this;
 
+  /// A view-local projection. Keep the journal and EDSM sources untouched.
+  SystemMap withStations(List<SystemStation> facilities) => SystemMap(
+    name: name,
+    address: address,
+    addressKey: _addressKey,
+    reserveLevel: _reserveLevel,
+    loadingScans: loadingScans,
+    bodyCount: bodyCount,
+    approachedBody: approachedBody,
+    allBodiesFound: allBodiesFound,
+    bodies: bodies,
+    stations: facilities,
+    edsm: edsm,
+    sources: _sources,
+  );
+
   SystemMap withEdsm(
     List<SystemBody> catalogue,
     int? count,

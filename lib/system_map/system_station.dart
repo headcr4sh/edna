@@ -34,14 +34,17 @@ enum StationGroup {
 
 /// Permanent infrastructure identified by a journal market.
 final class SystemStation {
-  SystemStation.fromJson(Map<String, dynamic> data)
-    : name = data['name'] as String,
-      marketId = data['market_id'] as int,
-      stationType = data['station_type'] as String?,
-      parentId = data['parent_body_id'] as int?,
-      parentName = data['parent_name'] as String?,
-      parentSource = data['parent_source'] as String?,
-      _data = data;
+  SystemStation.fromJson(
+    Map<String, dynamic> data, {
+    this.planId,
+    this.projected = false,
+  }) : name = data['name'] as String,
+       marketId = planId == null ? data['market_id'] as int : -planId,
+       stationType = data['station_type'] as String?,
+       parentId = data['parent_body_id'] as int?,
+       parentName = data['parent_name'] as String?,
+       parentSource = data['parent_source'] as String?,
+       _data = data;
 
   // Older servers can still include name-only discoveries.
   static SystemStation? tryFromJson(Object? row) {
@@ -56,6 +59,11 @@ final class SystemStation {
 
   final Map<String, dynamic> _data;
   final String name;
+
+  /// Only in the map projection. A negative key lets the existing renderer
+  /// address a plan without assigning it a journal market or persisting one.
+  final int? planId;
+  final bool projected;
   final int marketId;
   final int? parentId;
   final String? stationType, parentName, parentSource;

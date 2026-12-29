@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:edna/colonisation/colonisation_commands.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
+import 'package:edna/colonisation/colony_planner.dart';
 import 'package:edna/colonisation/system_shopping_panel.dart';
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/exploration/bio_signal_details.dart';
@@ -188,17 +189,27 @@ class _SurveyViewState extends State<SurveyView> {
     }
     final map = widget.systemMap;
     final current = map != null && survey.matchesMap(map) ? map : null;
-    return _bodies(context, survey, current);
+    return ColonyPlanner(
+      map: widget.colonising && widget.colonyOwned ? current : null,
+      fid: SessionStorage().cmdr?.fid,
+      sites: widget.sites,
+      builder: (planner) => _bodies(context, survey, current, planner),
+    );
   }
 
-  Widget _bodies(BuildContext context, SystemSurvey survey, SystemMap? map) {
+  Widget _bodies(
+    BuildContext context,
+    SystemSurvey survey,
+    SystemMap? map,
+    ColonyPlannerState? planner,
+  ) {
     final manageColony = widget.colonising && widget.colonyOwned;
     final info = _info && map != null
         ? (double width) => Builder(
             key: ValueKey(map.addressKey ?? map.name),
             builder: (context) => SystemInfoDialog(
               detailsWidth: width,
-              map: map,
+              map: planner?.projection.calculated ?? map,
               showColonyStats: manageColony,
               onClose: () => setState(() => _info = false),
               onStation: (station) =>
@@ -269,7 +280,7 @@ class _SurveyViewState extends State<SurveyView> {
       final address = map.addressKey;
       return SystemBodiesPanel(
         key: const ValueKey('survey-bodies'),
-        map: map,
+        map: planner?.projection.display ?? map,
         status: widget.status,
         topCenter: widget.search,
         info: info,
@@ -317,6 +328,7 @@ class _SurveyViewState extends State<SurveyView> {
         ],
         extraTools: [
           ...systemTools,
+          if (planner != null) planner.button(),
           if (widget.colonising)
             IconButton(
               tooltip: tr('Shopping list'),

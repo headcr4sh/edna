@@ -1,5 +1,17 @@
 /// The French texts for colonisation.
 const Map<String, String> frColonisation = {
+  'Planned facilities': 'Installations prévues',
+  'Edit build slots': 'Modifier les emplacements de construction',
+  'Orbital slots': 'Emplacements en orbite',
+  'Surface slots': 'Emplacements en surface',
+  '{count} occupied': '{count} occupés',
+  'Enter a number from {min} to {max}': 'Saisissez un nombre de {min} à {max}',
+  'Plan orbital facility': 'Planifier une installation en orbite',
+  'Plan surface facility': 'Planifier une installation en surface',
+  'Edit planned facility': 'Modifier l’installation prévue',
+  'Suggest another name': 'Suggérer un autre nom',
+  'This name is already in use in this system.':
+      'Ce nom est déjà utilisé dans ce système.',
   'Estimated economy': 'Économie estimée',
   'Estimated economy weights': 'Pondérations économiques estimées',
   'Focus': 'Ciblage',

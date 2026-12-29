@@ -1,5 +1,17 @@
 /// The German texts for colonisation.
 const Map<String, String> deColonisation = {
+  'Planned facilities': 'Geplante Anlagen',
+  'Edit build slots': 'Bauplätze bearbeiten',
+  'Orbital slots': 'Bauplätze im Orbit',
+  'Surface slots': 'Bauplätze auf der Oberfläche',
+  '{count} occupied': '{count} belegt',
+  'Enter a number from {min} to {max}': 'Zahl von {min} bis {max} eingeben',
+  'Plan orbital facility': 'Anlage im Orbit planen',
+  'Plan surface facility': 'Anlage auf der Oberfläche planen',
+  'Edit planned facility': 'Geplante Anlage bearbeiten',
+  'Suggest another name': 'Anderen Namen vorschlagen',
+  'This name is already in use in this system.':
+      'Dieser Name ist im System bereits vergeben.',
   'Estimated economy': 'Geschätzte Wirtschaft',
   'Estimated economy weights': 'Geschätzte Wirtschaftsgewichtung',
   'Focus': 'Fokus',

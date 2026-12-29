@@ -1,5 +1,18 @@
 /// The Spanish texts for colonisation.
 const Map<String, String> esColonisation = {
+  'Planned facilities': 'Instalaciones planificadas',
+  'Edit build slots': 'Editar espacios de construcción',
+  'Orbital slots': 'Espacios en órbita',
+  'Surface slots': 'Espacios en superficie',
+  '{count} occupied': '{count} ocupados',
+  'Enter a number from {min} to {max}':
+      'Introduce un número entre {min} y {max}',
+  'Plan orbital facility': 'Planificar instalación orbital',
+  'Plan surface facility': 'Planificar instalación en superficie',
+  'Edit planned facility': 'Editar instalación planificada',
+  'Suggest another name': 'Sugerir otro nombre',
+  'This name is already in use in this system.':
+      'Este nombre ya se usa en este sistema.',
   'Estimated economy': 'Economía estimada',
   'Estimated economy weights': 'Pesos económicos estimados',
   'Focus': 'Enfoque',

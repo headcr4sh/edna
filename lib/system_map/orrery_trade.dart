@@ -76,7 +76,7 @@ List<TradeCurve> _tradeCurves(OrreryScene scene) {
     final ordered = FacilityMarker.orbitOrder(markers, id);
     final phase = OrreryScene.facilityPhase(node.body, scene.facilityTime);
     for (final (i, marker) in ordered.indexed) {
-      if (marker.station == null) continue;
+      if (marker.station == null && marker.site == null) continue;
       if (!resolved) {
         stations[marker.marketId] = host;
         continue;

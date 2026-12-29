@@ -257,6 +257,10 @@ final class BodyStore {
       where: 'system_address = ?',
       whereArgs: [address],
     );
+    return fromRows(rows);
+  }
+
+  static List<SystemBody> fromRows(List<Map<String, Object?>> rows) {
     final links = <int, BodyParent>{};
     final rings = <String, Set<String>>{};
     for (final row in rows) {

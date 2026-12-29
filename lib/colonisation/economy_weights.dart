@@ -57,26 +57,36 @@ class EconomyWeights {
     Iterable<SurveyBody> survey = const [],
   ]) => EconomyWeights._network(map, survey).._calculate(station);
 
+  static SystemStation projectSite(ConstructionDepot site) =>
+      SystemStation.fromJson({
+        'market_id': site.marketId,
+        'name': site.siteName ?? site.siteType,
+        'planned_type': site.plan.type,
+        'subtype': site.plan.subtype,
+        'layout': site.plan.layout,
+        'parent_body_id': site.parentId,
+        'primary_port': site.primaryPort ? 1 : 0,
+        'surface': site.surface ? 1 : 0,
+      }, projected: true);
+
   /// Preview one completed site without changing the map or its live links.
   factory EconomyWeights.forSite(
     SystemMap map,
     ConstructionDepot site, [
     Iterable<SurveyBody> survey = const [],
-  ]) {
-    final planned = SystemStation.fromJson({
-      'market_id': site.marketId,
-      'name': site.siteName ?? site.siteType,
-      'planned_type': site.plan.type,
-      'subtype': site.plan.subtype,
-      'layout': site.plan.layout,
-      'parent_body_id': site.parentId,
-      'primary_port': site.primaryPort ? 1 : 0,
-    });
+  ]) => EconomyWeights.forPlan(map, projectSite(site), survey);
+
+  factory EconomyWeights.forPlan(
+    SystemMap map,
+    SystemStation planned,
+    Iterable<SurveyBody> survey,
+  ) {
     return EconomyWeights._network(map, survey, planned: planned)
       .._calculate(planned);
   }
 
   final SystemStation? planned;
+  bool get simulating => map.stations.any((s) => s.projected);
 
   void _calculate(SystemStation station) {
     final id = station.parentId;
@@ -100,13 +110,20 @@ class EconomyWeights {
       (entry) => (entry.key, entry.value.total),
     );
     // Links alone cannot identify the economy of an unclassified port.
-    primaryEconomy =
-        station.economy ??
-        (bases.isEmpty ? null : station.leadingEconomy(totals));
-    secondaryEconomy = station.secondaryEconomyFrom(
-      totals,
-      estimatedPrimary: primaryEconomy,
-    );
+    if (simulating && bases.isNotEmpty) {
+      primaryEconomy = station.leadingEconomy(totals);
+      secondaryEconomy = primaryEconomy == null
+          ? null
+          : station.leadingEconomy(totals, excluding: primaryEconomy);
+    } else {
+      primaryEconomy =
+          station.economy ??
+          (bases.isEmpty ? null : station.leadingEconomy(totals));
+      secondaryEconomy = station.secondaryEconomyFrom(
+        totals,
+        estimatedPrimary: primaryEconomy,
+      );
+    }
   }
 
   Iterable<MapEntry<String, List<EconomyTerm>>> get estimates => _terms.entries;
@@ -135,12 +152,16 @@ class EconomyWeights {
 
   Iterable<EconomyConnection> _connections([SystemStation? selected]) sync* {
     final preview = planned;
-    final existing = preview == null
+    final stations =
+        preview == null ||
+            map.stations.any((s) => s.marketId == preview.marketId)
         ? map.stations
-        : map.stations.where((s) => s.marketId != preview.marketId);
-    final stations = preview == null ? map.stations : [...existing, preview];
-    // An existing port precedes a new one of equal tier.
-    final contenders = preview?.primaryPort == true ? stations : existing;
+        : [...map.stations, preview];
+    // On equal tiers the first completed port precedes construction sites
+    // and plans. Among future ports the projection supplies the build order.
+    final contenders = stations
+        .where((s) => !s.projected || s.primaryPort)
+        .toList();
     // A null receiver means a tie with no known construction order. Do not
     // fall back to the opposite layer when there is an unresolved tie.
     final ports = <(int, bool), SystemStation?>{};

@@ -117,6 +117,7 @@ const _hudRememberedKey = 'hud.remembered';
 const _lastPageKey = 'navigation.lastPage';
 const _contentMaximizedKey = 'navigation.contentMaximized';
 const _tradeLinkModeKey = 'colonisation.tradeLinkMode';
+const _planningModeKey = 'colonisation.planningMode';
 const _shoppingSystemKey = 'colonisation.shoppingSystem';
 const _pilotActivityKey = 'navigation.activity';
 const _mcpTokenKey = 'mcp.token';
@@ -945,6 +946,20 @@ class EdnaAppSettings with ChangeNotifier {
   set contentMaximized(bool maximized) {
     if (!_isInitialized || maximized == contentMaximized) return;
     unawaited(_preferences.setBool(_contentMaximizedKey, maximized));
+  }
+
+  bool get simulateCompletion =>
+      _isInitialized &&
+      _preferences.getString(_planningModeKey) == 'simulation';
+
+  set simulateCompletion(bool enabled) {
+    if (!_isInitialized || enabled == simulateCompletion) return;
+    unawaited(
+      _preferences.setString(
+        _planningModeKey,
+        enabled ? 'simulation' : 'preview',
+      ),
+    );
   }
 
   TradeLinkMode get tradeLinkMode =>

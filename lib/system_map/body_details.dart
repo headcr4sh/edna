@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:edna/colonisation/colonisation_commands.dart';
 import 'package:edna/colonisation/colony_stats.dart';
+import 'package:edna/colonisation/colony_planner.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/economy_weights.dart';
 import 'package:edna/colonisation/facility_data.dart';
@@ -265,7 +266,14 @@ class BodyDetailsOverlay extends StatefulWidget {
     final station = state.widget.map.stations
         .where((s) => s.marketId == marketId)
         .firstOrNull;
-    if (station != null) state._commit(null, station: station);
+    if (station != null) {
+      state._commit(null, station: station);
+    } else {
+      final site = state.widget.sites
+          .where((s) => s.marketId == marketId)
+          .firstOrNull;
+      if (site != null) state._commit(null, site: site);
+    }
   }
 
   static void close(BuildContext context) =>
@@ -723,6 +731,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
     SystemStation? station,
     ConstructionDepot? site,
   ) {
+    if (station?.planId != null) return const [];
     final kind = station == null
         ? BookmarkKind.constructionSite
         : station.group == StationGroup.settlements
@@ -796,6 +805,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
         (carrier != null && carrier.name.isNotEmpty
             ? carrier.name
             : carrier?.callsign);
+    final planner = ColonyPlanner.of(context);
     final items = <PopupMenuEntry<VoidCallback>>[
       if (focus != null)
         item(Icons.center_focus_strong, tr('Focus in Orrery'), focus),
@@ -821,13 +831,26 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
         ),
       if (bookmark.run case final run?)
         item(bookmark.icon, bookmark.label, run),
-      if (facility) ...[
+      if (planner != null && body != null && body.ring == null)
+        for (final (icon, label, action) in planner.actions(body.body))
+          item(icon, label, action),
+      if (station != null && station.planId != null) ...[
+        if (planner != null) ...[
+          item(Icons.edit, tr('Edit'), () => planner.edit(station)),
+          item(
+            Icons.delete_outline,
+            tr('Delete'),
+            () => planner.delete(station),
+            color: EdnaTheme.danger,
+          ),
+        ],
+      ] else if (facility) ...[
         item(
           Icons.tune,
           tr('Edit'),
           () => FacilityEditButton(
             bodies: map.bodies,
-            stations: map.stations,
+            stations: planner?.projection.actual.stations ?? map.stations,
             station: station,
             site: site,
             manageColony: widget.manageColony,
@@ -867,6 +890,9 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
   }
 
   Widget? _details() {
+    final projection = ColonyPlanner.of(context)?.projection;
+    final model = projection?.calculated ?? widget.map;
+    final actual = projection?.actual.stations ?? widget.map.stations;
     if (_carrier case final carrier?) {
       return _BodyCard(
         name: carrier.name.isEmpty
@@ -881,7 +907,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
       return _BodyCard(
         bookmarks: _facilityBookmarks(null, site),
         weights: widget.manageColony && site.plan.type != null
-            ? EconomyWeights.forSite(widget.map, site, widget.surveyBodies)
+            ? EconomyWeights.forSite(model, site, widget.surveyBodies)
             : null,
         manageColony: widget.manageColony,
         bodies: widget.map.bodies,
@@ -903,17 +929,21 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
         bodies: widget.map.bodies,
         editClassification: widget.editClassification,
         name: station.name,
-        weights: widget.colonising
-            ? EconomyWeights(widget.map, station, widget.surveyBodies)
-            : null,
+        weights: !widget.colonising
+            ? null
+            : station.planId != null
+            ? EconomyWeights.forPlan(model, station, widget.surveyBodies)
+            : EconomyWeights(model, station, widget.surveyBodies),
         bookmarks: _facilityBookmarks(station, null),
-        warnings: stationWarnings(
-          station,
-          widget.map.stations,
-          manageColony: widget.manageColony,
-        ),
+        warnings: station.planId != null
+            ? const []
+            : stationWarnings(
+                station,
+                actual,
+                manageColony: widget.manageColony,
+              ),
         station: station,
-        stations: widget.map.stations,
+        stations: actual,
         parentName: parentName == null
             ? null
             : parentBodyLabel(parentName, widget.map.name),
@@ -1735,17 +1765,24 @@ Iterable<Widget> _outgoingLinks(
   }
 }
 
-Widget _weightRow(Key key, String label, num share, List<EconomyTerm>? terms) {
-  final reported = share * 100.0;
+(double, _ExpandableFact) _weightRow(
+  Key key,
+  String label,
+  double percent,
+  List<EconomyTerm>? terms,
+) {
   final correction = terms?.lastOrNull;
   final differs = correction?.reason == 'Unknown factors';
-  final value = differs ? reported - correction!.points : reported;
-  return _ExpandableFact(
-    label,
-    '${_number(value)}%',
-    _weightDetails(terms),
-    reported: differs ? '${_number(reported)}%' : null,
-    key: key,
+  final value = differs ? percent - correction!.points : percent;
+  return (
+    value,
+    _ExpandableFact(
+      label,
+      '${_number(value)}%',
+      _weightDetails(terms),
+      reported: differs ? '${_number(percent)}%' : null,
+      key: key,
+    ),
   );
 }
 
@@ -1845,14 +1882,42 @@ List<Widget> _economyFacts(
     ),
   );
   final model = manageColony ? weights : null;
-  final primary = s.economy ?? model?.primaryEconomy;
-  final reported = s.secondaryEconomy;
+  final simulating = model?.simulating == true;
+  final primary = simulating
+      ? model?.primaryEconomy
+      : s.economy ?? model?.primaryEconomy;
+  final reported = simulating ? null : s.secondaryEconomy;
   final estimated = model?.secondaryEconomy;
   final secondary = estimated ?? reported;
+  final useJournal = manageColony && !simulating && s.economies.isNotEmpty;
+  final rows =
+      [
+        if (useJournal)
+          for (final item in s.economies)
+            _weightRow(
+              ValueKey((s.marketId, economyKey(item.key))),
+              label(item.name),
+              item.share * 100.0,
+              model?.breakdown(item.key, item.share),
+            )
+        else if (model != null)
+          for (final entry in model.estimates)
+            _weightRow(
+              ValueKey((s.marketId, entry.key)),
+              label(entry.key == 'hightech' ? 'High Tech' : entry.key),
+              entry.value.total,
+              entry.value,
+            ),
+      ]..sort((a, b) {
+        final order = b.$1.compareTo(a.$1);
+        return order != 0 ? order : a.$2.label.compareTo(b.$2.label);
+      });
   return [
     if (primary != null) ...[
       DetailHeading(
-        future || s.economy != null ? tr('Economy') : tr('Estimated economy'),
+        future || simulating || s.economy != null
+            ? tr('Economy')
+            : tr('Estimated economy'),
       ),
       DetailRow(tr('Primary economy'), label(primary)),
       if (secondary != null)
@@ -1864,26 +1929,13 @@ List<Widget> _economyFacts(
               : null,
         ),
     ],
-    if (manageColony && s.economies.isNotEmpty) ...[
-      DetailHeading(tr('Economy weights')),
-      for (final item in s.economies)
-        _weightRow(
-          ValueKey((s.marketId, item.key)),
-          label(item.name),
-          item.share,
-          weights?.breakdown(item.key, item.share),
-        ),
-    ] else if (model != null && model.estimates.isNotEmpty) ...[
+    if (rows.isNotEmpty) ...[
       DetailHeading(
-        future ? tr('Economy weights') : tr('Estimated economy weights'),
+        useJournal || future || simulating
+            ? tr('Economy weights')
+            : tr('Estimated economy weights'),
       ),
-      for (final entry in model.estimates)
-        _ExpandableFact(
-          label(entry.key == 'hightech' ? 'High Tech' : entry.key),
-          '${_number(entry.value.total)}%',
-          _weightDetails(entry.value),
-          key: ValueKey((s.marketId, entry.key)),
-        ),
+      for (final (_, row) in rows) row,
     ],
     if (manageColony)
       StationContributions(s, future: future, key: ValueKey(s.marketId)),
@@ -1935,7 +1987,9 @@ List<Widget> _stationFacts(
   bool editClassification,
   EconomyWeights? weights,
 ) {
+  final planner = ColonyPlanner.of(context);
   return [
+    if (s.planId != null) DetailHeading(tr('Planned facility')),
     DetailFacts(
       facts: [
         (tr('Type'), _stationType(s)),
@@ -1952,7 +2006,7 @@ List<Widget> _stationFacts(
       ],
     ),
     _landingPads(s.small, s.medium, s.large),
-    ..._economyFacts(s, manageColony, weights),
+    ..._economyFacts(s, manageColony, weights, future: s.planId != null),
     ..._stationServices(context, s.services),
     const SizedBox(height: 12),
     Align(
@@ -1960,24 +2014,38 @@ List<Widget> _stationFacts(
       child: Wrap(
         spacing: 8,
         children: [
-          FacilityEditButton(
-            bodies: bodies,
-            station: s,
-            stations: stations,
-            manageColony: manageColony,
-            editClassification: editClassification,
-          ),
-          TextButton.icon(
-            onPressed: () => _editStation(context, s, delete: false),
-            icon: const Icon(Icons.edit),
-            label: Text(tr('Rename')),
-          ),
-          TextButton.icon(
-            onPressed: () => _editStation(context, s, delete: true),
-            style: TextButton.styleFrom(foregroundColor: EdnaTheme.danger),
-            icon: const Icon(Icons.delete_outline),
-            label: Text(tr('Delete')),
-          ),
+          if (s.planId != null) ...[
+            TextButton.icon(
+              onPressed: planner == null ? null : () => planner.edit(s),
+              icon: const Icon(Icons.edit),
+              label: Text(tr('Edit')),
+            ),
+            TextButton.icon(
+              onPressed: planner == null ? null : () => planner.delete(s),
+              style: TextButton.styleFrom(foregroundColor: EdnaTheme.danger),
+              icon: const Icon(Icons.delete_outline),
+              label: Text(tr('Delete')),
+            ),
+          ] else ...[
+            FacilityEditButton(
+              bodies: bodies,
+              station: s,
+              stations: stations,
+              manageColony: manageColony,
+              editClassification: editClassification,
+            ),
+            TextButton.icon(
+              onPressed: () => _editStation(context, s, delete: false),
+              icon: const Icon(Icons.edit),
+              label: Text(tr('Rename')),
+            ),
+            TextButton.icon(
+              onPressed: () => _editStation(context, s, delete: true),
+              style: TextButton.styleFrom(foregroundColor: EdnaTheme.danger),
+              icon: const Icon(Icons.delete_outline),
+              label: Text(tr('Delete')),
+            ),
+          ],
         ],
       ),
     ),

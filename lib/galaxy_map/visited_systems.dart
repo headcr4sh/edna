@@ -9,7 +9,9 @@ import 'package:edna/carrier/carrier_tracker.dart' show CarrierTracker;
 import 'package:edna/carrier/fleet_carrier_snapshot.dart';
 import 'package:edna/carrier/fleet_carrier_store.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
+import 'package:edna/colonisation/colony_plan.dart';
 import 'package:edna/colonisation/construction_store.dart';
+import 'package:edna/colonisation/plan_store.dart';
 import 'package:edna/data/kept_json_file.dart';
 import 'package:edna/frontier/capi_model.dart' show CapiCarrier;
 import 'package:edna/fleet/fleet.dart' show OwnedShip;
@@ -129,7 +131,7 @@ class VisitedSystems {
 
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
-  static const _schemaVersion = 15;
+  static const _schemaVersion = 16;
 
   final File Function() _file;
   final bool _startup;
@@ -173,6 +175,24 @@ class VisitedSystems {
     if (await StationStore.detach(db, address, bodyId) > 0) {
       cellChanges.publishScans({address});
     }
+  }
+
+  Future<ColonyPlan> colonyPlan(
+    String fid,
+    int address,
+    Map<String, Object?> params,
+  ) async {
+    final db = await _database();
+    if (db == null) throw StateError('Galaxy database could not be opened');
+    final result = await db.transaction(
+      (txn) => PlanStore.request(txn, fid, address, params),
+    );
+    if (params.containsKey('facility') ||
+        params.containsKey('delete') ||
+        params.containsKey('slots')) {
+      cellChanges.publishScans({address});
+    }
+    return result;
   }
 
   Future<bool> editStation(int market, String? name) async {
@@ -662,6 +682,15 @@ class VisitedSystems {
               ],
             );
             final results = await txn.flush();
+            for (final (fid, change) in read.claims) {
+              if (change.claimed) {
+                await PlanStore.seedClaim(
+                  txn,
+                  commanders[fid]!,
+                  change.address,
+                );
+              }
+            }
             // Both the live batch and startup writer must see the final
             // station rows before handing over the plans, in this transaction.
             await ConstructionStore.reconcile(
@@ -669,6 +698,7 @@ class VisitedSystems {
               read.stations,
               colonies,
               read.colonies,
+              changedScans,
             );
             for (final fid in read.colonies) {
               ConstructionStore.write(
@@ -776,6 +806,9 @@ class VisitedSystems {
           final txn = JournalWriter.live(transaction);
           final id = saved?.id ?? await _commanderId(transaction, fid);
           ConstructionStore.setClaim(txn, id, claim);
+          if (claim.claimed) {
+            await PlanStore.seedClaim(txn, id, claim.address);
+          }
           await txn.flush();
         });
       } else if (saved != null && edit?.call(saved.tracker) == true) {
@@ -1708,6 +1741,7 @@ class VisitedSystems {
               }
               await db.delete('journal_read');
             }
+            if (from < 16) await PlanStore.create(db);
           },
           onOpen: (db) async {
             if (rebuilt) {
@@ -1753,6 +1787,8 @@ class VisitedSystems {
       'spansh_catalogue',
       'spansh_resume',
       'galaxy_fleet',
+      'planned_facility',
+      'colony_slots',
       'construction_site',
       'colony',
       'station_details',
@@ -1827,6 +1863,7 @@ class VisitedSystems {
     await StationStore.create(db);
     await StationStore.createEdits(db);
     await ConstructionStore.create(db);
+    await PlanStore.create(db);
     await ScanProgressStore.create(db);
     await ResStore.create(db);
     await FleetCarrierStore.create(db);

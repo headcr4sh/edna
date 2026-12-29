@@ -28,6 +28,31 @@ String parentBodyLabel(String name, String? system) {
 bool canParentFacility(SystemBody body) =>
     body.countsForDiscovery && (body.id ?? -1) >= 0 && body.name.isNotEmpty;
 
+Widget facilitySelector(
+  String label,
+  String? value,
+  Map<String, String> items,
+  ValueChanged<String?>? change, {
+  bool allowUnknown = true,
+}) => Padding(
+  padding: const EdgeInsets.only(top: 14),
+  child: DropdownButtonFormField<String>(
+    key: ValueKey((label, value)),
+    initialValue: items.containsKey(value) ? value : '',
+    isExpanded: true,
+    decoration: InputDecoration(labelText: tr(label)),
+    items: [
+      if (allowUnknown) DropdownMenuItem(value: '', child: Text(tr('Unknown'))),
+      for (final entry in items.entries)
+        DropdownMenuItem(
+          value: entry.key,
+          child: Text(entry.value, overflow: TextOverflow.ellipsis),
+        ),
+    ],
+    onChanged: change == null ? null : (v) => change(v == '' ? null : v),
+  ),
+);
+
 /// A station accepts a partial edit. A construction site stores the whole plan.
 Future<void> saveFacility(
   BuildContext context, {
@@ -108,25 +133,11 @@ class FacilityEditButton extends StatelessWidget {
             String? value,
             Map<String, String> items,
             ValueChanged<String?>? change,
-          ) => Padding(
-            padding: const EdgeInsets.only(top: 14),
-            child: DropdownButtonFormField<String>(
-              key: ValueKey((label, value)),
-              initialValue: items.containsKey(value) ? value : '',
-              isExpanded: true,
-              decoration: InputDecoration(labelText: tr(label)),
-              items: [
-                DropdownMenuItem(value: '', child: Text(tr('Unknown'))),
-                for (final entry in items.entries)
-                  DropdownMenuItem(
-                    value: entry.key,
-                    child: Text(entry.value, overflow: TextOverflow.ellipsis),
-                  ),
-              ],
-              onChanged: change == null
-                  ? null
-                  : (v) => update(() => change(v == '' ? null : v)),
-            ),
+          ) => facilitySelector(
+            label,
+            value,
+            items,
+            change == null ? null : (v) => update(() => change(v)),
           );
           final variants = classify ? facilityLayouts[type] : null;
           final subtypes = variants != null && !variants.containsKey('')

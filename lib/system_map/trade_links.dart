@@ -70,7 +70,7 @@ Widget _tradeLayer(
   };
   final stations = {
     for (final (:marker, :rect) in layout.markers)
-      if (marker.station != null)
+      if (marker.station != null || marker.site != null)
         marker.marketId: anchor(
           rect.center,
           marker.connectorRadius * _facilityScale,

@@ -1,5 +1,11 @@
 /// Italian texts, see `tr`: the sections and pages of the navigation.
 const Map<String, String> itNavigation = {
+  'Simulate completion': 'Simula il completamento',
+  'Simulation': 'Simulazione',
+  'Planned facility': 'Struttura pianificata',
+  'Retry': 'Riprova',
+  'Could not update the colony plan.':
+      'Impossibile aggiornare il piano della colonia.',
   "Copy name": "Copia nome",
   "Apex Interstellar": "Apex Interstellar",
   "Autodock": "Autodock",

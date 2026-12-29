@@ -212,6 +212,15 @@ Future<bool> editStation(int market, String? name) =>
 Future<bool> editSystemReserves(int address, String? level) =>
     VisitedSystems.instance.editSystemReserves(address, level);
 
+Future<Object?> colonyPlan(int address, Map<String, Object?> params) async {
+  final session = SessionStorage();
+  final fid = session.cmdr?.fid;
+  if (fid == null) throw StateError('No active commander');
+  final result = await VisitedSystems.instance.colonyPlan(fid, address, params);
+  if (session.cmdr?.fid != fid) throw StateError('Active commander changed');
+  return result.toJson();
+}
+
 Future<bool> editFacility(int market, Map<String, Object?> fields) async {
   final session = SessionStorage();
   final fid = session.cmdr?.fid;

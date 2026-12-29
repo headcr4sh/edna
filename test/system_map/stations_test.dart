@@ -27,6 +27,7 @@ import 'package:edna/system_map/system_orbits.dart';
 import 'package:edna/system_map/system_station.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/icarus_icons.dart';
+import 'package:edna/widgets/detail_facts.dart';
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kSecondaryMouseButton;
 import 'package:flutter/services.dart' show SystemChannels;
@@ -213,6 +214,58 @@ void main() {
     expect(find.text('ECONOMY'), findsOneWidget);
     expect(find.text('ECONOMY WEIGHTS'), findsOneWidget);
     expect(find.text('FUTURE COLONY CONTRIBUTION'), findsOneWidget);
+  });
+
+  testWidgets('economy weights follow displayed percentages in both modes', (
+    tester,
+  ) async {
+    for (final simulate in [false, true]) {
+      await tester.pumpWidget(
+        _panel(
+          manageColony: true,
+          colonising: true,
+          bodies: const [
+            _star,
+            SystemBody(
+              id: 1,
+              name: 'Test 1',
+              kind: BodyKind.planet,
+              subType: 'Earthlike body',
+              parents: [BodyParent('Star', 0)],
+            ),
+          ],
+          stations: [
+            _station(7, 'Aurelian Grand', {
+              'station_type': 'Dodec',
+              'parent_body_id': 1,
+              'economies': [
+                {'Name': 'Agriculture', 'Proportion': 1.8},
+                {'Name': 'High Tech', 'Proportion': 1.4},
+                {'Name': 'Tourism', 'Proportion': 1.4},
+                {'Name': 'Military', 'Proportion': 1.0},
+              ],
+            }),
+            SystemStation.fromJson({
+              'market_id': 8,
+              'name': "Kaylee's Rest",
+              'station_type': 'Installation',
+              'subtype': 'Space Bar',
+              'parent_body_id': 1,
+            }, projected: simulate),
+          ],
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text('Aurelian Grand').first);
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump(const Duration(seconds: 1));
+      final rows = tester
+          .widgetList<DetailRow>(find.byType(DetailRow))
+          .where((row) => row.value.endsWith('%'));
+      expect(rows.map((row) => row.value), ['260%', '180%', '140%', '100%']);
+      expect(rows.first.comparison, simulate ? isNull : '140%');
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
   });
 
   testWidgets('a commercial outpost shows estimated weights before docking', (

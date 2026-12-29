@@ -1,5 +1,17 @@
 /// The Italian texts for colonisation.
 const Map<String, String> itColonisation = {
+  'Planned facilities': 'Strutture pianificate',
+  'Edit build slots': 'Modifica gli spazi di costruzione',
+  'Orbital slots': 'Spazi in orbita',
+  'Surface slots': 'Spazi in superficie',
+  '{count} occupied': '{count} occupati',
+  'Enter a number from {min} to {max}': 'Inserisci un numero da {min} a {max}',
+  'Plan orbital facility': 'Pianifica una struttura in orbita',
+  'Plan surface facility': 'Pianifica una struttura in superficie',
+  'Edit planned facility': 'Modifica la struttura pianificata',
+  'Suggest another name': 'Suggerisci un altro nome',
+  'This name is already in use in this system.':
+      'Questo nome è già in uso in questo sistema.',
   'Estimated economy': 'Economia stimata',
   'Estimated economy weights': 'Pesi economici stimati',
   'Focus': 'Focus',

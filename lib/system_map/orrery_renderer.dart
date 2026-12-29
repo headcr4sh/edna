@@ -781,7 +781,9 @@ final class OrreryRenderer {
           submit,
           lens,
           texture,
-          slot.opacity,
+          slot.marker.station?.planId != null
+              ? slot.opacity * StationGlyph.plannedOpacity
+              : slot.opacity,
           center,
           slot.rect.width * (-center.z) / focal,
           normal == null ? null : vm.Vector3(normal.x, normal.y, normal.z),

@@ -1,7 +1,9 @@
 import 'dart:convert';
 
 import 'package:edna/colonisation/colonisation_tracker.dart';
+import 'package:edna/colonisation/colony_plan.dart';
 import 'package:edna/colonisation/facility_data.dart';
+import 'package:edna/colonisation/plan_store.dart';
 import 'package:edna/galaxy_map/journal_writer.dart';
 import 'package:edna/system_map/station_store.dart';
 import 'package:edna/system_map/system_station.dart';
@@ -143,7 +145,9 @@ abstract final class ConstructionStore {
     StationObservations observations,
     Map<String, ColonisationTracker> trackers,
     Set<String> changed,
+    Set<int> changedScans,
   ) async {
+    await _realisePlans(txn, observations, trackers, changed, changedScans);
     for (final visit in observations.encounters) {
       final tracker = trackers[visit.fid];
       if (tracker == null) continue;
@@ -196,7 +200,7 @@ abstract final class ConstructionStore {
             layout: station.layout,
             parentId: station.parentId,
           ),
-          site,
+          site.plan,
         ),
         station.primaryPort || site.primaryPort,
       );
@@ -206,20 +210,66 @@ abstract final class ConstructionStore {
     }
   }
 
+  // Match against the state after the journal batch, not individual historical
+  // names encountered in a replay. Only a commander's own depots inherit data.
+  static Future<void> _realisePlans(
+    JournalWriter txn,
+    StationObservations observations,
+    Map<String, ColonisationTracker> trackers,
+    Set<String> changed,
+    Set<int> changedScans,
+  ) async {
+    final addresses = {
+      for (final visit in observations.encounters) visit.address,
+      for (final fid in changed)
+        for (final site in trackers[fid]!.state.depots) ?site.systemAddress,
+    };
+    if (addresses.isEmpty) return;
+    final plans = await PlanStore.inSystems(txn, addresses);
+    final stationNames = <int, Set<String>>{};
+    for (final row in plans) {
+      final address = row['system_address'] as int;
+      final fid = row['fid'] as String;
+      final tracker = changed.contains(fid) ? trackers[fid] : null;
+      if (tracker == null && !changedScans.contains(address)) continue;
+      final plan = PlannedFacility.fromJson(row);
+      final key = plan.name.toLowerCase();
+      final site = tracker?.state.depots
+          .where(
+            (site) =>
+                site.systemAddress == address &&
+                site.siteName?.toLowerCase() == key,
+          )
+          .firstOrNull;
+      if (site != null) {
+        if (site.surface == plan.surface) {
+          tracker!.edit(site.marketId, _fillGaps(site.plan, plan.plan));
+        }
+      } else {
+        if (!changedScans.contains(address)) continue;
+        final names = stationNames[address] ??= (await txn.query(
+          StationStore.catalogue,
+          [address],
+        )).map(PlanStore.stationName).toSet();
+        if (!names.contains(key)) continue;
+      }
+      txn.execute('DELETE FROM planned_facility WHERE id=?', [plan.id]);
+      changedScans.add(address);
+    }
+  }
+
   // A station may have been classified more precisely than the project.
   // Never attach a layout belonging to a different type or subtype.
-  static FacilityData _fillGaps(FacilityData station, ConstructionDepot site) {
-    final type = station.type ?? site.plan.type;
-    final compatible = facilityType(type) == facilityType(site.plan.type);
-    final subtype = station.subtype ?? (compatible ? site.plan.subtype : null);
+  static FacilityData _fillGaps(FacilityData station, FacilityData site) {
+    final type = station.type ?? site.type;
+    final compatible = facilityType(type) == facilityType(site.type);
+    final subtype = station.subtype ?? (compatible ? site.subtype : null);
     return FacilityData(
       type: type,
       subtype: subtype,
       layout:
           station.layout ??
-          (compatible && subtype == site.plan.subtype
-              ? site.plan.layout
-              : null),
+          (compatible && subtype == site.subtype ? site.layout : null),
       parentId: station.parentId ?? site.parentId,
     );
   }
@@ -323,7 +373,7 @@ abstract final class ConstructionStore {
           .toList();
       if (ships.length == 1) {
         final ship = ships.single;
-        data = _fillGaps(data, ship);
+        data = _fillGaps(data, ship.plan);
         tracker.transferred(ship.marketId);
       }
     }

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:edna/carrier/carrier_tracker.dart';
 import 'package:edna/colonisation/economy_weights.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
+import 'package:edna/colonisation/colony_planner.dart';
 import 'package:edna/exploration/survey_system_signal.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/player_journal/status.dart';
@@ -215,8 +216,12 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
   @override
   Widget build(BuildContext context) {
     final map = widget.map;
+    final projection = ColonyPlanner.of(context)?.projection;
     final links = widget.colonising
-        ? EconomyWeights.connections(map, widget.surveyBodies)
+        ? EconomyWeights.connections(
+            projection?.calculated ?? map,
+            widget.surveyBodies,
+          )
         : const <EconomyConnection>[];
     final carrier =
         widget.ownCarrier?.orbit?.address == map.addressKey &&
@@ -253,7 +258,7 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
     }
     final ownMarker = own;
     final markers = BodyMarkers.forMap(
-      map,
+      projection?.actual ?? map,
       widget.status,
       sites: widget.sites,
       carrier: carrier,
@@ -430,7 +435,9 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
                       station: station,
                       linkReceiver:
                           widget.manageColony &&
-                          station.receivesLinks(map.stations),
+                          station.receivesLinks(
+                            projection?.actual.stations ?? map.stations,
+                          ),
                       selected: selected?.marketId == station.marketId,
                       hovered: _hovered == station.marketId,
                       onHover: (v) => _hover(station.marketId, v),
@@ -491,7 +498,7 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
                                   facilities,
                                   surfaceFacilities,
                                   surfaceHighlights,
-                                  selected?.marketId,
+                                  selected?.marketId ?? siteId,
                                 ),
                                 if (widget.info case final info?)
                                   TweenAnimationBuilder<double>(

@@ -1,10 +1,14 @@
 import 'dart:io' show Directory, File, FileMode, Platform, Process;
 
 import 'package:edna/colonisation/colonisation_tracker.dart';
+import 'package:edna/colonisation/colony_plan.dart';
 import 'package:edna/colonisation/facility_data.dart';
+import 'package:edna/data/remote_data.dart';
 import 'package:edna/galaxy_map/journal_importer.dart';
+import 'package:edna/galaxy_map/system_address.dart';
 import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:edna/mining/edtools_res.dart' show ResKind;
+import 'package:edna/network/protocol.dart' show DataKind;
 import 'package:edna/system_map/system_station.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -66,6 +70,8 @@ void main() {
 
   Future<void> restoreSchema14(Database db) async {
     for (final table in const [
+      'planned_facility',
+      'colony_slots',
       'system_details',
       'colony',
       'construction_site',
@@ -932,6 +938,202 @@ void main() {
     },
   );
 
+  group('colony planning', () {
+    const system = ',"StarSystem":"Kuang","SystemAddress":42';
+    const hub = PlannedFacility(
+      id: 0,
+      parentId: 5,
+      name: 'Shao Hub',
+      type: 'Hub',
+      subtype: 'Extraction',
+      layout: 'Tartarus',
+    );
+
+    setUp(() {
+      final data = RemoteData.instance;
+      final old = data.remote;
+      addTearDown(() => data.remote = old);
+      data.remote = (kind, params) async {
+        expect(kind, DataKind.colonyPlan);
+        final address = parseSystemAddress(params['address'])!;
+        return (await visited.colonyPlan('F1', address, params)).toJson();
+      };
+    });
+
+    test('manual claims seed scanned bodies before opening the map', () async {
+      log(first).writeAsStringSync(
+        _commander('10:00:00Z') +
+            _line(
+              '10:01:00Z',
+              'Scan',
+              '$system,"BodyID":0,"BodyName":"Kuang","StarType":"G"',
+            ),
+      );
+      await visited.importJournals(journal);
+      await visited.colonisation('F1', claim: (address: 42, claimed: true));
+      expect((await ColonyPlan.load('42')).slots[0], (orbit: 2, surface: 0));
+    });
+
+    test(
+      'journal claims seed scanned bodies and keep corrections through replay',
+      () async {
+        log(first).writeAsStringSync(
+          _commander('10:00:00Z') +
+              _line(
+                '10:01:00Z',
+                'Scan',
+                '$system,"BodyID":0,"BodyName":"Kuang","StarType":"G"',
+              ) +
+              _line('10:02:00Z', 'ColonisationSystemClaim', system),
+        );
+        await visited.importJournals(journal);
+        expect((await ColonyPlan.load('42')).slots[0], (orbit: 2, surface: 0));
+        await ColonyPlan.setSlots(42, 0, (orbit: 0, surface: 0));
+        const slots = (orbit: 1, surface: 2);
+        await ColonyPlan.load(42, predictions: {0: slots, 5: slots});
+        final created = (await ColonyPlan.save(42, hub)).facilities.single;
+        expect(created.id, isPositive);
+        await visited.readJournalsAgain(journal, onBytes: (_) {});
+        final restored = await ColonyPlan.load(42);
+        expect(restored.slots, {0: (orbit: 0, surface: 0), 5: slots});
+        expect(restored.facilities.single.toJson(), created.toJson());
+      },
+    );
+
+    test(
+      'edits require ownership and cannot cross commanders or systems',
+      () async {
+        const wide = 9007199254740993;
+        await visited.colonisation('F1', claim: (address: wide, claimed: true));
+        await visited.colonisation('F1', claim: (address: 42, claimed: true));
+        await ColonyPlan.setSlots('$wide', 5, (orbit: 0, surface: 2));
+        final created = (await ColonyPlan.save('$wide', hub)).facilities.single;
+        final renamed = PlannedFacility.fromJson({
+          ...created.toJson(),
+          'name': 'Shao II',
+        });
+        await expectLater(ColonyPlan.save(42, renamed), throwsStateError);
+        await ColonyPlan.delete(42, created.id);
+        final edited = await ColonyPlan.save('$wide', renamed);
+        expect(edited.facilities.single.name, 'Shao II');
+        await visited.colonisation('F2', claim: (address: wide, claimed: true));
+        await expectLater(ColonyPlan.load('$wide'), throwsStateError);
+        final other = await visited.colonyPlan('F2', wide, {
+          'delete': created.id,
+        });
+        expect(other.facilities, isEmpty);
+        expect(other.slots, isEmpty);
+        await visited.colonisation('F1', claim: (address: wide, claimed: true));
+        expect(
+          (await ColonyPlan.load('$wide')).facilities.single.id,
+          created.id,
+        );
+        expect(
+          (await ColonyPlan.delete('$wide', created.id)).facilities,
+          isEmpty,
+        );
+        await expectLater(
+          ColonyPlan.setSlots(42, 0, (orbit: -1, surface: 0)),
+          throwsArgumentError,
+        );
+      },
+    );
+
+    test('real depots take plan details but keep their journal body', () async {
+      for (final address in [42, 43]) {
+        await visited.colonisation(
+          'F1',
+          claim: (address: address, claimed: true),
+        );
+        await ColonyPlan.save(address, hub);
+      }
+      const market = ',"MarketID":7,"SystemAddress":42';
+      const name = 'Planetary Construction Site: SHAO HUB';
+      log(first).writeAsStringSync(
+        _commander('10:00:00Z') +
+            _line(
+              '10:01:00Z',
+              'ApproachSettlement',
+              '$market,"Name":"$name","BodyID":6,"Latitude":42,"Longitude":55',
+            ) +
+            _line(
+              '10:02:00Z',
+              'Docked',
+              '$market,"StationName":"$name","StationType":"PlanetaryConstructionDepot"',
+            ) +
+            _line('10:03:00Z', 'ColonisationConstructionDepot', market),
+      );
+      await visited.importJournals(journal);
+      final depot = (await visited.colonisation('F1'))!.depots.single;
+      expect(depot.plan.toJson(), hub.plan.withParent(6).toJson());
+      expect((await ColonyPlan.load(42)).facilities, isEmpty);
+      expect((await ColonyPlan.load(43)).facilities.single.name, hub.name);
+      await expectLater(ColonyPlan.save(42, hub), throwsStateError);
+    });
+
+    test(
+      'a finished station cancels the plan even without a depot event',
+      () async {
+        await visited.colonisation('F1', claim: (address: 42, claimed: true));
+        await ColonyPlan.save(42, hub);
+        log(first).writeAsStringSync(
+          _commander('10:00:00Z') +
+              _line(
+                '10:01:00Z',
+                'Docked',
+                '$system,"MarketID":33,"StationName":"Shao Hub","StationType":"CraterPort"',
+              ),
+        );
+        await visited.readJournalsAgain(journal, onBytes: (_) {});
+        expect((await ColonyPlan.load(42)).facilities, isEmpty);
+        await expectLater(ColonyPlan.save(42, hub), throwsStateError);
+      },
+    );
+
+    test('replay ignores a station name that has since changed', () async {
+      await visited.colonisation('F1', claim: (address: 42, claimed: true));
+      String dock(String at, String name) => _line(
+        at,
+        'Docked',
+        '$system,"MarketID":33,"StationName":"$name","StationType":"CraterPort"',
+      );
+      log(first).writeAsStringSync(
+        _commander('10:00:00Z') + dock('10:01:00Z', hub.name),
+      );
+      log('Journal.2026-12-01T110000.01.log').writeAsStringSync(
+        _commander('11:00:00Z') + dock('11:01:00Z', 'New Name'),
+      );
+      await visited.importJournals(journal);
+      await ColonyPlan.save(42, hub);
+      await visited.readJournalsAgain(journal, onBytes: (_) {});
+      expect((await ColonyPlan.load(42)).facilities.single.name, hub.name);
+    });
+
+    test('v15 adds empty plans without resetting the journal cursor', () async {
+      log(first).writeAsStringSync(
+        _commander('10:00:00Z') +
+            _line('10:01:00Z', 'ColonisationSystemClaim', system),
+      );
+      await visited.importJournals(journal);
+      await visited.close();
+      final db = await raw();
+      final cursor = (await db.query('journal_read')).single;
+      await db.execute('DROP TABLE planned_facility');
+      await db.execute('DROP TABLE colony_slots');
+      await db.setVersion(15);
+      await db.close();
+      expect((await ColonyPlan.load(42)).facilities, isEmpty);
+      await visited.close();
+      final upgraded = await raw();
+      try {
+        expect(await upgraded.getVersion(), 16);
+        expect((await upgraded.query('journal_read')).single, cursor);
+      } finally {
+        await upgraded.close();
+      }
+    });
+  });
+
   test('release clears only the matching claim, including on replay', () async {
     const system = ',"StarSystem":"Kuang","SystemAddress":42';
     final file = log(first)
@@ -1611,7 +1813,7 @@ void main() {
         await visited.close();
         final upgraded = await raw();
         try {
-          expect(await upgraded.getVersion(), 15);
+          expect(await upgraded.getVersion(), 16);
           expect(await upgraded.rawQuery(stationSchema), expected);
           expect(await upgraded.query('journal_read'), isEmpty);
         } finally {
@@ -1689,7 +1891,7 @@ void main() {
         final upgraded = await raw();
         try {
           expect(await upgraded.rawQuery('PRAGMA user_version'), [
-            {'user_version': 15},
+            {'user_version': 16},
           ]);
           expect(await upgraded.rawQuery(carrierSchema), created);
           expect(await upgraded.query('journal_read'), isEmpty);
@@ -1756,7 +1958,7 @@ void main() {
         expect(await columns(upgraded), created);
         expect(
           (await upgraded.rawQuery('PRAGMA user_version')).single.values.single,
-          15,
+          16,
         );
       } finally {
         await upgraded.close();

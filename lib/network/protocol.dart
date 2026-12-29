@@ -811,7 +811,10 @@ enum DataKind {
   deleteEdsmBody,
 
   /// Station search with only stocked offers kept for the shopping list.
-  spanshMarkets;
+  spanshMarkets,
+
+  /// Read or edit the active commander's plan for a claimed system.
+  colonyPlan;
 
   Duration get requestTimeout => const Duration(seconds: 30);
 }

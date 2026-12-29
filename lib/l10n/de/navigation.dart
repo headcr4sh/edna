@@ -1,5 +1,11 @@
 /// German texts, see `tr`: the sections and pages of the navigation.
 const Map<String, String> deNavigation = {
+  'Simulate completion': 'Fertigstellung simulieren',
+  'Simulation': 'Simulation',
+  'Planned facility': 'Geplante Einrichtung',
+  'Retry': 'Erneut versuchen',
+  'Could not update the colony plan.':
+      'Der Kolonieplan konnte nicht aktualisiert werden.',
   "Copy name": "Namen kopieren",
   "Apex Interstellar": "Apex Interstellar",
   "Autodock": "Automatisches Andocken",

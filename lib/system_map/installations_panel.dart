@@ -10,7 +10,7 @@ import 'package:edna/theme/icarus_icons.dart';
 import 'package:edna/widgets/edna_heading.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Permanent facilities and the current visit’s carrier sightings.
+/// Facilities, colony plans and the current visit’s carrier sightings.
 class InstallationsPanel extends StatelessWidget {
   const InstallationsPanel({
     super.key,
@@ -56,9 +56,23 @@ class InstallationsPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final groups = <StationGroup, List<SystemStation>>{};
+    final existing = <SystemStation>[];
+    final planned = <SystemStation>[];
     for (final station in stations) {
+      if (station.planId != null) {
+        planned.add(station);
+        continue;
+      }
+      existing.add(station);
       (groups[station.group] ??= []).add(station);
     }
+    planned.sort(
+      (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+    );
+    Widget row(SystemStation station) => Builder(
+      key: ValueKey(station.marketId),
+      builder: (context) => _stationRow(context, station, existing),
+    );
     for (final group in groups.entries) {
       group.value.sort((a, b) {
         if (group.key == StationGroup.settlements) {
@@ -84,11 +98,7 @@ class InstallationsPanel extends StatelessWidget {
               for (final group in StationGroup.values)
                 if (groups[group] case final entries?) ...[
                   _heading(group.label),
-                  for (final station in entries)
-                    Builder(
-                      key: ValueKey(station.marketId),
-                      builder: (context) => _stationRow(context, station),
-                    ),
+                  for (final station in entries) row(station),
                 ],
               if (sites.isNotEmpty) ...[
                 _heading('Construction Sites'),
@@ -115,6 +125,10 @@ class InstallationsPanel extends StatelessWidget {
                     onTap: () => onSite!(site),
                   ),
               ],
+              if (planned.isNotEmpty) ...[
+                _heading('Planned facilities'),
+                for (final station in planned) row(station),
+              ],
               for (final (kind, label) in const [
                 (SystemSignalKind.squadronCarrier, 'Squadron Carriers'),
                 (SystemSignalKind.fleetCarrier, 'Fleet Carriers'),
@@ -133,7 +147,12 @@ class InstallationsPanel extends StatelessWidget {
     );
   }
 
-  Widget _stationRow(BuildContext context, SystemStation station) {
+  Widget _stationRow(
+    BuildContext context,
+    SystemStation station,
+    List<SystemStation> existing,
+  ) {
+    final planned = station.planId != null;
     final parent = station.parentId;
     final active = selected?.marketId == station.marketId;
     final over =
@@ -143,9 +162,11 @@ class InstallationsPanel extends StatelessWidget {
             BodyDetailsOverlay.isBodyActive(context, parent);
     return _FacilityRow(
       drag: FacilityDrag(key, station: station),
-      onDragging: onDragging,
+      onDragging: planned ? null : onDragging,
       name: station.name,
-      warnings: stationWarnings(station, stations, manageColony: manageColony),
+      warnings: planned
+          ? const []
+          : stationWarnings(station, existing, manageColony: manageColony),
       hovered: over,
       onHover: (value) => onHover?.call(station.marketId, value),
       icon: StationGlyph(
@@ -288,7 +309,9 @@ class _FacilityRow extends StatelessWidget {
                       )
                     : null,
               ),
-              child: row,
+              child: target?.station?.planId != null
+                  ? Opacity(opacity: StationGlyph.plannedOpacity, child: row)
+                  : row,
             ),
           ),
         ),

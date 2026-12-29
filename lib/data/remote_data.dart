@@ -65,6 +65,7 @@ Duration dataTtl(
   DataKind.carrierHistory ||
   DataKind.logs ||
   DataKind.galaxyStars ||
+  DataKind.colonyPlan ||
   DataKind.editStation ||
   DataKind.editSystemReserves ||
   DataKind.deleteEdsmBody ||
@@ -130,6 +131,7 @@ class RemoteData {
     // A previous request may belong to another active commander or have
     // started before a new scan was committed.
     if (kind == DataKind.systemScans ||
+        kind == DataKind.colonyPlan ||
         kind == DataKind.editStation ||
         kind == DataKind.editSystemReserves ||
         kind == DataKind.deleteEdsmBody ||

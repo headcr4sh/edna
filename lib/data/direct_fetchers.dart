@@ -25,6 +25,7 @@ import 'package:edna/system_map/system_body.dart' show EdsmStatus, SystemMap;
 import 'package:edna/galaxy_map/galaxy_stars_stub.dart'
     if (dart.library.io) 'package:edna/galaxy_map/galaxy_stars_io.dart'
     show
+        colonyPlan,
         detachStations,
         editFacility,
         editStation,
@@ -175,7 +176,6 @@ class DirectFetchers {
   late final http.Client _spansh = RateLimitedClient(_plain, _spanshLimiter);
   late final http.Client _intra = RateLimitedClient(_plain, _intraLimiter);
 
-
   /// EDCAS publishes no API for other tools: five seconds apart at most.
   final RateLimiter _edcasLimiter;
   late final http.Client _edcas = RateLimitedClient(_plain, _edcasLimiter);
@@ -243,6 +243,7 @@ class DirectFetchers {
       DataKind.describeScreenshot => 'photos',
       DataKind.logs => 'the log',
       DataKind.galaxyStars ||
+      DataKind.colonyPlan ||
       DataKind.editStation ||
       DataKind.editSystemReserves ||
       DataKind.systemScans ||
@@ -415,6 +416,12 @@ class DirectFetchers {
         throw UnsupportedError('The log is not fetched from the internet.');
       case DataKind.galaxyStars:
         return readGalaxyStars(params);
+      case DataKind.colonyPlan:
+        final address = parseSystemAddress(params['address']);
+        if (address == null || address <= 0) {
+          throw ArgumentError('Invalid colony system');
+        }
+        return colonyPlan(address, params);
       case DataKind.editSystemReserves:
         final address = parseSystemAddress(params['address']);
         if (address == null || !params.containsKey('reserveLevel')) {

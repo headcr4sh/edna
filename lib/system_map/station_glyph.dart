@@ -22,6 +22,7 @@ class StationGlyph extends StatelessWidget {
   final SystemStation? station;
   final ConstructionDepot? site;
   static const normal = Color(0xffaaaaaa);
+  static const plannedOpacity = .5;
   final Color? tint;
   final double size;
 
@@ -39,6 +40,8 @@ class StationGlyph extends StatelessWidget {
     'CraterOutpost' => IcarusIcons.planetaryPort,
     'OnFootSettlement'
         when (station?.large ?? 0) > 0 ||
+            (station?.planId != null &&
+                station?.subtype?.endsWith(' • Large') == true) ||
             site?.plan.subtype?.endsWith(' • Large') == true =>
       IcarusIcons.planetaryPort,
     'OnFootSettlement' || 'Hub' => IcarusIcons.settlement,
@@ -65,10 +68,10 @@ class StationGlyph extends StatelessWidget {
         painter: _InstallationPainter(color, IconTheme.of(context).shadows),
       );
     }
-    return _centeredIcon(_icon, size, color);
+    return centeredIcon(_icon, size, color);
   }
 
-  static Widget _centeredIcon(IconData icon, double size, Color color) {
+  static Widget centeredIcon(IconData icon, double size, Color color) {
     // IcarusTerminal uses a 1232-unit advance on a 1000-unit em.
     // Let Flutter centre the entire character inside our square slot.
     final width = size * 1.232;
@@ -262,7 +265,7 @@ class FacilityMarker extends StatefulWidget {
     if (markers.length < 2) return markers;
     final ordered = markers.toList();
     final highest = ordered
-        .where((m) => m.station != null)
+        .where((m) => m.station != null && m.station!.planId == null)
         .map((m) => m._tier)
         .fold(0, math.max);
     bool receiver(FacilityMarker m) =>
@@ -474,7 +477,7 @@ class FacilityMarker extends StatefulWidget {
                 : null,
             child: Center(
               child: carrier != null
-                  ? StationGlyph._centeredIcon(
+                  ? StationGlyph.centeredIcon(
                       IcarusIcons.fleetCarrier,
                       iconSize,
                       color,
@@ -564,7 +567,9 @@ class _FacilityMarkerState extends State<FacilityMarker> {
                 widget.carrier?.name,
             selected: widget.selected,
             button: true,
-            child: symbol,
+            child: widget.station?.planId != null
+                ? Opacity(opacity: StationGlyph.plannedOpacity, child: symbol)
+                : symbol,
           ),
         ),
       ),

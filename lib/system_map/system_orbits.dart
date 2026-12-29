@@ -4,6 +4,7 @@ import 'dart:ui' as ui show Gradient;
 import 'dart:ui' show lerpDouble;
 
 import 'package:edna/app_settings.dart';
+import 'package:edna/colonisation/colony_planner.dart';
 import 'package:edna/colonisation/economy_weights.dart';
 import 'package:edna/colonisation/facility_editor.dart';
 import 'package:edna/exploration/survey_tracker.dart';
@@ -20,6 +21,7 @@ import 'package:edna/system_map/station_glyph.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/system_map/system_toolbar.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/theme/icarus_icons.dart';
 import 'package:flutter/gestures.dart'
     show
         GestureBinding,
@@ -418,12 +420,14 @@ class _SystemOrbitsState extends State<SystemOrbits>
         EdnaTheme.ok,
       );
     }
+    final planner = ColonyPlanner.of(context);
     final original = _DiagramPlan(
       tree.roots,
       widget.system,
       context,
       widget.facilities,
       surfaceBodies,
+      planner?.projection,
       metrics,
     );
     final plan = identical(facilities, widget.facilities)
@@ -434,6 +438,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
             context,
             facilities,
             surfaceBodies,
+            planner?.projection,
             metrics,
           );
     final surveyById = {for (final body in widget.surveyBodies) body.id: body};
@@ -519,6 +524,18 @@ class _SystemOrbitsState extends State<SystemOrbits>
                       tile: layout.tiles[node]!,
                       survey: survey(node),
                       showProgress: widget.showSurveyProgress,
+                    ),
+                  ),
+                ),
+            if (planner != null && lineOpacity > 0)
+              for (final (:rect, :body, :surface) in layout.slots)
+                Positioned.fromRect(
+                  rect: rect,
+                  child: IgnorePointer(
+                    ignoring: widget.draggingFacility,
+                    child: Opacity(
+                      opacity: lineOpacity,
+                      child: _BuildSlot(planner, body, surface),
                     ),
                   ),
                 ),
@@ -951,6 +968,7 @@ typedef _OrbitTile = ({
   Size brackets,
   double stroke,
   bool hasSurfaceFacilities,
+  Rect? badge,
   double width,
   double above,
   double below,
@@ -978,6 +996,7 @@ class _DiagramPlan {
     this.context,
     this.facilities,
     this.surfaceBodies,
+    this.projection,
     this.metrics,
   );
   final List<BodyNode> roots;
@@ -985,6 +1004,7 @@ class _DiagramPlan {
   final BuildContext context;
   final Map<int, List<FacilityMarker>> facilities;
   final Set<int> surfaceBodies;
+  final ColonyProjection? projection;
   final Map<String, ({Size size, double leading})> metrics;
   late final _sides = _OrbitLayout(
     roots,
@@ -992,6 +1012,7 @@ class _DiagramPlan {
     context,
     facilities,
     surfaceBodies,
+    projection,
     1,
     metrics,
   ).labelSides();
@@ -1005,6 +1026,7 @@ class _DiagramPlan {
       context,
       facilities,
       surfaceBodies,
+      projection,
       zoom,
       metrics,
       _sides,
@@ -1067,18 +1089,27 @@ class _DiagramPlan {
 class _OrbitLayout {
   final Map<int, List<FacilityMarker>> facilities;
   final Set<int> surfaceBodies;
+  final ColonyProjection? projection;
   final markers = <({Rect rect, FacilityMarker marker})>[];
+  final slots = <({Rect rect, SystemBody body, bool surface})>[];
   static const _extent = FacilityMarker.extent * _facilityScale;
   List<FacilityMarker> _facilities(BodyNode node) =>
       node.body.countsForDiscovery
       ? facilities[node.body.id] ?? const []
       : const [];
+  int _openOrbits(BodyNode node) =>
+      node.placeholder || !node.body.countsForDiscovery
+      ? 0
+      : projection?.free[node.body.id]?.orbit ?? 0;
+  bool _hasMarkers(BodyNode node) =>
+      _facilities(node).isNotEmpty || _openOrbits(node) > 0;
   _OrbitLayout(
     final List<BodyNode> roots,
     this.system,
     this.context,
     this.facilities,
     this.surfaceBodies,
+    this.projection,
     this.zoom,
     this.metrics, [
     this.sides,
@@ -1184,6 +1215,9 @@ class _OrbitLayout {
     for (final item in markers) {
       box = box?.expandToInclude(item.rect) ?? item.rect;
     }
+    for (final item in slots) {
+      box = box?.expandToInclude(item.rect) ?? item.rect;
+    }
     if (box == null) return Rect.zero;
     final pathBounds = lines.getBounds();
     if (pathBounds != Rect.zero) box = box.expandToInclude(pathBounds);
@@ -1223,12 +1257,16 @@ class _OrbitLayout {
       final horizontal = axis == Axis.horizontal;
       const half = _extent / 2;
       const margin = 4.0;
-      final slots = FacilityMarker.orbitOrder(
+      final ordered = FacilityMarker.orbitOrder(
         _facilities(owner),
         owner.body.id,
       );
-      for (final marker in slots) {
-        final radius = marker.connectorRadius * _facilityScale;
+      final count = ordered.length + _openOrbits(owner);
+      for (var i = 0; i < count; i++) {
+        final marker = i < ordered.length ? ordered[i] : null;
+        final radius =
+            (marker?.connectorRadius ?? FacilityMarker.iconSize / 2 + 2) *
+            _facilityScale;
         final gap = horizontal ? Offset(radius, 0) : Offset(0, radius);
         final cell = horizontal
             ? Offset(end.dx + margin + half, origin.dy)
@@ -1241,7 +1279,11 @@ class _OrbitLayout {
           width: _extent,
           height: _extent,
         );
-        markers.add((rect: rect, marker: marker));
+        if (marker == null) {
+          slots.add((rect: rect, body: owner.body, surface: false));
+        } else {
+          markers.add((rect: rect, marker: marker));
+        }
         end = _bounds(end, rect.inflate(margin).bottomRight);
         items.add((anchor: cell, near: cell - gap, far: cell + gap, end: end));
       }
@@ -1315,7 +1357,7 @@ class _OrbitLayout {
   _OrbitColumn _horizontalColumn(final BodyNode node, final int depth) {
     if (node.body.kind == BodyKind.barycentre) return const _OrbitColumn(0, 0);
     final tile = _tile(node, depth);
-    final half = _facilities(node).isNotEmpty ? _extent / 2 + 4 : 0.0;
+    final half = _hasMarkers(node) ? _extent / 2 + 4 : 0.0;
     return _OrbitColumn(
       math.max(tile.left, half),
       math.max(tile.width - tile.left, half),
@@ -1386,12 +1428,28 @@ class _OrbitLayout {
           hasSurfaceFacilities: hasSurfaceFacilities,
         );
         final radius = radii.outline;
+        final free = projection?.free[node.body.id];
+        Rect? badge;
+        if (free != null && node.body.landable == true) {
+          final used = projection?.occupied[node.body.id]?.surface ?? 0;
+          final total = used + free.surface;
+          if (total > 0) {
+            const width = 1.2 * FacilityMarker.iconSize * _facilityScale;
+            const height = width * .4;
+            badge = Rect.fromCenter(
+              center: Offset(0, -radii.top - height / 2 + .4),
+              width: total < 10 ? width : width * 1.35,
+              height: height,
+            );
+          }
+        }
         return _measure(
           label,
           size,
           radius,
           diameter: 2 * BodyGlyph.discRadius(node.body.kind, size),
           hasSurfaceFacilities: hasSurfaceFacilities,
+          badge: badge,
           above: node.body.kind == BodyKind.star ? size / 2 : radii.top,
           width: math.max(size, 2 * radius),
           glyphBounds: Size.square(2 * radius),
@@ -1434,7 +1492,12 @@ class _OrbitLayout {
     bool ringed = false,
     bool clearance = false,
     bool hasSurfaceFacilities = false,
+    Rect? badge,
   }) {
+    if (badge != null) {
+      above = -badge.top;
+      width = math.max(width, badge.width);
+    }
     // Keep both the frame and the space to the caption in screen pixels.
     final gap = BodyBrackets.diagramStroke / zoom;
     final padding = clearance ? 2 * gap : gap;
@@ -1473,7 +1536,9 @@ class _OrbitLayout {
       ),
       AxisDirection.up => Offset(
         0,
-        -(hasSurfaceFacilities ? math.max(y, above + gap) : y) -
+        -(hasSurfaceFacilities || badge != null
+                ? math.max(y, above + gap)
+                : y) -
             text.height / 2,
       ),
       AxisDirection.left => Offset(-x - text.width / 2, 0),
@@ -1496,6 +1561,7 @@ class _OrbitLayout {
       brackets: brackets,
       stroke: gap,
       hasSurfaceFacilities: hasSurfaceFacilities,
+      badge: badge,
       width: left + right,
       above: math.max(above, -caption.top),
       below: math.max(y, caption.bottom) + _bodyPadding,
@@ -1526,6 +1592,9 @@ class _OrbitLayout {
         : 0.0;
     final anchor = origin.translate(column.left, rowAbove);
     cells[node] = anchor;
+    if (tile.badge case final badge?) {
+      slots.add((rect: badge.shift(anchor), body: node.body, surface: true));
+    }
     final bottom = anchor.dy + tile.below;
     // A moon's satellites start beside the moon, even when a wider
     // planet or a sibling's label determines the shared column width.
@@ -1562,7 +1631,7 @@ class _OrbitLayout {
   ) => math.max(
     _horizontalAbove(children, depth),
     math.max(
-      _facilities(node).isNotEmpty ? _extent / 2 + 4 : 0.0,
+      _hasMarkers(node) ? _extent / 2 + 4 : 0.0,
       node.body.rings.any((r) => r.isBelt) ? BeltGlyph.size.height / 2 : 0.0,
     ),
   );
@@ -1841,6 +1910,114 @@ class _OrbitLines extends CustomPainter {
   @override
   bool shouldRepaint(final _OrbitLines oldDelegate) =>
       oldDelegate.layout != layout || oldDelegate.opacity != opacity;
+}
+
+/// An orbital slot has its own place on the orbit chain. Surface slots
+/// share a counter just above the landing arc.
+class _BuildSlot extends StatelessWidget {
+  const _BuildSlot(this.planner, this.body, this.surface);
+
+  final ColonyPlannerState planner;
+  final SystemBody body;
+  final bool surface;
+
+  @override
+  Widget build(BuildContext context) {
+    final used = planner.projection.occupied[body.id]?.surface ?? 0;
+    final free = planner.projection.free[body.id]?.surface ?? 0;
+    final full = surface && free == 0;
+    final color = full ? Colors.white : EdnaTheme.ok;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () =>
+            full ? planner.editSlots(body) : planner.editPlan(body, surface),
+        onSecondaryTapUp: (d) => planner.showSlotMenu(body, d.globalPosition),
+        onLongPressStart: (d) => planner.showSlotMenu(body, d.globalPosition),
+        child: surface
+            ? DecoratedBox(
+                decoration: BoxDecoration(
+                  color: systemMapBackground,
+                  border: Border.all(color: color, width: .32),
+                ),
+                child: Row(
+                  children: [
+                    AspectRatio(
+                      aspectRatio: 1,
+                      child: ColoredBox(
+                        color: color,
+                        child: Padding(
+                          padding: const EdgeInsets.all(.7),
+                          child: FittedBox(
+                            child: StationGlyph.centeredIcon(
+                              IcarusIcons.planetaryPort,
+                              FacilityMarker.iconSize,
+                              systemMapBackground,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: .8,
+                          vertical: .6,
+                        ),
+                        child: FittedBox(
+                          child: Text(
+                            '$used/${used + free}',
+                            style: _bodyLabelStyle.copyWith(
+                              height: 1,
+                              color: color,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            : Semantics(
+                button: true,
+                label: tr('Plan orbital facility'),
+                child: CustomPaint(painter: _FreeOrbit(color)),
+              ),
+      ),
+    );
+  }
+}
+
+class _FreeOrbit extends CustomPainter {
+  const _FreeOrbit(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    const radius = FacilityMarker.iconSize * _facilityScale / 2;
+    const step = math.pi / 6;
+    final ring = Rect.fromCircle(center: center, radius: radius - .3);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..color = color.withValues(alpha: .64)
+      ..strokeWidth = .6;
+    for (var i = 0; i < 12; i++) {
+      canvas.drawArc(ring, (i - .3) * step, .6 * step, false, paint);
+    }
+    paint
+      ..color = color
+      ..strokeWidth = 1.24;
+    const arm = radius * .57;
+    canvas.drawLine(center.translate(-arm, 0), center.translate(arm, 0), paint);
+    canvas.drawLine(center.translate(0, -arm), center.translate(0, arm), paint);
+  }
+
+  @override
+  bool shouldRepaint(_FreeOrbit old) => old.color != color;
 }
 
 class _OrbitBody extends StatelessWidget {
