@@ -46,12 +46,14 @@ class DetailRow extends StatelessWidget {
     this.label,
     this.value, {
     super.key,
+    this.valueWidget,
     this.expanded,
     this.secondary = false,
     this.warning,
     this.comparison,
     this.wideLabel = false,
   });
+  final Widget? valueWidget;
   final bool wideLabel;
   final String? comparison;
   final bool secondary;
@@ -110,22 +112,30 @@ class DetailRow extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             flex: secondary || wideLabel ? 3 : 5,
-            child: Text.rich(
-              TextSpan(
-                text: value,
-                children: [
-                  if (comparison != null)
-                    TextSpan(
-                      text: ' ($comparison)',
-                      style: TextStyle(color: EdnaTheme.warn),
+            child: valueWidget != null
+                ? Align(
+                    alignment: Alignment.centerRight,
+                    child: DefaultTextStyle.merge(
+                      style: style,
+                      child: valueWidget!,
                     ),
-                ],
-              ),
-              style: secondary
-                  ? labelStyle
-                  : style?.copyWith(color: EdnaTheme.textHighEmphasis),
-              textAlign: TextAlign.end,
-            ),
+                  )
+                : Text.rich(
+                    TextSpan(
+                      text: value,
+                      children: [
+                        if (comparison != null)
+                          TextSpan(
+                            text: ' ($comparison)',
+                            style: TextStyle(color: EdnaTheme.warn),
+                          ),
+                      ],
+                    ),
+                    style: secondary
+                        ? labelStyle
+                        : style?.copyWith(color: EdnaTheme.textHighEmphasis),
+                    textAlign: TextAlign.end,
+                  ),
           ),
         ],
       ),

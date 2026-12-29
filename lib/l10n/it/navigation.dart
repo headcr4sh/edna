@@ -51,6 +51,7 @@ const Map<String, String> itNavigation = {
       'Rimuovere {station} dal catalogo delle stazioni?',
   'Could not update the station catalogue.':
       'Impossibile aggiornare il catalogo delle stazioni.',
+  "Starport": "Starport",
   "Starports": "Starports",
   "Outposts": "Outposts",
   "Orbital installations": "Installazioni orbitali",

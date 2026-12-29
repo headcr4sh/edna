@@ -52,6 +52,7 @@ const Map<String, String> deNavigation = {
       '{station} aus dem Stationsverzeichnis entfernen?',
   'Could not update the station catalogue.':
       'Das Stationsverzeichnis konnte nicht aktualisiert werden.',
+  "Starport": "Raumstation",
   "Starports": "Raumstationen",
   "Outposts": "Außenposten",
   "Orbital installations": "Orbitale Anlagen",

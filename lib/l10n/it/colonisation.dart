@@ -24,6 +24,8 @@ const Map<String, String> itColonisation = {
   'Future Strong Links': 'Strong Links futuri',
   'Future Weak Links': 'Weak Links futuri',
   'Future colony contribution': 'Contributo futuro alla colonia',
+  'Incoming Strong Links': 'Strong Links in entrata',
+  'Incoming Weak Links': 'Weak Links in entrata',
   'Outgoing Strong Links': 'Strong Links in uscita',
   'Outgoing Weak Links': 'Weak Links in uscita',
   'Tourism': 'Tourism',

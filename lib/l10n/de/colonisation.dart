@@ -24,6 +24,8 @@ const Map<String, String> deColonisation = {
   'Future Strong Links': 'Künftige starke Verbindungen',
   'Future Weak Links': 'Künftige schwache Verbindungen',
   'Future colony contribution': 'Künftiger Beitrag zur Kolonie',
+  'Incoming Strong Links': 'Eingehende starke Verbindungen',
+  'Incoming Weak Links': 'Eingehende schwache Verbindungen',
   'Outgoing Strong Links': 'Ausgehende starke Verbindungen',
   'Outgoing Weak Links': 'Ausgehende schwache Verbindungen',
   'Tourism': 'Tourismus',

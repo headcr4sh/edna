@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:edna/colonisation/facility_data.dart';
 import 'package:edna/galaxy_map/journal_writer.dart';
 import 'package:edna/galaxy_map/system_address.dart';
 import 'package:edna/system_map/system_station.dart';
@@ -381,6 +382,15 @@ abstract final class StationStore {
         changed.add(previous);
       } else if (existing.isNotEmpty) {
         final old = existing.first;
+        final type = row['station_type'] as String?;
+        if (old['station_type'] != type &&
+            facilityLayouts.containsKey(facilityType(type)) &&
+            !canBePrimary(type)) {
+          txn.execute(
+            'UPDATE station_details SET primary_port=0 WHERE market_id=? AND primary_port=1',
+            [market],
+          );
+        }
         if (old['parent_body_id'] != row['parent_body_id']) {
           txn.execute(_clearReceiver, [market]);
         } else if (old['station_type'] != row['station_type']) {

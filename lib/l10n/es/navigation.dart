@@ -51,6 +51,7 @@ const Map<String, String> esNavigation = {
       '¿Eliminar {station} del catálogo de estaciones?',
   'Could not update the station catalogue.':
       'No se pudo actualizar el catálogo de estaciones.',
+  "Starport": "Puerto estelar",
   "Starports": "Puertos estelares",
   "Outposts": "Puestos avanzados",
   "Orbital installations": "Instalaciones orbitales",

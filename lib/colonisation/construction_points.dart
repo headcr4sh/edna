@@ -2,6 +2,7 @@ import 'package:edna/colonisation/facility_data.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/system_map/system_station.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/detail_facts.dart';
 import 'package:material_ui/material_ui.dart';
 
 typedef FacilityPoints = ({
@@ -117,6 +118,20 @@ class ConstructionBalance extends StatelessWidget {
   );
 }
 
+List<Widget> facilityPointRows(FacilityPoints? points, {int? fallbackTier}) => [
+  DetailRow(
+    tr('Tier'),
+    (points?.tier ?? fallbackTier)?.toString() ?? tr('Unknown'),
+  ),
+  DetailRow(
+    tr('Construction points'),
+    points == null ? tr('Unknown') : '0',
+    valueWidget: points != null && (points.cost > 0 || points.yieldPoints > 0)
+        ? FacilityPointChange(points)
+        : null,
+  ),
+];
+
 class FacilityPointChange extends StatelessWidget {
   const FacilityPointChange(this.points, {super.key});
   final FacilityPoints points;
@@ -126,26 +141,23 @@ class FacilityPointChange extends StatelessWidget {
     if (points.cost == 0 && points.yieldPoints == 0) {
       return const SizedBox.shrink();
     }
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 8,
-        children: [
-          if (points.cost > 0)
-            _Points(
-              points.tier,
-              -points.cost,
-              label: [
-                tr('Build cost'),
-                if (points.surcharge)
-                  tr('Port costs assume ascending MarketIDs, then plan order.'),
-              ].join('\n'),
-            ),
-          if (points.yieldPoints > 0)
-            _Points(points.tier + 1, points.yieldPoints, label: tr('Yield')),
-        ],
-      ),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: [
+        if (points.cost > 0)
+          _Points(
+            points.tier,
+            -points.cost,
+            label: [
+              tr('Build cost'),
+              if (points.surcharge)
+                tr('Port costs assume ascending MarketIDs, then plan order.'),
+            ].join('\n'),
+          ),
+        if (points.yieldPoints > 0)
+          _Points(points.tier + 1, points.yieldPoints, label: tr('Yield')),
+      ],
     );
   }
 }
@@ -159,7 +171,7 @@ class _Points extends StatelessWidget {
   Widget build(BuildContext context) {
     final change = label != null;
     final icon = CustomPaint(
-      size: Size.square(change ? 17 : 20),
+      size: change ? Size(tier == 2 ? 8.5 : 16, 17) : const Size.square(20),
       painter: _PointIcon(tier),
     );
     return Tooltip(
@@ -172,7 +184,11 @@ class _Points extends StatelessWidget {
           Text(
             change && value > 0 ? '+$value' : '$value',
             style: TextStyle(
-              color: !change && value < 0 ? Colors.redAccent : EdnaTheme.orange,
+              color: change
+                  ? EdnaTheme.textHighEmphasis
+                  : value < 0
+                  ? Colors.redAccent
+                  : EdnaTheme.orange,
             ),
           ),
           if (change) icon,
@@ -189,7 +205,8 @@ class _PointIcon extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
-    canvas.scale(size.width / 20);
+    canvas.translate((size.width - size.height) / 2, 0);
+    canvas.scale(size.height / 20);
     final path = Path();
     void cube(double x, double y) {
       path

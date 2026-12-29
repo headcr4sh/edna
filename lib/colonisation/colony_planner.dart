@@ -25,7 +25,7 @@ final class ColonyProjection {
     this.actual,
     List<ConstructionDepot> sites,
     ColonyPlan plan, {
-    required bool simulateCompletion,
+    required this.simulateCompletion,
   }) {
     final names = <String>{};
     void count(SystemStation station) {
@@ -40,7 +40,7 @@ final class ColonyProjection {
 
     actual.stations.forEach(count);
     final markets = actual.stations.map((s) => s.marketId).toSet();
-    final pending = <SystemStation>[];
+
     for (final site in sites) {
       if (site.failed || !markets.add(site.marketId)) continue;
       final name = site.siteName?.trim().toLowerCase();
@@ -49,7 +49,7 @@ final class ColonyProjection {
       count(station);
       pending.add(station);
     }
-    final proposals = <SystemStation>[];
+
     for (final p in plan.facilities) {
       // A journal update and its plan invalidation can arrive in either order.
       if (names.contains(p.name.trim().toLowerCase())) continue;
@@ -99,6 +99,9 @@ final class ColonyProjection {
     }
   }
 
+  final bool simulateCompletion;
+  final pending = <SystemStation>[];
+  final proposals = <SystemStation>[];
   final SystemMap actual;
   late final ConstructionPoints points;
   late final SystemMap display, calculated;
@@ -312,6 +315,7 @@ class ColonyPlannerState extends State<ColonyPlanner> {
       body: body,
       surface: surface,
       takenNames: projection.takenNames,
+      projection: projection,
       existing: existing,
     );
     if (!mounted || facility == null || scope != _scope) return;

@@ -2,7 +2,10 @@ import 'dart:math' as math;
 
 import 'package:edna/colonisation/build_slots.dart';
 import 'package:edna/colonisation/colony_plan.dart';
+import 'package:edna/colonisation/colony_planner.dart';
 import 'package:edna/colonisation/facility_data.dart';
+import 'package:edna/colonisation/facility_preview.dart';
+import 'package:edna/system_map/system_station.dart';
 import 'package:edna/colonisation/facility_editor.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/system_map/system_body.dart';
@@ -14,19 +17,13 @@ Widget _dialog(
   String title,
   SystemBody body,
   List<Widget> fields,
-  VoidCallback? save,
-) => AlertDialog(
-  title: Text(title),
-  content: SizedBox(
-    width: 400,
-    child: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [Text(body.name), ...fields],
-      ),
-    ),
-  ),
+  VoidCallback? save, {
+  FacilityPreview? preview,
+}) => facilityDialog(
+  context,
+  title: title,
+  preview: preview,
+  fields: [Text(body.name), ...fields],
   actions: [
     TextButton(
       onPressed: () => Navigator.pop(context),
@@ -105,6 +102,7 @@ Future<PlannedFacility?> editPlannedFacility(
   required bool surface,
   required Iterable<String> takenNames,
   PlannedFacility? existing,
+  ColonyProjection? projection,
 }) async {
   if (!canParentFacility(body) || (surface && body.landable != true)) {
     return null;
@@ -157,6 +155,8 @@ Future<PlannedFacility?> editPlannedFacility(
                 },
           allowUnknown: false,
         );
+        final category = facilityCategory(type)!;
+        final subtypes = facilitySubtypes(category);
         final options = facilityLayouts[type]!;
         final duplicate = used.contains(name.toLowerCase());
         final valid = name.isNotEmpty && !duplicate;
@@ -184,23 +184,33 @@ Future<PlannedFacility?> editPlannedFacility(
               : tr('Plan orbital facility'),
           body,
           [
-            select('Station type', type, types, (v) {
-              type = v;
-              subtype = null;
+            select(
+              'Station type',
+              category,
+              types.map((t) => facilityCategory(t)!).toSet(),
+              (v) {
+                type = v == 'Starport' ? starportTypes.first : v;
+                subtype = null;
+                layout = null;
+                classify();
+              },
+            ),
+            select('Subtype', displaySubtype(type, subtype), subtypes, (v) {
+              if (category == 'Starport') {
+                type = v;
+              } else {
+                subtype = v;
+              }
               layout = null;
               classify();
             }),
-            if (!options.containsKey(''))
-              select('Subtype', subtype, options.keys, (v) {
-                subtype = v;
-                classify();
-              }),
-            select(
-              'Layout',
-              layout,
-              options[subtype ?? '']!,
-              (v) => layout = v,
-            ),
+            if (hasDistinctLayout(type))
+              select(
+                'Layout',
+                layout,
+                options[subtype ?? '']!,
+                (v) => layout = v,
+              ),
             const SizedBox(height: 14),
             TextFormField(
               key: ValueKey(revision),
@@ -225,6 +235,21 @@ Future<PlannedFacility?> editPlannedFacility(
             ),
           ],
           valid ? save : null,
+          preview: FacilityPreview(
+            projection: projection,
+            fallback: SystemMap(name: '', bodies: [body]),
+            draft: SystemStation.fromJson(
+              {
+                'name': name,
+                'station_type': type,
+                'subtype': subtype,
+                'layout': layout,
+                'parent_body_id': body.id,
+              },
+              planId: existing?.id ?? 0,
+              projected: true,
+            ),
+          ),
         );
       },
     ),

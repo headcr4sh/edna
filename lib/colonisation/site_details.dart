@@ -1,5 +1,7 @@
 import 'package:edna/colonisation/colonisation_commands.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
+import 'package:edna/colonisation/colony_planner.dart';
+import 'package:edna/colonisation/construction_points.dart';
 import 'package:edna/colonisation/facility_data.dart';
 import 'package:edna/colonisation/facility_editor.dart';
 import 'package:edna/system_map/system_body.dart';
@@ -105,22 +107,26 @@ class SiteDetails extends StatelessWidget {
       children: [
         DetailFacts(
           facts: [
-            (
-              tr('Type'),
-              site.plan.type == null
-                  ? tr(site.siteType)
-                  : facilityLabel(site.plan.type!),
+            ...facilityFacts(
+              site.plan.type,
+              site.plan.subtype,
+              site.plan.layout,
+              fallback: tr(site.siteType),
+              manageColony: manageColony,
             ),
-            if (manageColony) ...[
-              if (facilityTier(site.plan.type, site.plan.subtype)
-                  case final tier?)
-                (tr('Tier'), '$tier'),
-              if (site.primaryPort) (tr('Primary port'), tr('Yes')),
-              if (site.plan.subtype case final v?)
-                (tr('Subtype'), facilityLabel(v)),
-              if (site.plan.layout case final v?)
-                (tr('Layout'), facilityLabel(v)),
-            ],
+          ],
+        ),
+        if (manageColony)
+          ...facilityPointRows(
+            ColonyPlanner.of(
+              context,
+            )?.projection.points.facilities[site.marketId],
+            fallbackTier: facilityTier(site.plan.type, site.plan.subtype),
+          ),
+        DetailFacts(
+          facts: [
+            if (manageColony && site.primaryPort)
+              (tr('Primary port'), tr('Yes')),
             ...facilityLocationFacts(
               parent == null ? null : parentBodyLabel(parent.name, site.system),
               position?.latitude,

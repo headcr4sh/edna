@@ -635,6 +635,8 @@ void main() {
     expect(find.text('Delete'), findsOneWidget);
     expect(find.text('Enodia'), findsNothing);
     await tap(find.text('Alpha').first);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
     expect(find.text('Primary port'), findsNothing);
     expect(find.text('Plutus'), findsNothing);
     expect(find.text('Tier'), findsNothing);
@@ -648,8 +650,8 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('Subtype'), findsNothing);
-    expect(find.text('Layout'), findsNothing);
+    expect(find.text('Subtype'), findsOneWidget);
+    expect(find.text('Layout'), findsOneWidget);
     expect(find.text('Primary port'), findsNothing);
     expect(find.text('Link receiver'), findsNothing);
     await tap(find.text('Cancel'));
@@ -861,7 +863,7 @@ void main() {
       await tester.tap(find.text('Edit'));
       await tester.pumpAndSettle();
       final field = tester.widget<DropdownButtonFormField<String>>(
-        find.byType(DropdownButtonFormField<String>),
+        find.byType(DropdownButtonFormField<String>).last,
       );
       expect(field.initialValue, '5');
     });
@@ -1515,6 +1517,8 @@ void main() {
       expect(find.text('Longitude'), findsNothing);
       expect(find.text('Enodia'), findsOneWidget);
       expect(find.text('Edit'), findsOneWidget);
+      await tester.ensureVisible(find.text('Edit'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Edit'));
       await tester.pumpAndSettle();
       expect(find.text('Station type'), findsOneWidget);
@@ -1525,9 +1529,21 @@ void main() {
       await tester.tap(find.text('Enterprise'));
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Edit'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Edit'));
       await tester.pumpAndSettle();
       expect(find.text('Station type'), findsNothing);
+      final fields = tester
+          .widgetList<DropdownButtonFormField<String>>(
+            find.byType(DropdownButtonFormField<String>),
+          )
+          .toList();
+      expect(fields[0].initialValue, 'Starport');
+      expect(fields[0].onChanged, isNotNull);
+      expect(fields[1].initialValue, 'Orbis');
+      expect(fields[1].onChanged, isNotNull);
+      expect(fields[2].onChanged, isNotNull);
       expect(find.text('Primary port'), findsOneWidget);
       expect(find.text('Link receiver'), findsNothing);
       final parent = tester
@@ -1537,6 +1553,17 @@ void main() {
           .last;
       expect(parent.initialValue, '0');
       expect(parent.onChanged, isNotNull);
+      await tester.tap(find.byType(DropdownButtonFormField<String>).at(1));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dodec').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Apollo'), findsNothing);
+      await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Installation').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Primary port'), findsNothing);
+      expect(find.text('Layout'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -2822,7 +2849,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Small'), findsNothing);
       expect(find.text('Medium'), findsOneWidget);
-      expect(find.text('Large'), findsNothing);
+      final rows = tester.widgetList<DetailRow>(find.byType(DetailRow));
+      expect(rows.any((r) => r.label == 'Large'), isFalse);
+      expect(rows.singleWhere((r) => r.label == 'Subtype').value, 'Large');
       expect(find.text('STATION SERVICES'), findsOneWidget);
       expect(find.text('Secondary economy'), findsOneWidget);
       expect(find.text('Extraction'), findsOneWidget);

@@ -18,6 +18,63 @@ Future<BuildContext> host(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('starport subtype selects the stored type and its layout', (
+    tester,
+  ) async {
+    final context = await host(tester);
+    final result = editPlannedFacility(
+      context,
+      body: star,
+      surface: false,
+      takenNames: const [],
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Starport'), findsOneWidget);
+    expect(find.text('Coriolis'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    Future<void> choose(String value) async {
+      await tester.tap(find.byType(DropdownButtonFormField<String>).at(1));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(value).last);
+      await tester.pumpAndSettle();
+    }
+
+    await choose('Asteroid base');
+    expect(find.text('Layout'), findsNothing);
+    await choose('Orbis');
+    expect(find.text('Apollo'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    final planned = (await result)!;
+    expect(planned.type, 'Orbis');
+    expect(planned.subtype, isNull);
+    expect(planned.layout, 'Apollo');
+    expect(planned.plan.valid, isTrue);
+  });
+
+  testWidgets('narrow editor keeps the preview and save controls accessible', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 540);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final context = await host(tester);
+    final result = editPlannedFacility(
+      context,
+      body: star,
+      surface: false,
+      takenNames: const [],
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('System score'));
+    await tester.pumpAndSettle();
+    expect(find.text('System score').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(await result, isNull);
+  });
+
   testWidgets('only landable bodies have editable surface slots', (
     tester,
   ) async {

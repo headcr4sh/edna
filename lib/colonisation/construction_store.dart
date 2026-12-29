@@ -343,8 +343,26 @@ abstract final class ConstructionStore {
     final stations = (await txn.query(StationStore.catalogue, [
       address,
     ])).map(SystemStation.fromJson).toList();
-    final station = stations.where((s) => s.marketId == market).firstOrNull;
-    if (station == null) return null;
+    final stored = stations.where((s) => s.marketId == market).firstOrNull;
+    if (stored == null) return null;
+    final type = fields.containsKey('type')
+        ? fields['type'] as String?
+        : stored.resolvedType;
+    final changed = facilityType(type) != facilityType(stored.resolvedType);
+    if (changed && type != null && !facilityLayouts.containsKey(type)) {
+      return null;
+    }
+    final station = changed
+        ? SystemStation.fromJson({
+            ...stored.toJson(),
+            'station_type': type,
+            'planned_type': type,
+            'subtype': null,
+            'layout': null,
+            'link_receiver': 0,
+            if (!canBePrimary(type)) 'primary_port': 0,
+          })
+        : stored;
     final primary = fields['primary'] as bool? ?? station.primaryPort;
     if (primary && !station.port) return null;
     var data = FacilityData(
@@ -376,6 +394,12 @@ abstract final class ConstructionStore {
         data = _fillGaps(data, ship.plan);
         tracker.transferred(ship.marketId);
       }
+    }
+    if (changed) {
+      txn.execute('UPDATE station SET station_type=? WHERE market_id=?', [
+        type,
+        market,
+      ]);
     }
     _save(
       txn,

@@ -1577,6 +1577,46 @@ void main() {
     );
 
     test(
+      'manual station type survives restart until a specific journal type arrives',
+      () async {
+        await start();
+        await see(88, 'Orbis', 'Example');
+        Future<SystemStation> station() async =>
+            (await visited.scans(42, 'F1')).stations.single;
+        expect(
+          await visited.editFacility('F1', 88, {
+            'type': 'Dodec',
+            'layout': 'Quint Truss',
+            'primary': true,
+          }),
+          isTrue,
+        );
+        await visited.close();
+        expect((await station()).resolvedType, 'Dodec');
+        expect((await station()).layout, 'Quint Truss');
+        expect(
+          await visited.editFacility('F1', 88, {
+            'type': 'Installation',
+            'subtype': 'Relay',
+            'layout': 'Enodia',
+          }),
+          isTrue,
+        );
+        await see(88, 'SurfaceStation', 'Example');
+        expect((await station()).resolvedType, 'Installation');
+        expect((await station()).primaryPort, isFalse);
+        expect((await station()).subtype, 'Relay');
+        await see(88, 'Orbis', 'Example');
+        expect((await station()).resolvedType, 'Orbis');
+        expect((await station()).layout, isNull);
+        expect((await station()).subtype, isNull);
+        expect(await visited.editFacility('F1', 88, {'primary': true}), isTrue);
+        await see(88, 'Installation', 'Example');
+        expect((await station()).primaryPort, isFalse);
+      },
+    );
+
+    test(
       'station parents can be changed or cleared until observed again',
       () async {
         await start();

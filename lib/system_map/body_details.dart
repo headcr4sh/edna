@@ -1291,12 +1291,6 @@ class _BodyCardState extends State<_BodyCard> {
                   ),
                 ),
               ),
-              if (ColonyPlanner.of(
-                    context,
-                  )?.projection.points.facilities[widget.site?.marketId ??
-                      widget.station?.marketId]
-                  case final points?)
-                FacilityPointChange(points),
               if (widget.site case final site? when site.active)
                 IconButton(
                   tooltip: site.enabled ? tr('Pause') : tr('Resume'),
@@ -1741,15 +1735,20 @@ class StationContributions extends StatelessWidget {
   }
 }
 
-Iterable<Widget> _outgoingLinks(
+Iterable<Widget> stationLinkRows(
   List<EconomyLink> links, {
-  required bool future,
+  bool future = false,
+  bool incoming = false,
 }) sync* {
   bool? previous;
   for (final link in links) {
     if (previous != link.strong) {
       yield DetailHeading(
-        future
+        incoming
+            ? (link.strong
+                  ? tr('Incoming Strong Links')
+                  : tr('Incoming Weak Links'))
+            : future
             ? (link.strong
                   ? tr('Future Strong Links')
                   : tr('Future Weak Links'))
@@ -1759,12 +1758,13 @@ Iterable<Widget> _outgoingLinks(
       );
       previous = link.strong;
     }
+    final peer = incoming ? link.source : link.target;
     final terms = link.terms;
     final economy = link.economy == 'hightech'
         ? 'High Tech'
         : _capitalize(link.economy);
     yield _ExpandableFact(
-      '${link.target.name} (${tr(economy)})',
+      '${peer.name} (${tr(economy)})',
       '+${_number(terms.total)}%',
       [
         if (terms.length > 1)
@@ -1776,7 +1776,7 @@ Iterable<Widget> _outgoingLinks(
             ),
       ],
       wideLabel: true,
-      key: ValueKey((link.target.marketId, link.economy)),
+      key: ValueKey((incoming, peer.marketId, link.economy)),
     );
   }
 }
@@ -1823,18 +1823,6 @@ List<Widget> _weightDetails(List<EconomyTerm>? terms) {
       ),
   ];
 }
-
-String _stationType(SystemStation station) => switch (station.resolvedType) {
-  'StationBernalSphere' => 'Ocellus / Bernal',
-  'AsteroidBase' => tr('Asteroid base'),
-  'CraterPort' => tr('Planetary port'),
-  'CraterOutpost' => tr('Planetary outpost'),
-  'OnFootSettlement' => tr('Settlement'),
-  'Outpost' => tr('Outpost'),
-  'Installation' => tr('Installation'),
-  final String type => tr(_propertyName(type)),
-  null => station.surface ? tr('Surface facility') : tr('Station'),
-};
 
 // The same service is written as e.g. CrewLounge or crewlounge
 // depending on the journal version.
@@ -1955,7 +1943,7 @@ List<Widget> _economyFacts(
     ],
     if (manageColony)
       StationContributions(s, future: future, key: ValueKey(s.marketId)),
-    if (weights != null) ..._outgoingLinks(weights.outgoing, future: future),
+    if (weights != null) ...stationLinkRows(weights.outgoing, future: future),
   ];
 }
 
@@ -2008,15 +1996,30 @@ List<Widget> _stationFacts(
     if (s.planId != null) DetailHeading(tr('Planned facility')),
     DetailFacts(
       facts: [
-        (tr('Type'), _stationType(s)),
+        ...facilityFacts(
+          s.resolvedType,
+          s.subtype,
+          s.layout,
+          fallback: s.resolvedType != null
+              ? tr(_propertyName(s.resolvedType!))
+              : s.surface
+              ? tr('Surface facility')
+              : tr('Station'),
+          manageColony: manageColony,
+        ),
+      ],
+    ),
+    if (manageColony)
+      ...facilityPointRows(
+        planner?.projection.points.facilities[s.marketId],
+        fallbackTier: facilityTier(s.resolvedType, s.subtype),
+      ),
+    DetailFacts(
+      facts: [
         if (manageColony) ...[
-          if (facilityTier(s.resolvedType, s.subtype) case final tier?)
-            (tr('Tier'), '$tier'),
           if (s.primaryPort) (tr('Primary port'), tr('Yes')),
           if (!s.primaryPort && s.receivesLinks(stations))
             (tr('Link receiver'), tr('Yes')),
-          if (s.subtype case final v?) (tr('Subtype'), facilityLabel(v)),
-          if (s.layout case final v?) (tr('Layout'), facilityLabel(v)),
         ],
         ...facilityLocationFacts(parent, s.latitude, s.longitude, s.distanceLs),
       ],

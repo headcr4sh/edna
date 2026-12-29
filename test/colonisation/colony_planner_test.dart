@@ -6,6 +6,7 @@ import 'package:edna/colonisation/colony_stats.dart';
 import 'package:edna/colonisation/construction_points.dart';
 import 'package:edna/colonisation/economy_weights.dart';
 import 'package:edna/colonisation/facility_data.dart';
+import 'package:edna/colonisation/facility_preview.dart';
 import 'package:edna/commander/commander.dart';
 import 'package:edna/data/remote_data.dart';
 import 'package:edna/exploration/survey_tracker.dart';
@@ -17,6 +18,7 @@ import 'package:edna/system_map/system_info.dart';
 import 'package:edna/system_map/system_orbits.dart';
 import 'package:edna/system_map/system_station.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/detail_facts.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -78,6 +80,56 @@ void main() {
     slots: {0: (orbit: 4, surface: 0), 1: (orbit: 1, surface: 2)},
     facilities: [proposal],
   );
+  testWidgets(
+    'preview replaces the draft and respects simulation for other facilities',
+    (tester) async {
+      Future<void> preview(SystemStation draft, bool simulate) async {
+        final projection = ColonyProjection(
+          map,
+          [relay],
+          plan,
+          simulateCompletion: simulate,
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Material(
+              child: FacilityPreview(
+                projection: projection,
+                fallback: map,
+                draft: draft,
+              ),
+            ),
+          ),
+        );
+      }
+
+      await preview(port, false);
+      expect(find.text('None'), findsOneWidget);
+      await preview(port, true);
+      expect(find.text('Bar One (Tourism)'), findsOneWidget);
+      expect(find.text('Relay One (High Tech)'), findsOneWidget);
+      expect(find.text('INCOMING STRONG LINKS'), findsOneWidget);
+      expect(find.text('+80%'), findsOneWidget);
+      expect(find.text('+40%'), findsOneWidget);
+      final moved = SystemStation.fromJson(
+        {
+          'name': proposal.name,
+          'station_type': proposal.type,
+          'subtype': proposal.subtype,
+          'parent_body_id': 1,
+        },
+        planId: proposal.id,
+        projected: true,
+      );
+      for (final simulate in [false, true]) {
+        await preview(moved, simulate);
+        expect(find.text('Atlas (Tourism)'), findsOneWidget);
+        expect(find.text('+5%'), findsOneWidget);
+        expect(find.textContaining('STRONG LINKS'), findsNothing);
+      }
+    },
+  );
+
   test('port costs interleave sites and stations by MarketID', () {
     final last = SystemStation.fromJson({
       'market_id': 3,
@@ -100,7 +152,7 @@ void main() {
     expect(view.points.facilities[3]?.cost, 5);
   });
 
-  testWidgets('title shows signed construction points and omits zeros', (
+  testWidgets('point change shows signed construction points and omits zeros', (
     tester,
   ) async {
     Future<void> show(int cost, int earned) => tester.pumpWidget(
@@ -332,6 +384,23 @@ void main() {
 
       final mode = find.byKey(const ValueKey('colony-planning'));
       final details = find.byKey(const ValueKey('orbit-body-details'));
+      void checkPoints() {
+        Finder row(Finder item) => find.descendant(of: details, matching: item);
+        final label = row(find.text('Construction points'));
+        expect(
+          tester.getTopLeft(label).dy,
+          greaterThan(tester.getTopLeft(row(find.text('Tier'))).dy),
+        );
+        final pointsRow = find.widgetWithText(DetailRow, 'Construction points');
+        expect(
+          find.descendant(
+            of: pointsRow,
+            matching: find.byType(FacilityPointChange),
+          ),
+          findsOneWidget,
+        );
+      }
+
       final panel = find.byType(ColonyStatsPanel);
       SystemOrbits diagram() =>
           tester.widget<SystemOrbits>(find.byType(SystemOrbits));
@@ -354,11 +423,13 @@ void main() {
         find.descendant(of: details, matching: find.text('Relay One')),
         findsOneWidget,
       );
+      checkPoints();
       await tap(find.descendant(of: panel, matching: find.text('Bar One')));
       expect(
         find.descendant(of: details, matching: find.text('Bar One')),
         findsOneWidget,
       );
+      checkPoints();
       expect(find.byKey(const ValueKey('body-bookmark')), findsNothing);
       await tap(find.byKey(const ValueKey('system-info')));
       await tap(find.text('Edit'));

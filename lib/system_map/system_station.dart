@@ -130,11 +130,13 @@ final class SystemStation {
     return winner == 'hightech' ? 'High Tech' : winner;
   }
 
-  bool get surface =>
-      _data['surface'] == 1 ||
-      latitude != null ||
-      parentSource == 'ApproachSettlement' ||
-      isSurfaceFacility(resolvedType);
+  bool get surface {
+    final type = facilityType(resolvedType);
+    if (facilityLayouts.containsKey(type)) return isSurfaceFacility(type);
+    return _data['surface'] == 1 ||
+        latitude != null ||
+        parentSource == 'ApproachSettlement';
+  }
 
   // Newly built orbital ports can also report this generic type.
   String? get resolvedType =>

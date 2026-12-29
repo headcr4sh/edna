@@ -19,6 +19,7 @@ extension ConnectionStrength on EconomyConnection {
 }
 
 typedef EconomyLink = ({
+  SystemStation source,
   SystemStation target,
   String economy,
   bool strong,
@@ -137,6 +138,7 @@ class EconomyWeights {
   };
   final _terms = <String, List<EconomyTerm>>{};
 
+  final incoming = <EconomyLink>[];
   final outgoing = <EconomyLink>[];
 
   List<EconomyTerm> breakdown(String journalKey, num share) {
@@ -223,26 +225,34 @@ class EconomyWeights {
         ),
       ];
       if (strong) _effects(terms, link.economy, id);
+      final weighted = (
+        source: link.source,
+        target: link.target,
+        economy: link.economy,
+        strong: strong,
+        terms: terms,
+      );
       if (link.target.marketId == selected.marketId) {
+        incoming.add(weighted);
         (_terms[link.economy] ??= []).add((
           reason: terms.first.reason,
           points: terms.total,
           source: link.source.name,
         ));
       } else {
-        outgoing.add((
-          target: link.target,
-          economy: link.economy,
-          strong: strong,
-          terms: terms,
-        ));
+        outgoing.add(weighted);
       }
     }
-    outgoing.sort((a, b) {
+    int compare(EconomyLink a, EconomyLink b) {
       if (a.strong != b.strong) return a.strong ? -1 : 1;
       final economy = a.economy.compareTo(b.economy);
-      return economy != 0 ? economy : a.target.name.compareTo(b.target.name);
-    });
+      if (economy != 0) return economy;
+      final target = a.target.name.compareTo(b.target.name);
+      return target != 0 ? target : a.source.name.compareTo(b.source.name);
+    }
+
+    incoming.sort(compare);
+    outgoing.sort(compare);
   }
 
   static String? _support(SystemStation station) {
