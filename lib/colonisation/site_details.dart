@@ -6,6 +6,7 @@ import 'package:edna/system_map/system_body.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/detail_facts.dart';
 import 'package:material_ui/material_ui.dart';
 
 Future<bool?> confirmSiteRemoval(BuildContext context, ConstructionDepot d) {
@@ -92,9 +93,6 @@ class SiteDetails extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final header = Theme.of(
-      context,
-    ).textTheme.labelMedium?.copyWith(color: EdnaTheme.orange);
     final missing = site.missing;
     final position = site.hasCoordinates ? site.position : null;
     final parent = bodies
@@ -102,83 +100,53 @@ class SiteDetails extends StatelessWidget {
           (b) => b.id != null && b.id == site.parentId && b.name.isNotEmpty,
         )
         .firstOrNull;
-    Widget number(String text, {TextStyle? style}) => Padding(
-      padding: const EdgeInsets.only(left: 12, bottom: 4),
-      child: Text(text, style: style, textAlign: TextAlign.end),
-    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                site.plan.type == null
-                    ? tr(site.siteType)
-                    : facilityLabel(site.plan.type!),
-              ),
+        DetailFacts(
+          facts: [
+            (
+              tr('Type'),
+              site.plan.type == null
+                  ? tr(site.siteType)
+                  : facilityLabel(site.plan.type!),
             ),
-            if (site.complete)
-              Text(tr('Complete'))
-            else
-              Text('${(site.progress * 100).toStringAsFixed(1)} %'),
+            if (manageColony) ...[
+              if (facilityTier(site.plan.type, site.plan.subtype)
+                  case final tier?)
+                (tr('Tier'), '$tier'),
+              if (site.primaryPort) (tr('Primary port'), tr('Yes')),
+              if (site.plan.subtype case final v?)
+                (tr('Subtype'), facilityLabel(v)),
+              if (site.plan.layout case final v?)
+                (tr('Layout'), facilityLabel(v)),
+            ],
+            ...facilityLocationFacts(
+              parent == null ? null : parentBodyLabel(parent.name, site.system),
+              position?.latitude,
+              position?.longitude,
+              site.distanceLs,
+            ),
+            (
+              tr('Status'),
+              site.complete
+                  ? tr('Complete')
+                  : '${formatDecimal(site.progress * 100, digits: 1)}%',
+            ),
           ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
         LinearProgressIndicator(
           value: site.progress.clamp(0, 1),
           color: EdnaTheme.orange,
         ),
-        for (final (label, value) in [
-          if (manageColony) ...[
-            if (site.primaryPort) (tr('Primary port'), tr('Yes')),
-            if (facilityTier(site.plan.type, site.plan.subtype)
-                case final tier?)
-              (tr('Tier'), '$tier'),
-            if (site.plan.subtype case final v?)
-              (tr('Subtype'), facilityLabel(v)),
-            if (site.plan.layout case final v?)
-              (tr('Layout'), facilityLabel(v)),
-          ],
-          ...facilityLocationFacts(
-            parent == null ? null : parentBodyLabel(parent.name, site.system),
-            position?.latitude,
-            position?.longitude,
-            site.distanceLs,
-          ),
-        ])
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Row(
-              children: [
-                Expanded(child: Text(label)),
-                Flexible(child: Text(value, textAlign: TextAlign.end)),
-              ],
-            ),
-          ),
         if (site.active && missing.isNotEmpty) ...[
-          const SizedBox(height: 14),
-          Table(
-            columnWidths: const {1: IntrinsicColumnWidth()},
-            children: [
-              TableRow(
-                children: [
-                  Text(tr('Commodity'), style: header),
-                  number(tr('Missing'), style: header),
-                ],
-              ),
-              for (final item in missing)
-                TableRow(
-                  children: [
-                    Text(item.name),
-                    number(formatNumber(item.remaining)),
-                  ],
-                ),
-            ],
-          ),
+          DetailHeading(tr('Commodity'), trailing: tr('Missing')),
+          for (final item in missing)
+            DetailRow(item.name, formatNumber(item.remaining), wideLabel: true),
         ],
         ...additionalDetails,
-        const Divider(),
+        const SizedBox(height: 12),
         Align(
           alignment: Alignment.centerRight,
           child: Wrap(

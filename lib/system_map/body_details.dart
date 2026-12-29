@@ -23,6 +23,7 @@ import 'package:edna/system_map/body_value.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/system_map/system_station.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/detail_facts.dart';
 import 'package:edna/widgets/edna_heading.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart'
@@ -1214,7 +1215,7 @@ class _BodyCardState extends State<_BodyCard> {
                     ),
                   ),
                 if (widget.carrier case final carrier?)
-                  _Facts(
+                  DetailFacts(
                     facts: [
                       (tr('Type'), tr(carrier.kind.label)),
                       if (carrier.callsign case final id?)
@@ -1255,7 +1256,7 @@ class _BodyCardState extends State<_BodyCard> {
                     widget.weights,
                   )
                 else if (widget.ring case final ring?) ...[
-                  _Facts(
+                  DetailFacts(
                     facts: _ringFacts(ring, reserveLevel: widget.reserveLevel),
                   ),
                   if (ring.isBelt && ring.clusters.isNotEmpty)
@@ -1297,7 +1298,7 @@ class _BodyCardState extends State<_BodyCard> {
             ],
           ),
         ),
-        _Facts(
+        DetailFacts(
           facts: [
             for (final BeltCluster(:number, :name, :distanceLs) in clusters)
               (
@@ -1347,7 +1348,7 @@ class _BodyCardState extends State<_BodyCard> {
             style: theme.textTheme.bodySmall?.copyWith(color: EdnaTheme.ok),
           ),
         ),
-      _Facts(
+      DetailFacts(
         title: tr('Estimated cartographics payout'),
         facts: [
           if (scan != null) (tr('Scan value'), _credits(scan)),
@@ -1356,11 +1357,11 @@ class _BodyCardState extends State<_BodyCard> {
         ],
       ),
       if (survey != null && survey.bio > 0) ...[
-        _SectionTitle(tr('Biological signals')),
+        DetailHeading(tr('Biological signals')),
         BioSignalDetails(body: survey, inlineStatus: true),
       ],
       if (survey != null && survey.surfaceSignals.isNotEmpty)
-        _Facts(
+        DetailFacts(
           title: tr('Noteworthy surface signals'),
           facts: [
             for (final signal in survey.surfaceSignals)
@@ -1368,7 +1369,7 @@ class _BodyCardState extends State<_BodyCard> {
           ],
         ),
       if (hasGeology)
-        _Facts(
+        DetailFacts(
           title: tr('Geological signals'),
           facts: [
             if (survey.geo > 0)
@@ -1390,7 +1391,7 @@ class _BodyCardState extends State<_BodyCard> {
               ),
           ],
         ),
-      _Facts(
+      DetailFacts(
         title: tr('Physical properties'),
         facts: _physicalFacts(
           b,
@@ -1398,24 +1399,24 @@ class _BodyCardState extends State<_BodyCard> {
           reserveLevel: widget.reserveLevel,
         ),
       ),
-      _Facts(title: tr('Orbit and rotation'), facts: _orbitFacts(b)),
-      _Facts(
+      DetailFacts(title: tr('Orbit and rotation'), facts: _orbitFacts(b)),
+      DetailFacts(
         title: tr('Atmospheric composition'),
         facts: _percentages(b.atmosphereComposition),
       ),
-      _Facts(
+      DetailFacts(
         title: tr('Solid composition'),
         facts: _percentages(b.solidComposition),
       ),
-      _Facts(title: tr('Materials'), facts: _percentages(b.materials)),
+      DetailFacts(title: tr('Materials'), facts: _percentages(b.materials)),
       if (b.rings.isNotEmpty) ...[
-        _SectionTitle(tr('Rings and belts')),
+        DetailHeading(tr('Rings and belts')),
         for (final ring in b.rings) ...[
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text(ring.name, style: theme.textTheme.bodyMedium),
           ),
-          _Facts(facts: _ringFacts(ring)),
+          DetailFacts(facts: _ringFacts(ring)),
         ],
       ],
       if (widget.onDelete case final delete?)
@@ -1498,128 +1499,6 @@ List<(String, String)> _ringFacts(BodyRing ring, {String? reserveLevel}) => [
     (tr('Width'), '${_number(ring.outerRadiusKm! - ring.innerRadiusKm!)} km'),
 ];
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.title);
-
-  final String title;
-
-  @override
-  Widget build(final BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 14, bottom: 3),
-    child: EdnaHeading(title, level: HeadingLevel.sub),
-  );
-}
-
-class _Facts extends StatelessWidget {
-  const _Facts({this.title, required this.facts});
-
-  final String? title;
-  final List<(String, String)> facts;
-
-  @override
-  Widget build(final BuildContext context) {
-    if (facts.isEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (title case final title?) _SectionTitle(title),
-        for (final (label, value) in facts) _FactRow(label, value),
-      ],
-    );
-  }
-}
-
-class _FactRow extends StatelessWidget {
-  const _FactRow(
-    this.label,
-    this.value, {
-    this.expanded,
-    this.secondary = false,
-    this.warning,
-    this.comparison,
-    this.wideLabel = false,
-  });
-  final bool wideLabel;
-  final String? comparison;
-  final bool secondary;
-  final String? warning;
-  final String label, value;
-  final bool? expanded;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = Theme.of(
-      context,
-    ).textTheme.bodySmall?.copyWith(letterSpacing: 0.3);
-    final labelStyle = style?.copyWith(
-      color: warning != null ? EdnaTheme.warn : EdnaTheme.textMediumEmphasis,
-    );
-    final caption = Text(label, style: labelStyle);
-    final text = warning == null
-        ? caption
-        : Row(
-            children: [
-              Flexible(child: caption),
-              Tooltip(
-                message: warning!,
-                triggerMode: TooltipTriggerMode.tap,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 5),
-                  child: Icon(
-                    Icons.info_outline,
-                    size: 15,
-                    color: EdnaTheme.warn,
-                  ),
-                ),
-              ),
-            ],
-          );
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            flex: secondary || wideLabel ? 7 : 4,
-            child: expanded == null
-                ? text
-                : Row(
-                    children: [
-                      Flexible(child: text),
-                      Icon(
-                        expanded! ? Icons.expand_less : Icons.expand_more,
-                        size: style?.fontSize ?? 14,
-                        color: labelStyle?.color,
-                      ),
-                    ],
-                  ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            flex: secondary || wideLabel ? 3 : 5,
-            child: Text.rich(
-              TextSpan(
-                text: value,
-                children: [
-                  if (comparison != null)
-                    TextSpan(
-                      text: ' ($comparison)',
-                      style: TextStyle(color: EdnaTheme.warn),
-                    ),
-                ],
-              ),
-              style: secondary
-                  ? labelStyle
-                  : style?.copyWith(color: EdnaTheme.textHighEmphasis),
-              textAlign: TextAlign.end,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _ExpandableFact extends StatefulWidget {
   const _ExpandableFact(
     this.label,
@@ -1644,13 +1523,13 @@ class _ExpandableFactState extends State<_ExpandableFact> {
   @override
   Widget build(BuildContext context) {
     if (widget.details.isEmpty) {
-      return _FactRow(widget.label, widget.value, wideLabel: widget.wideLabel);
+      return DetailRow(widget.label, widget.value, wideLabel: widget.wideLabel);
     }
     return Column(
       children: [
         InkWell(
           onTap: () => setState(() => _open = !_open),
-          child: _FactRow(
+          child: DetailRow(
             widget.label,
             widget.value,
             expanded: _open,
@@ -1684,7 +1563,7 @@ class StationContributions extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SectionTitle(
+        DetailHeading(
           future ? tr('Future colony contribution') : tr('Colony contribution'),
         ),
         for (final entry in rows) _contribution(entry.key, entry.value.single),
@@ -1696,7 +1575,7 @@ class StationContributions extends StatelessWidget {
     final delta = row.amount - row.normalAmount;
     return _ExpandableFact(tr(stat.label), formatDecimal(row.amount / 100), [
       if (delta != 0) ...[
-        _FactRow(
+        DetailRow(
           [
             facilityLabel(row.type),
             if (row.subtype.isNotEmpty) facilityLabel(row.subtype),
@@ -1704,7 +1583,7 @@ class StationContributions extends StatelessWidget {
           formatDecimal(row.normalAmount / 100),
           secondary: true,
         ),
-        _FactRow(
+        DetailRow(
           delta > 0 ? tr('Primary Port bonus') : tr('Primary Port penalty'),
           '${delta > 0 ? '+' : ''}${formatDecimal(delta / 100)}',
           secondary: true,
@@ -1721,7 +1600,7 @@ Iterable<Widget> _outgoingLinks(
   bool? previous;
   for (final link in links) {
     if (previous != link.strong) {
-      yield _SectionTitle(
+      yield DetailHeading(
         future
             ? (link.strong
                   ? tr('Future Strong Links')
@@ -1742,7 +1621,7 @@ Iterable<Widget> _outgoingLinks(
       [
         if (terms.length > 1)
           for (final (index, term) in terms.indexed)
-            _FactRow(
+            DetailRow(
               index == 0 ? tr('Base') : bodyTypeLabel(term.reason),
               '${index > 0 && term.points > 0 ? '+' : ''}${_number(term.points)}%',
               secondary: true,
@@ -1775,7 +1654,7 @@ List<Widget> _weightDetails(List<EconomyTerm>? terms) {
   }
   return [
     for (final (index, term) in terms.indexed)
-      _FactRow(
+      DetailRow(
         term.source == null
             ? bodyTypeLabel(term.reason)
             : '${term.source} (${bodyTypeLabel(term.reason)})',
@@ -1870,12 +1749,12 @@ List<Widget> _economyFacts(
   final secondary = estimated ?? reported;
   return [
     if (primary != null) ...[
-      _SectionTitle(
+      DetailHeading(
         future || s.economy != null ? tr('Economy') : tr('Estimated economy'),
       ),
-      _FactRow(tr('Primary economy'), label(primary)),
+      DetailRow(tr('Primary economy'), label(primary)),
       if (secondary != null)
-        _FactRow(
+        DetailRow(
           tr('Secondary economy'),
           label(secondary),
           comparison: reported != null && reported != secondary
@@ -1884,7 +1763,7 @@ List<Widget> _economyFacts(
         ),
     ],
     if (manageColony && s.economies.isNotEmpty) ...[
-      _SectionTitle(tr('Economy weights')),
+      DetailHeading(tr('Economy weights')),
       for (final item in s.economies)
         _weightRow(
           ValueKey((s.marketId, item.key)),
@@ -1893,7 +1772,7 @@ List<Widget> _economyFacts(
           weights?.breakdown(item.key, item.share),
         ),
     ] else if (model != null && model.estimates.isNotEmpty) ...[
-      _SectionTitle(
+      DetailHeading(
         future ? tr('Economy weights') : tr('Estimated economy weights'),
       ),
       for (final entry in model.estimates)
@@ -1910,7 +1789,7 @@ List<Widget> _economyFacts(
   ];
 }
 
-Widget _landingPads(int? small, int? medium, int? large) => _Facts(
+Widget _landingPads(int? small, int? medium, int? large) => DetailFacts(
   title: tr('Landing pads'),
   facts: [
     if (small case final n? when n > 0) (tr('Small'), '$n'),
@@ -1933,7 +1812,7 @@ List<Widget> _stationServices(BuildContext context, Iterable<String> names) {
         ..sort();
   return [
     if (services.isNotEmpty) ...[
-      _SectionTitle(tr('Station services')),
+      DetailHeading(tr('Station services')),
       Text(
         services.join(' · '),
         style: Theme.of(
@@ -1955,7 +1834,7 @@ List<Widget> _stationFacts(
   EconomyWeights? weights,
 ) {
   return [
-    _Facts(
+    DetailFacts(
       facts: [
         (tr('Type'), _stationType(s)),
         if (manageColony) ...[

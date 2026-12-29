@@ -13,6 +13,7 @@ import 'package:edna/station/station_services.dart'
     show StationServices, StationServicesTracker;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/theme/edna_theme.dart' show EdnaTheme;
+import 'package:edna/widgets/detail_facts.dart';
 import 'package:edna/widgets/stacked_bar.dart' show StackedBar;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -327,10 +328,9 @@ void main() {
     expect(find.text('Polymers'), findsNothing);
     expect(find.text('Water'), findsOneWidget);
     expect(find.text('100'), findsOneWidget);
-    expect(
-      tester.widget<Table>(find.byType(Table)).children.first.children,
-      hasLength(2),
-    );
+    final rows = tester.widgetList<DetailRow>(find.byType(DetailRow));
+    expect(rows.map((row) => row.label), ['Type', 'Status', 'Steel', 'Water']);
+    expect(rows.last.value, '100');
   });
 
   testWidgets('Buy here skips the commander’s carrier market', (tester) async {
