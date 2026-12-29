@@ -531,7 +531,7 @@ const List<JournalEventDefinition> journalEventCatalogue = [
     'CompleteConstruction',
     JournalEventCategory.colonisation,
   ),
-  // other: 56 events.
+  // other: 57 events.
   JournalEventDefinition('AfmuRepairs', JournalEventCategory.other),
   JournalEventDefinition('ApproachSettlement', JournalEventCategory.other),
   JournalEventDefinition('CargoTransfer', JournalEventCategory.other),
@@ -588,6 +588,8 @@ const List<JournalEventDefinition> journalEventCatalogue = [
     'SupercruiseDestinationDrop',
     JournalEventCategory.other,
   ),
+  // Game 4.5: gave up to the authorities; no journal manual yet.
+  JournalEventDefinition('Surrender', JournalEventCategory.other),
   JournalEventDefinition('Synthesis', JournalEventCategory.other),
   JournalEventDefinition('SystemsShutdown', JournalEventCategory.other),
   JournalEventDefinition('USSDrop', JournalEventCategory.other),
