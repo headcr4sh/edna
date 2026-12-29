@@ -59,6 +59,7 @@ class OrreryView extends StatefulWidget {
     this.orrerySelected = true,
     this.onModeChanged,
     this.extraTools = const [],
+    this.colonyTools = const [],
     this.progress = 1,
     this.orbitOpacity = 1,
     this.diagram = const {},
@@ -89,6 +90,7 @@ class OrreryView extends StatefulWidget {
   final bool orrerySelected;
   final ValueChanged<bool>? onModeChanged;
   final List<Widget> extraTools;
+  final List<Widget> colonyTools;
   final double progress;
   final double orbitOpacity;
   final Map<SystemBody, DiagramBody> diagram;
@@ -636,6 +638,7 @@ class _OrreryViewState extends State<OrreryView>
             onModeChanged: widget.onModeChanged,
             onFit: () => _focusOn(null),
             extraTools: widget.extraTools,
+            colonyTools: widget.colonyTools,
             progress: t,
             clock: _clockControls(local),
             orbitTools: [

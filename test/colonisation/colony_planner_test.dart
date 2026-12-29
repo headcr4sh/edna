@@ -3,6 +3,7 @@ import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/colony_plan.dart';
 import 'package:edna/colonisation/colony_planner.dart';
 import 'package:edna/colonisation/colony_stats.dart';
+import 'package:edna/colonisation/construction_points.dart';
 import 'package:edna/colonisation/economy_weights.dart';
 import 'package:edna/colonisation/facility_data.dart';
 import 'package:edna/commander/commander.dart';
@@ -77,6 +78,117 @@ void main() {
     slots: {0: (orbit: 4, surface: 0), 1: (orbit: 1, surface: 2)},
     facilities: [proposal],
   );
+  test('port costs interleave sites and stations by MarketID', () {
+    final last = SystemStation.fromJson({
+      'market_id': 3,
+      'name': 'Third',
+      'station_type': 'Coriolis',
+      'first_seen': '2025-01-01',
+    });
+    final site = ConstructionDepot(
+      marketId: 2,
+      updated: DateTime.utc(2026),
+      plan: const FacilityData(type: 'Orbis'),
+    );
+    final view = ColonyProjection(
+      map.withStations([last, port]),
+      [site],
+      const ColonyPlan(),
+      simulateCompletion: false,
+    );
+    expect(view.points.facilities[2]?.cost, 6);
+    expect(view.points.facilities[3]?.cost, 5);
+  });
+
+  testWidgets('title shows signed construction points and omits zeros', (
+    tester,
+  ) async {
+    Future<void> show(int cost, int earned) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: FacilityPointChange((
+            tier: 2,
+            cost: cost,
+            yieldPoints: earned,
+            surcharge: false,
+          )),
+        ),
+      ),
+    );
+    await show(3, 1);
+    expect(
+      tester.getCenter(find.text('-3')).dx,
+      lessThan(tester.getCenter(find.text('+1')).dx),
+    );
+    expect(find.byTooltip('Build cost · Tier 2'), findsOneWidget);
+    expect(find.byTooltip('Yield · Tier 3'), findsOneWidget);
+    await show(0, 1);
+    expect(find.text('-3'), findsNothing);
+    expect(find.text('+1'), findsOneWidget);
+    await show(3, 0);
+    expect(find.text('-3'), findsOneWidget);
+    expect(find.text('+1'), findsNothing);
+    await show(0, 0);
+    expect(
+      find.descendant(
+        of: find.byType(FacilityPointChange),
+        matching: find.byType(Text),
+      ),
+      findsNothing,
+    );
+  });
+
+  test('primary port is free and both port tiers share the surcharge', () {
+    final ports = ['Dodec', 'Orbis', 'Coriolis', 'AsteroidBase', 'CraterPort'];
+    final view = ColonyProjection(
+      SystemMap(
+        name: 'Test',
+        address: 12,
+        bodies: const [star],
+        stations: [
+          for (final (id, type) in ports.indexed)
+            SystemStation.fromJson({
+              'market_id': id + 1,
+              'name': 'Port $id',
+              'station_type': type,
+              'primary_port': id == 0 ? 1 : 0,
+            }),
+        ],
+      ),
+      const [],
+      const ColonyPlan(),
+      simulateCompletion: false,
+    );
+    expect(view.points.facilities.values.map((p) => p.cost), [0, 6, 3, 5, 18]);
+    expect(view.points.yellow, -8);
+    expect(view.points.green, -22);
+  });
+
+  test(
+    'large settlement pays on start and earns two green points on completion',
+    () {
+      for (final complete in [false, true]) {
+        final site = ConstructionDepot(
+          marketId: 7,
+          updated: DateTime.utc(2026),
+          complete: complete,
+          plan: const FacilityData(
+            type: 'OnFootSettlement',
+            subtype: 'Mining • Large',
+          ),
+        );
+        final view = ColonyProjection(
+          map,
+          [site],
+          const ColonyPlan(),
+          simulateCompletion: false,
+        );
+        expect(view.points.yellow, -1);
+        expect(view.points.green, complete ? -4 : -6);
+      }
+    },
+  );
+
   test('only simulation counts both kinds of unfinished facilities', () {
     for (final simulation in [false, true]) {
       final view = ColonyProjection(
@@ -86,6 +198,9 @@ void main() {
         simulateCompletion: simulation,
       );
       expect(view.display.stations.length, 2);
+      expect(view.points.facilities[-1]?.cost, 1);
+      expect(view.points.yellow, 0);
+      expect(view.points.green, simulation ? -5 : -6);
       expect(view.occupied[0], (orbit: 3, surface: 0));
       expect(view.free[0]?.orbit, 1);
       expect(

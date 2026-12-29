@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:edna/colonisation/construction_points.dart';
 import 'package:edna/colonisation/colonisation_commands.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/colony_planner.dart';
@@ -283,6 +284,9 @@ class _SurveyViewState extends State<SurveyView> {
         map: planner?.projection.display ?? map,
         status: widget.status,
         topCenter: widget.search,
+        topRight: planner == null
+            ? null
+            : ConstructionBalance(planner.projection.points),
         info: info,
         bodyRequest: widget.bodyRequest,
         carriers: carriers,
@@ -326,16 +330,8 @@ class _SurveyViewState extends State<SurveyView> {
                 ? body
                 : body.copyWith(predictedSpecies: const []),
         ],
-        extraTools: [
-          ...systemTools,
-          if (planner != null) planner.button(),
-          if (widget.colonising)
-            IconButton(
-              tooltip: tr('Shopping list'),
-              icon: const Icon(Icons.shopping_cart_outlined),
-              color: _shopping ? Colors.white : null,
-              onPressed: () => setState(() => _shopping = !_shopping),
-            ),
+        extraTools: systemTools,
+        colonyTools: [
           if (widget.colonising)
             IconButton(
               key: const ValueKey('system-claim'),
@@ -349,6 +345,14 @@ class _SurveyViewState extends State<SurveyView> {
                       SessionStorage().cmdr?.fid?.isNotEmpty != true
                   ? null
                   : () => _setClaim(address, !widget.colonyOwned),
+            ),
+          if (planner != null) planner.button(),
+          if (widget.colonising)
+            IconButton(
+              tooltip: tr('Shopping list'),
+              icon: const Icon(Icons.shopping_cart_outlined),
+              color: _shopping ? Colors.white : null,
+              onPressed: () => setState(() => _shopping = !_shopping),
             ),
         ],
       );
@@ -468,7 +472,7 @@ class _SurveyViewState extends State<SurveyView> {
       info: info,
       bodyRequest: widget.bodyRequest,
       surveyBodies: s.bodies,
-      showSurveyProgress: true,
+      showSurveyProgress: widget.exploration,
       extraTools: [
         OverlayPortal.overlayChildLayoutBuilder(
           key: _optionsAnchor,

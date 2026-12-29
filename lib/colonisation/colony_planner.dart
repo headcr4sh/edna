@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:async/async.dart' show StreamGroup;
 import 'package:edna/app_settings.dart';
+import 'package:edna/colonisation/construction_points.dart';
 import 'package:edna/colonisation/build_slots.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/colony_plan.dart';
@@ -66,6 +67,10 @@ final class ColonyProjection {
       count(station);
       proposals.add(station);
     }
+    points = ConstructionPoints(actual.stations, pending, proposals, {
+      for (final site in sites)
+        if (site.complete) site.marketId,
+    }, simulate: simulateCompletion);
     takenNames = names;
     display = proposals.isEmpty
         ? actual
@@ -95,6 +100,7 @@ final class ColonyProjection {
   }
 
   final SystemMap actual;
+  late final ConstructionPoints points;
   late final SystemMap display, calculated;
   late final Set<String> takenNames;
   final occupied = <int, BuildSlots>{};

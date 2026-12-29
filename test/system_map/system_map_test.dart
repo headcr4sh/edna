@@ -1787,6 +1787,19 @@ void main() {
     expect(find.text('Colonia 1 A Ring'), findsOneWidget);
     expect(find.text('Colonia 1 B Ring'), findsOneWidget);
     expect(find.text('Colonia 1 C Ring'), findsOneWidget);
+    expect(find.text('Mapping status'), findsNothing);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SystemBodiesPanel(
+            map: SystemMap(name: 'Colonia', bodies: [body]),
+            showSurveyProgress: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _tapBody(tester, glyph);
     expect(find.text('Mapping status'), findsNWidgets(2));
     expect(find.text('Mapped'), findsOneWidget);
     expect(find.text('Not mapped'), findsOneWidget);
@@ -2130,7 +2143,8 @@ void main() {
     expect(find.text('Iron'), findsOneWidget);
     expect(find.text('ATMOSPHERIC COMPOSITION'), findsOneWidget);
     expect(find.text('Carbon Dioxide'), findsOneWidget);
-    expect(find.text('Scan + efficient mapping'), findsOneWidget);
+    expect(find.text('Scan value'), findsNothing);
+    expect(find.text('Scan + efficient mapping'), findsNothing);
     expect(find.text('Formula by MattG'), findsNothing);
     expect(find.text('BIOLOGICAL SIGNALS'), findsOneWidget);
     expect(find.text('Possible species'), findsNothing);
@@ -2144,8 +2158,6 @@ void main() {
     expect(find.text('Volcanism'), findsOneWidget);
     expect(find.text('Major Silicate Vapour Geysers'), findsOneWidget);
     expect(find.text('Water Fumarole'), findsOneWidget);
-    final firstDiscovery = estimateScanValue(planet, firstDiscovered: true)!;
-    expect(find.text('≈ ${formatCredits(firstDiscovery)}'), findsOneWidget);
 
     final title = tester.getRect(find.text('Colonia 1'));
     final close = tester.getRect(find.byTooltip('Close'));
@@ -2179,7 +2191,7 @@ void main() {
     expect(tester.getRect(planetIcon), planetRect);
 
     await _tapBody(tester, find.byKey(const ValueKey('orbit-body-star-0')));
-    expect(find.text('Arrival star · First discovered by you'), findsOneWidget);
+    expect(find.textContaining('First discovered by you'), findsNothing);
     expect(find.textContaining('First to map'), findsNothing);
     expect(find.text('Scan + efficient mapping'), findsNothing);
     expect(find.text('Absolute magnitude'), findsOneWidget);
@@ -2202,9 +2214,15 @@ void main() {
     );
     await tester.pumpAndSettle();
     await _tapBody(tester, planetIcon);
+    final firstDiscovery = estimateScanValue(planet, firstDiscovered: true)!;
+    expect(find.text('≈ ${formatCredits(firstDiscovery)}'), findsOneWidget);
+    expect(find.text('Scan value'), findsOneWidget);
+    expect(find.text('Scan + efficient mapping'), findsOneWidget);
     expect(find.text('Possible species'), findsOneWidget);
     expect(find.text('Stratum Tectonicas · 19,010,800 CR'), findsOneWidget);
     expect(find.text('Bacterium Volu - Lime'), findsOneWidget);
+    await _tapBody(tester, find.byKey(const ValueKey('orbit-body-star-0')));
+    expect(find.text('Arrival star · First discovered by you'), findsOneWidget);
   });
 
   testWidgets('tapping a body opens its details on narrow screens', (

@@ -65,6 +65,7 @@ class SystemOrbits extends StatefulWidget {
     this.focusRequest,
     this.onModeChanged,
     this.extraTools = const [],
+    this.colonyTools = const [],
     this.padding = const EdgeInsets.all(16),
     this.controlsPadding = EdgeInsets.zero,
     this.dimmedAreas = const [],
@@ -81,6 +82,7 @@ class SystemOrbits extends StatefulWidget {
   final OrreryFocus? focusRequest;
   final ValueChanged<bool>? onModeChanged;
   final List<Widget> extraTools;
+  final List<Widget> colonyTools;
 
   /// Excluded from automatic framing only. The canvas always fills its parent.
   final EdgeInsets padding;
@@ -747,6 +749,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
               orrerySelected: widget.orrery,
               onModeChanged: widget.onModeChanged,
               extraTools: _tools,
+              colonyTools: _colonyTools,
               tradeLinks: links,
               diagram: {
                 for (final MapEntry(key: node, value: cell)
@@ -838,6 +841,10 @@ class _SystemOrbitsState extends State<SystemOrbits>
   List<Widget> get _tools => [
     MapCopyButton(widget.system),
     ...widget.extraTools,
+  ];
+
+  List<Widget> get _colonyTools => [
+    ...widget.colonyTools.take(1), // Claim or unclaim the system.
     if (widget.tradeLinks.isNotEmpty)
       IconButton(
         tooltip: "${tr('Trade links')} · ${_tradeMode.label}",
@@ -850,6 +857,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
           EdnaAppSettings().tradeLinkMode = _tradeMode;
         },
       ),
+    ...widget.colonyTools.skip(1),
   ];
 
   Widget _interactive(
@@ -902,13 +910,16 @@ class _SystemOrbitsState extends State<SystemOrbits>
           child: layer,
         ),
       ),
-      if (hasBodies || widget.extraTools.isNotEmpty)
+      if (hasBodies ||
+          widget.extraTools.isNotEmpty ||
+          widget.colonyTools.isNotEmpty)
         SystemToolbar(
           padding: widget.controlsPadding,
           orrery: false,
           onModeChanged: hasBodies ? widget.onModeChanged : null,
           onFit: hasBodies ? _fitSystem : null,
           extraTools: _tools,
+          colonyTools: _colonyTools,
         ),
     ],
   );

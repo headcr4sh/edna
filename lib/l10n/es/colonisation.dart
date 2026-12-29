@@ -1,5 +1,10 @@
 /// The Spanish texts for colonisation.
 const Map<String, String> esColonisation = {
+  'Construction points': 'Puntos de construcción',
+  'Build cost': 'Coste de construcción',
+  'Yield': 'Puntos otorgados',
+  'Facilities without a known tier are excluded.': 'Se excluyen las instalaciones de nivel desconocido.',
+  'Port costs assume ascending MarketIDs, then plan order.': 'El coste de los puertos supone MarketIDs en orden ascendente y luego el orden de planificación.',
   'Planned facilities': 'Instalaciones planificadas',
   'Edit build slots': 'Editar espacios de construcción',
   'Orbital slots': 'Espacios en órbita',

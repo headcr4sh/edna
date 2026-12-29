@@ -51,6 +51,7 @@ class SystemBodiesPanel extends StatefulWidget {
     this.topRightNotice,
     this.notice,
     this.extraTools = const [],
+    this.colonyTools = const [],
     this.leftPanel,
     this.bottomLeft,
     this.aboveBottomRight,
@@ -86,6 +87,7 @@ class SystemBodiesPanel extends StatefulWidget {
 
   /// Toolbar actions available in both views, even before the first scan.
   final List<Widget> extraTools;
+  final List<Widget> colonyTools;
   final Widget? leftPanel;
   final Widget? bottomLeft;
   final Widget? aboveBottomRight;
@@ -264,7 +266,10 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
       carrier: carrier,
     );
     final hasBodies = map.knownBodies > 0;
-    final toolbar = hasBodies || widget.extraTools.isNotEmpty
+    final toolbar =
+        hasBodies ||
+            widget.extraTools.isNotEmpty ||
+            widget.colonyTools.isNotEmpty
         ? SystemToolbar.clearance
         : 0.0;
     Widget layout(
@@ -305,6 +310,7 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
                 focusRequest: _focus,
                 onModeChanged: _switchMode,
                 extraTools: widget.extraTools,
+                colonyTools: widget.colonyTools,
                 padding: padding.copyWith(
                   top: area.header + padding.top,
                   bottom: area.controls.bottom + padding.bottom,
@@ -371,6 +377,7 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
         color: SystemOrbits.background,
         clipBehavior: Clip.hardEdge,
         child: BodyDetailsOverlay(
+          showSurveyProgress: widget.showSurveyProgress,
           carriers: carriers,
           orrery: _orrery,
           onFocus: _focusBody,

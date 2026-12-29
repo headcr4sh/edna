@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:edna/colonisation/construction_points.dart';
 import 'package:edna/colonisation/colonisation_commands.dart';
 import 'package:edna/colonisation/colony_stats.dart';
 import 'package:edna/colonisation/colony_planner.dart';
@@ -199,6 +200,7 @@ class BodyDetailsOverlay extends StatefulWidget {
     this.carriers = const [],
     this.sites = const [],
     this.colonising = false,
+    this.showSurveyProgress = false,
     this.manageColony = false,
     this.editClassification = false,
     this.request,
@@ -207,6 +209,7 @@ class BodyDetailsOverlay extends StatefulWidget {
   final List<MapCarrier> carriers;
   final List<ConstructionDepot> sites;
   final bool colonising;
+  final bool showSurveyProgress;
   final bool manageColony;
   final bool editClassification;
   static const panelWidth = 440.0;
@@ -963,6 +966,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
       ring: selection.ring,
       name: selection.ring?.name ?? selection.name,
       survey: actions.survey,
+      showSurveyProgress: widget.showSurveyProgress,
       onClose: _close,
       onDelete: actions.onDelete,
       bookmarks: actions.bookmarks,
@@ -1213,6 +1217,7 @@ class _BodyCard extends StatefulWidget {
     this.stations = const [],
     this.warnings = const [],
     this.weights,
+    this.showSurveyProgress = false,
     this.manageColony = false,
     this.editClassification = false,
     required this.name,
@@ -1232,6 +1237,7 @@ class _BodyCard extends StatefulWidget {
   final List<SystemStation> stations;
   final List<String> warnings;
   final EconomyWeights? weights;
+  final bool showSurveyProgress;
   final bool manageColony;
   final bool editClassification;
   final String name;
@@ -1285,6 +1291,12 @@ class _BodyCardState extends State<_BodyCard> {
                   ),
                 ),
               ),
+              if (ColonyPlanner.of(
+                    context,
+                  )?.projection.points.facilities[widget.site?.marketId ??
+                      widget.station?.marketId]
+                  case final points?)
+                FacilityPointChange(points),
               if (widget.site case final site? when site.active)
                 IconButton(
                   tooltip: site.enabled ? tr('Pause') : tr('Resume'),
@@ -1446,11 +1458,21 @@ class _BodyCardState extends State<_BodyCard> {
     );
   }
 
-  List<Widget> _bodyFacts(BuildContext context) {
-    final theme = Theme.of(context);
-    final b = widget.body!;
-    final survey = widget.survey;
-    final hasGeology = survey != null && survey.hasGeology;
+  List<(String, String)> _ringFacts(BodyRing ring, {String? reserveLevel}) => [
+    if (ring.type case final type?) (tr('Type'), tr(type)),
+    if (reserveLevel != null) (tr('Resource reserves'), tr(reserveLevel)),
+    if (ring.mapped case final mapped? when widget.showSurveyProgress)
+      (tr('Mapping status'), mapped ? tr('Mapped') : tr('Not mapped')),
+    if (ring.massMt case final mass?) (tr('Mass'), '${_number(mass)} Mt'),
+    if (ring.innerRadiusKm case final radius?)
+      (tr('Inner radius'), '${_number(radius)} km'),
+    if (ring.outerRadiusKm case final radius?)
+      (tr('Outer radius'), '${_number(radius)} km'),
+    if (ring.isBelt && ring.hasDimensions)
+      (tr('Width'), '${_number(ring.outerRadiusKm! - ring.innerRadiusKm!)} km'),
+  ];
+
+  Widget _payout(SystemBody b, SurveyBody? survey) {
     final scan =
         survey?.scanValue ??
         estimateScanValue(b, firstDiscovered: b.wasDiscovered == false);
@@ -1460,6 +1482,21 @@ class _BodyCardState extends State<_BodyCard> {
           b,
           firstMapped: (survey?.wasMapped ?? b.wasMapped) == false,
         );
+    return DetailFacts(
+      title: tr('Estimated cartographics payout'),
+      facts: [
+        if (scan != null) (tr('Scan value'), _credits(scan)),
+        if (mapping != null && scan != null)
+          (tr('Scan + efficient mapping'), _credits(scan + mapping)),
+      ],
+    );
+  }
+
+  List<Widget> _bodyFacts(BuildContext context) {
+    final theme = Theme.of(context);
+    final b = widget.body!;
+    final survey = widget.survey;
+    final hasGeology = survey != null && survey.hasGeology;
     final status = [
       if (b.isMainStar) tr('Arrival star'),
       if (b.wasDiscovered == false) tr('First discovered by you'),
@@ -1471,7 +1508,7 @@ class _BodyCardState extends State<_BodyCard> {
     return [
       if (b.subType case final type?)
         Text(bodyTypeLabel(type), style: theme.textTheme.bodyMedium),
-      if (status.isNotEmpty)
+      if (widget.showSurveyProgress && status.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 5),
           child: Text(
@@ -1480,14 +1517,7 @@ class _BodyCardState extends State<_BodyCard> {
           ),
         ),
       ?widget.surfaceDetails,
-      DetailFacts(
-        title: tr('Estimated cartographics payout'),
-        facts: [
-          if (scan != null) (tr('Scan value'), _credits(scan)),
-          if (mapping != null && scan != null)
-            (tr('Scan + efficient mapping'), _credits(scan + mapping)),
-        ],
-      ),
+      if (widget.showSurveyProgress) _payout(b, survey),
       if (survey != null && survey.bio > 0) ...[
         DetailHeading(tr('Biological signals')),
         BioSignalDetails(body: survey, inlineStatus: true),
@@ -1616,20 +1646,6 @@ Future<void> _deleteBody(
     ).showSnackBar(SnackBar(content: Text(tr('Could not delete the body.'))));
   }
 }
-
-List<(String, String)> _ringFacts(BodyRing ring, {String? reserveLevel}) => [
-  if (ring.type case final type?) (tr('Type'), tr(type)),
-  if (reserveLevel != null) (tr('Resource reserves'), tr(reserveLevel)),
-  if (ring.mapped case final mapped?)
-    (tr('Mapping status'), mapped ? tr('Mapped') : tr('Not mapped')),
-  if (ring.massMt case final mass?) (tr('Mass'), '${_number(mass)} Mt'),
-  if (ring.innerRadiusKm case final radius?)
-    (tr('Inner radius'), '${_number(radius)} km'),
-  if (ring.outerRadiusKm case final radius?)
-    (tr('Outer radius'), '${_number(radius)} km'),
-  if (ring.isBelt && ring.hasDimensions)
-    (tr('Width'), '${_number(ring.outerRadiusKm! - ring.innerRadiusKm!)} km'),
-];
 
 class _ExpandableFact extends StatefulWidget {
   const _ExpandableFact(

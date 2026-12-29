@@ -1,5 +1,10 @@
 /// The German texts for colonisation.
 const Map<String, String> deColonisation = {
+  'Construction points': 'Baupunkte',
+  'Build cost': 'Baukosten',
+  'Yield': 'Ertrag',
+  'Facilities without a known tier are excluded.': 'Anlagen ohne bekannte Stufe fehlen in der Rechnung.',
+  'Port costs assume ascending MarketIDs, then plan order.': 'Hafenkosten gehen von aufsteigenden MarketIDs aus, danach von der Planungsreihenfolge.',
   'Planned facilities': 'Geplante Anlagen',
   'Edit build slots': 'Bauplätze bearbeiten',
   'Orbital slots': 'Bauplätze im Orbit',

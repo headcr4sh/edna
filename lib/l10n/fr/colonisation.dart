@@ -1,5 +1,10 @@
 /// The French texts for colonisation.
 const Map<String, String> frColonisation = {
+  'Construction points': 'Points de construction',
+  'Build cost': 'Coût de construction',
+  'Yield': 'Points attribués',
+  'Facilities without a known tier are excluded.': 'Les installations de niveau inconnu sont exclues.',
+  'Port costs assume ascending MarketIDs, then plan order.': 'Le coût des ports suppose des MarketID croissants, puis l’ordre de planification.',
   'Planned facilities': 'Installations prévues',
   'Edit build slots': 'Modifier les emplacements de construction',
   'Orbital slots': 'Emplacements en orbite',
