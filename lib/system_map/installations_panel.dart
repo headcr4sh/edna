@@ -18,6 +18,7 @@ class InstallationsPanel extends StatelessWidget {
     required this.carriers,
     this.sites = const [],
     required this.manageColony,
+    this.demolitions = const {},
     this.hovered,
     this.onHover,
     this.onDragging,
@@ -34,6 +35,7 @@ class InstallationsPanel extends StatelessWidget {
   final List<MapCarrier> carriers;
   final List<ConstructionDepot> sites;
   final bool manageColony;
+  final Set<int> demolitions;
   final int? hovered;
   final void Function(int, bool)? onHover;
   final ValueChanged<bool>? onDragging;
@@ -105,13 +107,18 @@ class InstallationsPanel extends StatelessWidget {
                 for (final site in sites)
                   _FacilityRow(
                     key: ValueKey(('site', site.marketId)),
-                    drag: FacilityDrag(key, site: site),
+                    drag: FacilityDrag(
+                      key,
+                      site: site,
+                      demolition: demolitions.contains(site.marketId),
+                    ),
                     onDragging: onDragging,
                     name: site.siteName ?? tr(site.siteType),
                     warnings: siteWarnings(site, manageColony: manageColony),
                     icon: StationGlyph.site(
                       site,
                       size: 20,
+                      demolition: demolitions.contains(site.marketId),
                       tint:
                           selectedSite == site.marketId ||
                               hovered == site.marketId
@@ -153,6 +160,7 @@ class InstallationsPanel extends StatelessWidget {
     List<SystemStation> existing,
   ) {
     final planned = station.planId != null;
+    final demolition = demolitions.contains(station.marketId);
     final parent = station.parentId;
     final active = selected?.marketId == station.marketId;
     final over =
@@ -161,7 +169,7 @@ class InstallationsPanel extends StatelessWidget {
             parent != null &&
             BodyDetailsOverlay.isBodyActive(context, parent);
     return _FacilityRow(
-      drag: FacilityDrag(key, station: station),
+      drag: FacilityDrag(key, station: station, demolition: demolition),
       onDragging: planned ? null : onDragging,
       name: station.name,
       warnings: planned
@@ -172,6 +180,7 @@ class InstallationsPanel extends StatelessWidget {
       icon: StationGlyph(
         station,
         size: 20,
+        demolition: demolition,
         tint: active || over ? Colors.white : null,
       ),
       selected: active,

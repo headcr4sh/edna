@@ -19,13 +19,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 ConstructionDepot _site({
+  final int marketId = 7,
   final String system = 'Col 285 Sector PT-Q c5-24',
   final bool complete = false,
   final int? systemAddress,
   final int? parentId,
 }) => ConstructionDepot(
   plan: FacilityData(parentId: parentId),
-  marketId: 7,
+  marketId: marketId,
   systemAddress: systemAddress,
   updated: DateTime.utc(2025, 4, 11, 8),
   station: 'Orbital Construction Site: Founders Rest',
@@ -123,6 +124,52 @@ void main() {
     await select('Current');
     expect(find.text('None'), findsOneWidget);
   });
+
+  testWidgets(
+    'demolition excludes demand from shopping and market search across systems',
+    (tester) async {
+      final session = SessionStorage();
+      final original = session.colonisation;
+      addTearDown(() {
+        session.colonisation = original;
+        EdnaAppSettings().shoppingSystem = 'current';
+      });
+      final sites = [_site(system: 'Sol'), _site(system: 'Vega', marketId: 8)];
+      Future<void> show(Set<int> demolitions) async {
+        session.colonisation = ColonisationState(
+          depots: sites,
+          demolitions: demolitions,
+        );
+        await tester.pumpWidget(
+          _host(
+            SystemShoppingPanel(
+              system: 'Sol',
+              colonies: session.colonisation,
+              supplies: session.constructionSupplies,
+              onClose: () {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      int? need() => tester
+          .widget<MarketSearchButton>(find.byType(MarketSearchButton))
+          .needs['water']
+          ?.quantity;
+      await show({});
+      expect(need(), 100);
+      await show({7});
+      expect(find.text('None'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.arrow_drop_down));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('All').last);
+      await tester.pumpAndSettle();
+      expect(need(), 100);
+      await show({});
+      expect(need(), 200);
+    },
+  );
 
   testWidgets('empty shopping panel fits both short and long system choices', (
     tester,
@@ -372,5 +419,19 @@ void main() {
     expect(session.constructionShoppingList(), isEmpty);
     showMarket(43, 'DEF-456');
     expect(session.constructionShoppingList().single.need, 3600);
+    session.colonisation = ColonisationState(
+      depots: [_site(), _site(marketId: 8)],
+      demolitions: const {7},
+    );
+    expect(session.constructionShoppingList().single.need, 3600);
+    expect(
+      session.constructionSupplies.allocate(session.colonisation.depots).keys,
+      [8],
+    );
+    session.colonisation = ColonisationState(
+      depots: [_site()],
+      demolitions: const {7},
+    );
+    expect(session.constructionShoppingList(), isEmpty);
   });
 }

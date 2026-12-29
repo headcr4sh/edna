@@ -27,15 +27,32 @@ final class ColonyProjection {
     ColonyPlan plan, {
     required this.simulateCompletion,
   }) {
+    // Catalogue and private plan updates can arrive in either order.
+    demolitions = plan.demolitions.isEmpty
+        ? const {}
+        : plan.demolitions.difference({
+            for (final s in actual.stations)
+              if (s.primaryPort) s.marketId,
+            for (final s in sites)
+              if (s.primaryPort) s.marketId,
+          });
     final names = <String>{};
+    final existing = <int, BuildSlots>{};
     void count(SystemStation station) {
       names.add(station.name.trim().toLowerCase());
       final id = station.parentId;
       if (id == null) return;
-      final used = occupied[id] ?? _empty;
-      occupied[id] = station.surface
-          ? (orbit: used.orbit, surface: used.surface + 1)
-          : (orbit: used.orbit + 1, surface: used.surface);
+      void occupy(Map<int, BuildSlots> slots) {
+        final used = slots[id] ?? _empty;
+        slots[id] = station.surface
+            ? (orbit: used.orbit, surface: used.surface + 1)
+            : (orbit: used.orbit + 1, surface: used.surface);
+      }
+
+      // Real facilities prove their slots exist, even if the estimate was low.
+      if (station.planId == null) occupy(existing);
+      // Replacements can be planned before switching on the simulation.
+      if (!demolitions.contains(station.marketId)) occupy(occupied);
     }
 
     actual.stations.forEach(count);
@@ -67,7 +84,9 @@ final class ColonyProjection {
       count(station);
       proposals.add(station);
     }
-    points = ConstructionPoints(actual.stations, pending, proposals, {
+    final built = retained(actual.stations);
+    final construction = retained(pending);
+    points = ConstructionPoints(built, construction, proposals, {
       for (final site in sites)
         if (site.complete) site.marketId,
     }, simulate: simulateCompletion);
@@ -76,30 +95,47 @@ final class ColonyProjection {
         ? actual
         : actual.withStations([...actual.stations, ...proposals]);
     calculated = simulateCompletion
-        ? actual.withStations([...actual.stations, ...pending, ...proposals])
+        ? actual.withStations([
+            ...built,
+            ...construction,
+            ...proposals,
+          ], simulated: true)
         : actual;
     for (final body in actual.bodies.where(canParentFacility)) {
       final id = body.id!;
       final used = occupied[id] ?? _empty;
+      final known = existing[id] ?? _empty;
       final slots = plan.slots[id];
+      final capacity = slots ?? predictBuildSlots(body);
+      final orbit = math.max(known.orbit, capacity.orbit);
+      final surface = math.max(known.surface, capacity.surface);
       if (slots == null) {
-        final estimate = predictBuildSlots(body);
         missing[id] = (
-          orbit: math.max(used.orbit, estimate.orbit),
-          surface: math.max(used.surface, estimate.surface),
+          orbit: math.max(used.orbit, orbit),
+          surface: math.max(used.surface, surface),
         );
         continue;
       }
       free[id] = (
-        orbit: math.max(0, slots.orbit - used.orbit),
+        orbit: math.max(0, orbit - used.orbit),
         surface: body.landable == true
-            ? math.max(0, slots.surface - used.surface)
+            ? math.max(0, surface - used.surface)
             : 0,
       );
     }
   }
 
   final bool simulateCompletion;
+  late final Set<int> demolitions;
+
+  bool excludes(int marketId) =>
+      simulateCompletion && demolitions.contains(marketId);
+
+  List<SystemStation> retained(List<SystemStation> facilities) =>
+      simulateCompletion && demolitions.isNotEmpty
+      ? facilities.where((s) => !excludes(s.marketId)).toList()
+      : facilities;
+
   final pending = <SystemStation>[];
   final proposals = <SystemStation>[];
   final SystemMap actual;
@@ -332,6 +368,14 @@ class ColonyPlannerState extends State<ColonyPlanner> {
     if (body != null && plan != null) {
       unawaited(editPlan(body, plan.surface, existing: plan));
     }
+  }
+
+  Future<void> setDemolition(int marketId, bool planned) async {
+    if (!_enabled) return;
+    await _request(
+      ColonyPlan.demolish(_address!, marketId, planned),
+      edit: true,
+    );
   }
 
   Future<void> delete(SystemStation station) async {

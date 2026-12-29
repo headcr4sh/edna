@@ -20,11 +20,16 @@ class ConstructionSupplies {
     required this.hold,
     required this.carrier,
     required this.market,
+    this.demolitions = const {},
   });
 
   final Map<String, int> hold;
   final Map<String, int>? carrier;
   final List<MarketItem> market;
+  final Set<int> demolitions;
+
+  bool _needsDeliveries(ConstructionDepot site) =>
+      site.active && site.enabled && !demolitions.contains(site.marketId);
 
   int toBuy(ConstructionResource item) =>
       (item.remaining - (hold[item.symbol] ?? 0) - (carrier?[item.symbol] ?? 0))
@@ -42,7 +47,7 @@ class ConstructionSupplies {
   List<ConstructionResource> systemDemand(Iterable<ConstructionDepot> sites) {
     final totals = <String, ConstructionResource>{};
     for (final site in sites) {
-      if (!site.active || !site.enabled) continue;
+      if (!_needsDeliveries(site)) continue;
       for (final item in site.resources) {
         final previous = totals[item.symbol];
         totals[item.symbol] = ConstructionResource(
@@ -69,7 +74,7 @@ class ConstructionSupplies {
     final fleet = {...?carrier};
     final assigned = <int, ConstructionSiteCargo>{};
     for (final depot in depots) {
-      if (!depot.active || !depot.enabled) continue;
+      if (!_needsDeliveries(depot)) continue;
       final siteCargo = assigned[depot.marketId] = {};
       for (final resource in depot.resources) {
         final symbol = resource.symbol;
@@ -100,6 +105,7 @@ class ConstructionSupplies {
     };
     final needed = <String, ConstructionShoppingLine>{};
     for (final depot in depots) {
+      if (!_needsDeliveries(depot)) continue;
       final assigned = cargo[depot.marketId];
       if (assigned == null) continue;
       for (final resource in depot.resources) {

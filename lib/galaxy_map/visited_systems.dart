@@ -131,7 +131,7 @@ class VisitedSystems {
 
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
-  static const _schemaVersion = 16;
+  static const _schemaVersion = 17;
 
   final File Function() _file;
   final bool _startup;
@@ -189,6 +189,7 @@ class VisitedSystems {
     );
     if (params.containsKey('facility') ||
         params.containsKey('delete') ||
+        params.containsKey('demolition') ||
         params.containsKey('slots')) {
       cellChanges.publishScans({address});
     }
@@ -820,7 +821,9 @@ class VisitedSystems {
       }
       final state = saved?.tracker.state ?? const ColonisationState();
       final systems = await db.rawQuery(
-        'SELECT system_address FROM colony WHERE commander_id='
+        'SELECT system_address, market_id FROM colony '
+        'LEFT JOIN planned_demolition USING (commander_id, system_address) '
+        'WHERE commander_id='
         '(SELECT id FROM commander WHERE fid=?)',
         [fid],
       );
@@ -830,6 +833,10 @@ class VisitedSystems {
         removed: state.removed,
         ownedSystems: {
           for (final row in systems) row['system_address'].toString(),
+        },
+        demolitions: {
+          for (final row in systems)
+            if (row['market_id'] case final int market) market,
         },
       );
       return 0;
@@ -856,6 +863,7 @@ class VisitedSystems {
           txn,
           market,
           fields,
+          fid,
           saved?.tracker,
         );
         if (saved != null && !identical(before, saved.tracker.state)) {
@@ -1741,7 +1749,7 @@ class VisitedSystems {
               }
               await db.delete('journal_read');
             }
-            if (from < 16) await PlanStore.create(db);
+            if (from < 17) await PlanStore.create(db);
           },
           onOpen: (db) async {
             if (rebuilt) {
@@ -1787,6 +1795,7 @@ class VisitedSystems {
       'spansh_catalogue',
       'spansh_resume',
       'galaxy_fleet',
+      'planned_demolition',
       'planned_facility',
       'colony_slots',
       'construction_site',

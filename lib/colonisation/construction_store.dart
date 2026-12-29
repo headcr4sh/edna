@@ -106,6 +106,18 @@ abstract final class ConstructionStore {
       [commander, jsonEncode(header)],
     );
     execute('DELETE FROM construction_site WHERE commander_id=?', [commander]);
+    final ineligible = [
+      ...tracker.state.removed.keys,
+      for (final site in tracker.state.depots)
+        if (site.failed || site.primaryPort) site.marketId,
+    ];
+    if (ineligible.isNotEmpty) {
+      execute(
+        'DELETE FROM planned_demolition WHERE commander_id=? '
+        'AND market_id IN (SELECT value FROM json_each(?))',
+        [commander, jsonEncode(ineligible)],
+      );
+    }
     for (final (i, s) in tracker.state.depots.indexed) {
       final payload = s.toJson()
         ..removeWhere(
@@ -188,6 +200,9 @@ abstract final class ConstructionStore {
         site = ships.single;
       }
       if (site == null) continue;
+      if (site.primaryPort && !await _canPromote(txn, visit.address, station)) {
+        continue;
+      }
       _save(
         txn,
         visit.address,
@@ -204,10 +219,48 @@ abstract final class ConstructionStore {
         ),
         station.primaryPort || site.primaryPort,
       );
-      tracker.transferred(site.marketId);
+      _transfer(txn, tracker, visit.fid, site, station);
       changed.add(visit.fid);
+      changedScans.add(visit.address);
       await txn.flush();
     }
+  }
+
+  // Only the current owner's plan can block a primary designation. An old
+  // owner's private plans may still exist after the claim changed hands.
+  static Future<bool> _canPromote(
+    JournalWriter txn,
+    int address,
+    SystemStation station,
+  ) async =>
+      station.primaryPort ||
+      (await txn.query(
+        'SELECT 1 FROM planned_demolition JOIN colony USING (commander_id,system_address) '
+        'WHERE system_address=? AND market_id=?',
+        [address, station.marketId],
+      )).isEmpty;
+
+  // The station replacing a depot has its own market ID.
+  static void _transfer(
+    JournalWriter txn,
+    ColonisationTracker tracker,
+    String fid,
+    ConstructionDepot depot,
+    SystemStation station,
+  ) {
+    if (station.primaryPort || depot.primaryPort) {
+      txn.execute('DELETE FROM planned_demolition WHERE market_id=?', [
+        depot.marketId,
+      ]);
+    } else {
+      txn.execute(
+        'UPDATE OR REPLACE planned_demolition SET market_id=? '
+        'WHERE commander_id=(SELECT id FROM commander WHERE fid=?) '
+        'AND system_address=? AND market_id=?',
+        [station.marketId, fid, depot.systemAddress, depot.marketId],
+      );
+    }
+    tracker.transferred(depot.marketId);
   }
 
   // Match against the state after the journal batch, not individual historical
@@ -300,6 +353,7 @@ abstract final class ConstructionStore {
       }
     }
     if (primary) {
+      txn.execute('DELETE FROM planned_demolition WHERE market_id=?', [market]);
       txn.execute(
         'UPDATE station_details SET primary_port=0 WHERE system_address=? AND primary_port=1',
         [address],
@@ -332,6 +386,7 @@ abstract final class ConstructionStore {
     JournalWriter txn,
     int market,
     Map<String, Object?> fields,
+    String? fid,
     ColonisationTracker? tracker,
   ) async {
     final row = (await txn.query(
@@ -364,7 +419,10 @@ abstract final class ConstructionStore {
           })
         : stored;
     final primary = fields['primary'] as bool? ?? station.primaryPort;
-    if (primary && !station.port) return null;
+    if (primary &&
+        (!station.port || !await _canPromote(txn, address, station))) {
+      return null;
+    }
     var data = FacilityData(
       type: station.resolvedType,
       subtype: fields.containsKey('subtype')
@@ -383,7 +441,7 @@ abstract final class ConstructionStore {
       final tie = station.linkTie(stations, data.parentId, primary: primary);
       if (tie == null || tie.automatic) return null;
     }
-    if (primary && tracker != null) {
+    if (primary && tracker != null && fid != null) {
       final ships = tracker.state.depots
           .where(
             (s) => s.complete && s.primaryPort && s.systemAddress == address,
@@ -392,7 +450,7 @@ abstract final class ConstructionStore {
       if (ships.length == 1) {
         final ship = ships.single;
         data = _fillGaps(data, ship.plan);
-        tracker.transferred(ship.marketId);
+        _transfer(txn, tracker, fid, ship, station);
       }
     }
     if (changed) {

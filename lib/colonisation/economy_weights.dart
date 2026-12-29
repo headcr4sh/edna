@@ -87,7 +87,7 @@ class EconomyWeights {
   }
 
   final SystemStation? planned;
-  bool get simulating => map.stations.any((s) => s.projected);
+  bool get simulating => map.simulated;
 
   void _calculate(SystemStation station) {
     final id = station.parentId;

@@ -1,5 +1,7 @@
 /// French texts, see `tr`: the sections and pages of the navigation.
 const Map<String, String> frNavigation = {
+  'Plan demolition': 'Planifier la démolition',
+  'Cancel demolition': 'Annuler la démolition',
   'Simulate completion': 'Simuler l’achèvement',
   'Simulation': 'Simulation',
   'Planned facility': 'Installation prévue',

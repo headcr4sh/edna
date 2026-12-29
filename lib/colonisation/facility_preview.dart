@@ -1,6 +1,7 @@
 import 'package:edna/colonisation/colony_planner.dart';
 import 'package:edna/colonisation/construction_points.dart';
 import 'package:edna/colonisation/economy_weights.dart';
+import 'package:edna/colonisation/facility_data.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/system_map/body_details.dart';
 import 'package:edna/system_map/system_body.dart';
@@ -80,9 +81,11 @@ class FacilityPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final map = projection?.actual ?? fallback;
+    final excluded = projection?.excludes(draft.marketId) == true;
     List<SystemStation> replace(List<SystemStation> group, bool belongs) {
-      if (!belongs) return group;
-      final result = [...group];
+      final retained = projection?.retained(group) ?? group;
+      if (!belongs || excluded) return retained;
+      final result = [...retained];
       final index = result.indexWhere((s) => s.marketId == draft.marketId);
       if (index < 0) {
         result.add(draft);
@@ -130,8 +133,8 @@ class FacilityPreview extends StatelessWidget {
             )
           else
             s,
-    ]);
-    final weights = EconomyWeights(network, draft);
+    ], simulated: draft.projected || projection?.simulateCompletion == true);
+    final weights = excluded ? null : EconomyWeights(network, draft);
     final pad = (draft.large ?? 0) > 0
         ? 'L'
         : (draft.medium ?? 0) > 0
@@ -146,18 +149,24 @@ class FacilityPreview extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        ...facilityPointRows(points),
+        ...facilityPointRows(
+          points,
+          fallbackTier: facilityTier(draft.resolvedType, draft.subtype),
+          excluded: excluded,
+        ),
         if (pad != null) DetailRow(tr('Landing pads'), pad),
-        if (weights.primaryEconomy case final key?)
+        if (weights?.primaryEconomy case final key?)
           DetailRow(tr('Economy'), economy(key)),
-        StationContributions(draft),
-        ...stationLinkRows(weights.outgoing),
-        ...stationLinkRows(weights.incoming, incoming: true),
-        if (weights.incoming.isEmpty && weights.outgoing.isEmpty)
-          DetailRow(
-            tr('Trade links'),
-            tr(draft.parentId == null || points == null ? 'Unknown' : 'None'),
-          ),
+        if (weights != null) ...[
+          StationContributions(draft),
+          ...stationLinkRows(weights.outgoing),
+          ...stationLinkRows(weights.incoming, incoming: true),
+          if (weights.incoming.isEmpty && weights.outgoing.isEmpty)
+            DetailRow(
+              tr('Trade links'),
+              tr(draft.parentId == null || points == null ? 'Unknown' : 'None'),
+            ),
+        ],
       ],
     );
   }

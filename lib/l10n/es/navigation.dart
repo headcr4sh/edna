@@ -1,5 +1,7 @@
 /// Spanish texts, see `tr`: the sections and pages of the navigation.
 const Map<String, String> esNavigation = {
+  'Plan demolition': 'Planificar demolición',
+  'Cancel demolition': 'Cancelar demolición',
   'Simulate completion': 'Simular finalización',
   'Simulation': 'Simulación',
   'Planned facility': 'Instalación prevista',

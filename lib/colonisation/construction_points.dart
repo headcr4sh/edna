@@ -118,18 +118,23 @@ class ConstructionBalance extends StatelessWidget {
   );
 }
 
-List<Widget> facilityPointRows(FacilityPoints? points, {int? fallbackTier}) => [
+List<Widget> facilityPointRows(
+  FacilityPoints? points, {
+  int? fallbackTier,
+  bool excluded = false,
+}) => [
   DetailRow(
     tr('Tier'),
     (points?.tier ?? fallbackTier)?.toString() ?? tr('Unknown'),
   ),
-  DetailRow(
-    tr('Construction points'),
-    points == null ? tr('Unknown') : '0',
-    valueWidget: points != null && (points.cost > 0 || points.yieldPoints > 0)
-        ? FacilityPointChange(points)
-        : null,
-  ),
+  if (!excluded)
+    DetailRow(
+      tr('Construction points'),
+      points == null ? tr('Unknown') : '0',
+      valueWidget: points != null && (points.cost > 0 || points.yieldPoints > 0)
+          ? FacilityPointChange(points)
+          : null,
+    ),
 ];
 
 class FacilityPointChange extends StatelessWidget {

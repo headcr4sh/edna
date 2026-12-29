@@ -42,11 +42,18 @@ final class PlannedFacility {
 /// The active commander's plan for one claimed system. Slot counts are
 /// totals. Occupancy is derived from the current station and site lists.
 final class ColonyPlan {
-  const ColonyPlan({this.slots = const {}, this.facilities = const []});
+  const ColonyPlan({
+    this.slots = const {},
+    this.facilities = const [],
+    this.demolitions = const {},
+  });
 
   static const maxSlots = 99;
   final Map<int, BuildSlots> slots;
   final List<PlannedFacility> facilities;
+
+  /// Market IDs of existing stations and construction sites to remove in the plan.
+  final Set<int> demolitions;
 
   static Map<String, int> _counts(int body, BuildSlots counts) => {
     'bodyId': body,
@@ -57,6 +64,7 @@ final class ColonyPlan {
   Map<String, Object?> toJson() => {
     'slots': [for (final e in slots.entries) _counts(e.key, e.value)],
     'facilities': [for (final p in facilities) p.toJson()],
+    'demolitions': demolitions.toList(),
   };
 
   factory ColonyPlan.fromJson(Map<Object?, Object?> data) => ColonyPlan(
@@ -74,6 +82,9 @@ final class ColonyPlan {
               .cast<Map<Object?, Object?>>())
         PlannedFacility.fromJson(row),
     ],
+    demolitions:
+        (data['demolitions'] as List<Object?>?)?.cast<int>().toSet() ??
+        const {},
   );
 
   static Future<ColonyPlan> _request(Map<String, Object?> params) async =>
@@ -99,6 +110,16 @@ final class ColonyPlan {
 
   static Future<ColonyPlan> delete(Object address, int id) =>
       _request({'address': address, 'delete': id});
+
+  static Future<ColonyPlan> demolish(
+    Object address,
+    int marketId,
+    bool planned,
+  ) => _request({
+    'address': address,
+    'demolition': marketId,
+    'planned': planned,
+  });
 
   static Future<ColonyPlan> setSlots(
     Object address,

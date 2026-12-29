@@ -374,6 +374,7 @@ final class ColonisationState {
   const ColonisationState({
     this.claim,
     this.ownedSystems = const {},
+    this.demolitions = const {},
     this.depots = const [],
     this.removed = const {},
   });
@@ -382,6 +383,9 @@ final class ColonisationState {
 
   /// Includes completed colonies. Keep addresses exact on web clients.
   final Set<String> ownedSystems;
+
+  /// Planned removals across the commander's colonies, for shared shopping lists.
+  final Set<int> demolitions;
 
   /// Construction sites in the player's cargo planning order.
   final List<ConstructionDepot> depots;
@@ -417,6 +421,7 @@ final class ColonisationState {
   Map<String, Object?> toJson({bool includeDepots = true}) => {
     if (claim != null) 'claim': claim!.toJson(),
     if (ownedSystems.isNotEmpty) 'ownedSystems': ownedSystems.toList(),
+    if (demolitions.isNotEmpty) 'demolitions': demolitions.toList(),
     if (includeDepots) 'depots': [for (final d in depots) d.toJson()],
     if (removed.isNotEmpty)
       'removed': {
@@ -434,6 +439,10 @@ final class ColonisationState {
       ownedSystems: {
         if (j['ownedSystems'] case final List<Object?> systems)
           ...systems.whereType<String>(),
+      },
+      demolitions: {
+        if (j['demolitions'] case final List<Object?> ids)
+          ...ids.whereType<int>(),
       },
       depots: [
         if (depots is List)

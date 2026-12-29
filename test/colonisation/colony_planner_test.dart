@@ -13,12 +13,15 @@ import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/status/survey_page.dart';
+import 'package:edna/system_map/station_glyph.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/system_map/system_info.dart';
 import 'package:edna/system_map/system_orbits.dart';
 import 'package:edna/system_map/system_station.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/detail_facts.dart';
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kSecondaryMouseButton;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -83,11 +86,15 @@ void main() {
   testWidgets(
     'preview replaces the draft and respects simulation for other facilities',
     (tester) async {
-      Future<void> preview(SystemStation draft, bool simulate) async {
+      Future<void> preview(
+        SystemStation draft,
+        bool simulate, {
+        Set<int> demolitions = const {},
+      }) async {
         final projection = ColonyProjection(
           map,
           [relay],
-          plan,
+          ColonyPlan(facilities: plan.facilities, demolitions: demolitions),
           simulateCompletion: simulate,
         );
         await tester.pumpWidget(
@@ -111,6 +118,12 @@ void main() {
       expect(find.text('INCOMING STRONG LINKS'), findsOneWidget);
       expect(find.text('+80%'), findsOneWidget);
       expect(find.text('+40%'), findsOneWidget);
+      await preview(port, true, demolitions: {relay.marketId});
+      expect(find.text('Bar One (Tourism)'), findsOneWidget);
+      expect(find.text('Relay One (High Tech)'), findsNothing);
+      await preview(port, true, demolitions: {port.marketId});
+      expect(find.text('Bar One (Tourism)'), findsNothing);
+      expect(find.text('INCOMING STRONG LINKS'), findsNothing);
       final moved = SystemStation.fromJson(
         {
           'name': proposal.name,
@@ -282,6 +295,62 @@ void main() {
     expect(relay.resources.single.provided, 25);
   });
 
+  test('a vacated slot can be reused once even with a low slot estimate', () {
+    for (final replace in [false, true]) {
+      final view = ColonyProjection(
+        map,
+        [relay],
+        ColonyPlan(
+          slots: const {0: (orbit: 1, surface: 0)},
+          facilities: [if (replace) proposal],
+          demolitions: {relay.marketId},
+        ),
+        simulateCompletion: false,
+      );
+      expect(view.free[0]?.orbit, replace ? 0 : 1);
+    }
+  });
+
+  test(
+    'demolition frees slots immediately but only changes simulated totals',
+    () {
+      final settlement = SystemStation.fromJson({
+        'market_id': 2,
+        'name': 'Surface',
+        'station_type': 'OnFootSettlement',
+        'parent_body_id': 1,
+        'subtype': 'Mining • Large',
+      });
+      final actual = map.withStations([port, settlement]);
+      final changes = ColonyPlan(slots: plan.slots, demolitions: {2, 55});
+      for (final simulate in [false, true]) {
+        final view = ColonyProjection(
+          actual,
+          [relay],
+          changes,
+          simulateCompletion: simulate,
+        );
+        expect(view.display.stations, [port, settlement]);
+        expect(view.pending.single.marketId, relay.marketId);
+        expect(view.takenNames, containsAll(['surface', 'relay one']));
+        expect(view.free[0]?.orbit, 3);
+        expect(view.free[1]?.surface, 2);
+        expect(
+          view.calculated.stations,
+          simulate ? [port] : [port, settlement],
+        );
+        expect(view.points.facilities.keys, simulate ? [1] : [1, 2, 55]);
+        expect(view.points.green, simulate ? -6 : -4);
+        expect(EconomyWeights(view.calculated, port).simulating, simulate);
+        expect(
+          EconomyWeights.connections(view.calculated, const []),
+          simulate ? isEmpty : hasLength(1),
+        );
+      }
+      expect(relay.missing.single.required, 100);
+    },
+  );
+
   test(
     'occupancy reconciles real and planned names while a refresh is pending',
     () {
@@ -341,6 +410,19 @@ void main() {
         expect(kind, DataKind.colonyPlan);
         expect(params['address'], '12');
         requests++;
+        if (params['demolition'] case final int id) {
+          final ids = {...current.demolitions};
+          if (params['planned'] == true) {
+            ids.add(id);
+          } else {
+            ids.remove(id);
+          }
+          current = ColonyPlan(
+            slots: current.slots,
+            facilities: current.facilities,
+            demolitions: ids,
+          );
+        }
         if (params['facility'] case final Map<String, Object?> f) {
           current = ColonyPlan(
             slots: plan.slots,
@@ -355,13 +437,20 @@ void main() {
         }
         return current.toJson();
       };
-      Future<void> show(bool owned) async {
+      Future<void> show(bool owned, {bool primary = false}) async {
         await tester.pumpWidget(
           MaterialApp(
             theme: EdnaTheme.darkTheme,
             home: Scaffold(
               body: SurveyView(
-                systemMap: map,
+                systemMap: primary
+                    ? map.withStations([
+                        SystemStation.fromJson({
+                          ...port.toJson(),
+                          'primary_port': 1,
+                        }),
+                      ])
+                    : map,
                 exploration: false,
                 colonising: true,
                 colonyOwned: owned,
@@ -415,6 +504,40 @@ void main() {
       await tap(mode);
       expect(settings.simulateCompletion, isTrue);
       expect(diagram().tradeLinks, hasLength(2));
+      Future<void> openMenu(Finder target) async {
+        await tester.tap(
+          target,
+          kind: PointerDeviceKind.mouse,
+          buttons: kSecondaryMouseButton,
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> demolition(Finder target, bool planned) async {
+        await openMenu(target);
+        await tap(find.text(planned ? 'Plan demolition' : 'Cancel demolition'));
+        expect(
+          tester
+              .widgetList<StationGlyph>(find.byType(StationGlyph))
+              .where((g) => g.demolition),
+          hasLength(planned ? 2 : 0),
+        );
+      }
+
+      await demolition(find.text('Relay One'), true);
+      expect(current.demolitions, {relay.marketId});
+      expect(diagram().tradeLinks, hasLength(1));
+      await demolition(find.text('Relay One'), false);
+      await demolition(find.byKey(const ValueKey('orbit-station-1')), true);
+      expect(current.demolitions, {port.marketId});
+      expect(diagram().tradeLinks, isEmpty);
+      await openMenu(find.text('Atlas'));
+      await tap(find.text('Edit'));
+      final primary = find.widgetWithText(CheckboxListTile, 'Primary port');
+      expect(tester.widget<CheckboxListTile>(primary).onChanged, isNull);
+      await tap(find.text('Cancel'));
+      await demolition(find.text('Atlas'), false);
+      expect(diagram().tradeLinks, hasLength(2));
       await tap(find.byKey(const ValueKey('system-info')));
       expect(tester.widget<ColonyStatsPanel>(panel).map.stations, hasLength(3));
       await tap(find.text('System score'));
@@ -448,7 +571,13 @@ void main() {
       await tap(find.text('Remove'));
       expect(current.facilities, isEmpty);
       expect(find.text('Another Bar'), findsNothing);
-      expect(requests, 3);
+      expect(requests, 7);
+      await show(true, primary: true);
+      await openMenu(find.text('Atlas'));
+      expect(find.text('Plan demolition'), findsNothing);
+      await tap(find.text('Edit').last);
+      expect(tester.widget<CheckboxListTile>(primary).onChanged, isNotNull);
+      await tap(find.text('Cancel'));
     },
   );
 }

@@ -809,6 +809,9 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
             ? carrier.name
             : carrier?.callsign);
     final planner = ColonyPlanner.of(context);
+    final marketId = station?.marketId ?? site?.marketId;
+    final demolition =
+        planner?.projection.demolitions.contains(marketId) == true;
     final items = <PopupMenuEntry<VoidCallback>>[
       if (focus != null)
         item(Icons.center_focus_strong, tr('Focus in Orrery'), focus),
@@ -866,6 +869,16 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
             tr('Rename'),
             () => _editStation(context, station, delete: false),
           ),
+        if (planner != null &&
+            marketId != null &&
+            station?.primaryPort != true &&
+            site?.primaryPort != true &&
+            (station != null || site?.active == true || demolition))
+          item(
+            demolition ? Icons.undo : Icons.close,
+            demolition ? tr('Cancel demolition') : tr('Plan demolition'),
+            () => planner.setDemolition(marketId, !demolition),
+          ),
         item(
           Icons.delete_outline,
           tr('Delete'),
@@ -909,7 +922,10 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
       final name = site.siteName ?? tr(site.siteType);
       return _BodyCard(
         bookmarks: _facilityBookmarks(null, site),
-        weights: widget.manageColony && site.plan.type != null
+        weights:
+            widget.manageColony &&
+                site.plan.type != null &&
+                projection?.excludes(site.marketId) != true
             ? EconomyWeights.forSite(model, site, widget.surveyBodies)
             : null,
         manageColony: widget.manageColony,
@@ -932,7 +948,8 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
         bodies: widget.map.bodies,
         editClassification: widget.editClassification,
         name: station.name,
-        weights: !widget.colonising
+        weights:
+            !widget.colonising || projection?.excludes(station.marketId) == true
             ? null
             : station.planId != null
             ? EconomyWeights.forPlan(model, station, widget.surveyBodies)
@@ -1941,7 +1958,7 @@ List<Widget> _economyFacts(
       ),
       for (final (_, row) in rows) row,
     ],
-    if (manageColony)
+    if (model != null)
       StationContributions(s, future: future, key: ValueKey(s.marketId)),
     if (weights != null) ...stationLinkRows(weights.outgoing, future: future),
   ];
@@ -2013,6 +2030,7 @@ List<Widget> _stationFacts(
       ...facilityPointRows(
         planner?.projection.points.facilities[s.marketId],
         fallbackTier: facilityTier(s.resolvedType, s.subtype),
+        excluded: planner?.projection.excludes(s.marketId) == true,
       ),
     DetailFacts(
       facts: [

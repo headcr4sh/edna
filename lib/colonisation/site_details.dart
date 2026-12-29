@@ -96,6 +96,7 @@ class SiteDetails extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final missing = site.missing;
+    final projection = ColonyPlanner.of(context)?.projection;
     final position = site.hasCoordinates ? site.position : null;
     final parent = bodies
         .where(
@@ -118,10 +119,9 @@ class SiteDetails extends StatelessWidget {
         ),
         if (manageColony)
           ...facilityPointRows(
-            ColonyPlanner.of(
-              context,
-            )?.projection.points.facilities[site.marketId],
+            projection?.points.facilities[site.marketId],
             fallbackTier: facilityTier(site.plan.type, site.plan.subtype),
+            excluded: projection?.excludes(site.marketId) == true,
           ),
         DetailFacts(
           facts: [

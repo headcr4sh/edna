@@ -219,6 +219,7 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
   Widget build(BuildContext context) {
     final map = widget.map;
     final projection = ColonyPlanner.of(context)?.projection;
+    final demolitions = projection?.demolitions ?? const <int>{};
     final links = widget.colonising
         ? EconomyWeights.connections(
             projection?.calculated ?? map,
@@ -440,6 +441,7 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
                         '${surface ? 'surface' : 'orbit'}-station-${station.marketId}',
                       ),
                       station: station,
+                      demolition: demolitions.contains(station.marketId),
                       linkReceiver:
                           widget.manageColony &&
                           station.receivesLinks(
@@ -471,6 +473,7 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
                         '${site.surface ? 'surface' : 'orbit'}-site-${site.marketId}',
                       ),
                       site: site,
+                      demolition: demolitions.contains(site.marketId),
                       selected: siteId == site.marketId,
                       hovered: _hovered == site.marketId,
                       onHover: (v) => _hover(site.marketId, v),
@@ -545,6 +548,7 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
                               onDragging: _orrery || !hasBodies ? null : _drag,
                               sites: widget.sites,
                               manageColony: widget.manageColony,
+                              demolitions: demolitions,
                               selectedSite: siteId,
                               onSite: selectSite,
                               stations: map.stations,

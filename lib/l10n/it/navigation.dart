@@ -1,5 +1,7 @@
 /// Italian texts, see `tr`: the sections and pages of the navigation.
 const Map<String, String> itNavigation = {
+  'Plan demolition': 'Pianifica demolizione',
+  'Cancel demolition': 'Annulla demolizione',
   'Simulate completion': 'Simula il completamento',
   'Simulation': 'Simulazione',
   'Planned facility': 'Struttura pianificata',

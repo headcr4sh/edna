@@ -24,6 +24,10 @@ abstract final class PlanStore {
       system_address INTEGER NOT NULL, parent_id INTEGER NOT NULL,
       name TEXT COLLATE NOCASE NOT NULL, type TEXT NOT NULL, subtype TEXT, layout TEXT,
       UNIQUE(system_address, commander_id, name))''');
+    await db.execute('''CREATE TABLE IF NOT EXISTS planned_demolition(
+      commander_id INTEGER NOT NULL REFERENCES commander(id),
+      system_address INTEGER NOT NULL, market_id INTEGER NOT NULL,
+      PRIMARY KEY(commander_id, system_address, market_id)) WITHOUT ROWID''');
   }
 
   static const _scope = 'commander_id=? AND system_address=?';
@@ -166,6 +170,29 @@ abstract final class PlanStore {
         where: '$_scope AND id=?',
         whereArgs: [...scope, id],
       );
+    } else if (params['demolition'] case final int market) {
+      if (params['planned'] as bool) {
+        // The station may have disappeared or become primary since the
+        // client opened its context menu.
+        final target = await db.rawQuery(
+          'SELECT 1 FROM (${StationStore.catalogue}) WHERE market_id=? '
+          'AND COALESCE(primary_port,0)=0 '
+          'UNION ALL SELECT 1 FROM construction_site WHERE $_scope AND market_id=? '
+          "AND primary_ship=0 AND completed=0 AND NOT COALESCE(json_extract(depot,'\$.failed'),0) LIMIT 1",
+          [address, market, ...scope, market],
+        );
+        if (target.isEmpty) throw StateError('Facility cannot be demolished');
+        await db.execute(
+          'INSERT OR IGNORE INTO planned_demolition(commander_id,system_address,market_id) VALUES (?,?,?)',
+          [...scope, market],
+        );
+      } else {
+        await db.delete(
+          'planned_demolition',
+          where: '$_scope AND market_id=?',
+          whereArgs: [...scope, market],
+        );
+      }
     }
 
     return ColonyPlan.fromJson({
@@ -177,6 +204,13 @@ abstract final class PlanStore {
         'SELECT $_columns FROM planned_facility WHERE $_scope ORDER BY id',
         scope,
       ),
+      'demolitions': [
+        for (final row in await db.rawQuery(
+          'SELECT market_id FROM planned_demolition WHERE $_scope',
+          scope,
+        ))
+          row['market_id'],
+      ],
     });
   }
 

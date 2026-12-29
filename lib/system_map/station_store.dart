@@ -333,6 +333,7 @@ abstract final class StationStore {
     if (rows.isEmpty) return null;
     if (name == null) {
       await txn.execute(_clearReceiver, [market]);
+      await txn.execute(_clearDemolition, [market]);
     }
     await txn.execute(
       'INSERT OR REPLACE INTO station_edit (market_id, edited_at, name) '
@@ -377,6 +378,7 @@ abstract final class StationStore {
       final current = row['system_address'] as int;
       if (previous != null && previous != current) {
         // Discard data specific to the former system.
+        txn.execute(_clearDemolition, [market]);
         txn.execute('DELETE FROM station_details WHERE market_id=?', [market]);
         txn.execute('DELETE FROM station WHERE market_id=?', [market]);
         changed.add(previous);
@@ -409,6 +411,9 @@ abstract final class StationStore {
 
   static const _clearReceiver =
       'UPDATE station_details SET link_receiver=0 WHERE market_id=? AND link_receiver=1';
+
+  static const _clearDemolition =
+      'DELETE FROM planned_demolition WHERE market_id=?';
 
   static final _upsert =
       '''

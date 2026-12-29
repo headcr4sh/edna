@@ -216,7 +216,14 @@ Future<Object?> colonyPlan(int address, Map<String, Object?> params) async {
   final session = SessionStorage();
   final fid = session.cmdr?.fid;
   if (fid == null) throw StateError('No active commander');
-  final result = await VisitedSystems.instance.colonyPlan(fid, address, params);
+  final db = VisitedSystems.instance;
+  final result = await db.colonyPlan(fid, address, params);
+  if (params.containsKey('demolition')) {
+    final state = await db.colonisation(fid);
+    if (state != null && session.cmdr?.fid == fid) {
+      session.publishColonisation(state);
+    }
+  }
   if (session.cmdr?.fid != fid) throw StateError('Active commander changed');
   return result.toJson();
 }

@@ -70,6 +70,7 @@ void main() {
 
   Future<void> restoreSchema14(Database db) async {
     for (final table in const [
+      'planned_demolition',
       'planned_facility',
       'colony_slots',
       'system_details',
@@ -1071,6 +1072,139 @@ void main() {
       await expectLater(ColonyPlan.save(42, hub), throwsStateError);
     });
 
+    test('planned demolition follows a real depot to the new station', () async {
+      await visited.colonisation('F1', claim: (address: 42, claimed: true));
+      final file = log(first)
+        ..writeAsStringSync(
+          _commander('10:00:00Z') +
+              _line(
+                '10:01:00Z',
+                'Docked',
+                '$system,"MarketID":7,"StationName":"Planetary Construction Site: Shao Hub","StationType":"PlanetaryConstructionDepot"',
+              ) +
+              _line(
+                '10:02:00Z',
+                'ColonisationConstructionDepot',
+                ',"MarketID":7',
+              ),
+        );
+      await visited.importJournals(journal);
+      expect((await ColonyPlan.demolish(42, 7, true)).demolitions, {7});
+      final session = (await visited.colonisation('F1'))!;
+      expect(session.depots.single.active, isTrue);
+      expect(session.demolitions, {7});
+      expect(ColonisationState.tryFromJson(session.toJson()).demolitions, {7});
+      await ColonyPlan.demolish(42, 7, false);
+      expect((await visited.colonisation('F1'))!.demolitions, isEmpty);
+      await ColonyPlan.demolish(42, 7, true);
+      file.writeAsStringSync(
+        _line(
+              '10:03:00Z',
+              'ColonisationConstructionDepot',
+              ',"MarketID":7,"ConstructionComplete":true',
+            ) +
+            _line(
+              '10:04:00Z',
+              'Docked',
+              '$system,"MarketID":33,"StationName":"Shao Hub","StationType":"CraterPort"',
+            ),
+        mode: FileMode.append,
+      );
+      await visited.importJournals(journal);
+      expect((await ColonyPlan.load(42)).demolitions, {33});
+      await visited.readJournalsAgain(journal, onBytes: (_) {});
+      expect((await ColonyPlan.load(42)).demolitions, {33});
+      expect((await ColonyPlan.demolish(42, 33, false)).demolitions, isEmpty);
+      expect((await visited.scans(42, 'F1')).stations.single.marketId, 33);
+    });
+
+    test(
+      'primary ports and planned demolitions are mutually exclusive',
+      () async {
+        const ship =
+            r',"MarketID":7,"StationName":"$EXT_PANEL_ColonisationShip; Venture","StationType":"SpaceConstructionDepot"';
+        const port =
+            ',"MarketID":33,"StationName":"Atlas","StationType":"Orbis"';
+        final file = log(first)
+          ..writeAsStringSync(
+            _commander('10:00:00Z') +
+                _line('10:01:00Z', 'ColonisationSystemClaim', system) +
+                _line('10:02:00Z', 'Docked', system + ship) +
+                _line(
+                  '10:03:00Z',
+                  'ColonisationConstructionDepot',
+                  ',"MarketID":7',
+                ),
+          );
+        await visited.importJournals(journal);
+        final site = (await visited.colonisation('F1'))!.depots.single;
+        expect(site.active && site.primaryPort, isTrue);
+        await expectLater(ColonyPlan.demolish(42, 7, true), throwsStateError);
+
+        file.writeAsStringSync(
+          _line(
+                '10:04:00Z',
+                'ColonisationConstructionDepot',
+                ',"MarketID":7,"ConstructionComplete":true',
+              ) +
+              _line('10:05:00Z', 'DockingRequested', system + port),
+          mode: FileMode.append,
+        );
+        await visited.importJournals(journal);
+        await ColonyPlan.demolish(42, 33, true);
+        expect(
+          await visited.editFacility('F1', 33, {'primary': true}),
+          isFalse,
+        );
+        file.writeAsStringSync(
+          _line('10:06:00Z', 'Docked', system + port),
+          mode: FileMode.append,
+        );
+        await visited.importJournals(journal);
+        expect(
+          (await visited.scans(42, 'F1')).stations.single.primaryPort,
+          isFalse,
+        );
+        expect((await visited.colonisation('F1'))!.depots, hasLength(1));
+        expect((await ColonyPlan.load(42)).demolitions, {33});
+
+        await ColonyPlan.demolish(42, 33, false);
+        expect(await visited.editFacility('F1', 33, {'primary': true}), isTrue);
+        await expectLater(ColonyPlan.demolish(42, 33, true), throwsStateError);
+        expect((await ColonyPlan.load(42)).demolitions, isEmpty);
+        expect(
+          (await visited.scans(42, 'F1')).stations.single.primaryPort,
+          isTrue,
+        );
+      },
+    );
+
+    test('demolitions are private and scoped to existing facilities', () async {
+      await visited.colonisation('F1', claim: (address: 42, claimed: true));
+      await visited.colonisation('F1', claim: (address: 43, claimed: true));
+      log(first).writeAsStringSync(
+        _commander('10:00:00Z') +
+            _line(
+              '10:01:00Z',
+              'Docked',
+              '$system,"MarketID":33,"StationName":"Shao Hub","StationType":"CraterPort"',
+            ),
+      );
+      await visited.importJournals(journal);
+      await expectLater(ColonyPlan.demolish(43, 33, true), throwsStateError);
+      await ColonyPlan.demolish('42', 33, true);
+      await visited.close();
+      expect((await ColonyPlan.load(42)).demolitions, {33});
+      await visited.colonisation('F2', claim: (address: 42, claimed: true));
+      await expectLater(ColonyPlan.demolish(42, 33, false), throwsStateError);
+      expect((await visited.colonyPlan('F2', 42, {})).demolitions, isEmpty);
+      await visited.colonisation('F1', claim: (address: 42, claimed: true));
+      expect((await ColonyPlan.load(42)).demolitions, {33});
+      await visited.editStation(33, null);
+      expect((await ColonyPlan.load(42)).demolitions, isEmpty);
+      await expectLater(ColonyPlan.demolish(42, 33, true), throwsStateError);
+    });
+
     test(
       'a finished station cancels the plan even without a depot event',
       () async {
@@ -1109,29 +1243,42 @@ void main() {
       expect((await ColonyPlan.load(42)).facilities.single.name, hub.name);
     });
 
-    test('v15 adds empty plans without resetting the journal cursor', () async {
-      log(first).writeAsStringSync(
-        _commander('10:00:00Z') +
-            _line('10:01:00Z', 'ColonisationSystemClaim', system),
+    for (final version in [15, 16]) {
+      test(
+        'v$version upgrades plans without resetting the journal cursor',
+        () async {
+          log(first).writeAsStringSync(
+            _commander('10:00:00Z') +
+                _line('10:01:00Z', 'ColonisationSystemClaim', system),
+          );
+          await visited.importJournals(journal);
+          if (version == 16) await ColonyPlan.save(42, hub);
+          await visited.close();
+          final db = await raw();
+          final cursor = (await db.query('journal_read')).single;
+          await db.execute('DROP TABLE planned_demolition');
+          if (version < 16) {
+            await db.execute('DROP TABLE planned_facility');
+            await db.execute('DROP TABLE colony_slots');
+          }
+          await db.setVersion(version);
+          await db.close();
+          final plan = await ColonyPlan.load(42);
+          expect(plan.demolitions, isEmpty);
+          expect(plan.facilities.map((f) => f.name), [
+            if (version == 16) hub.name,
+          ]);
+          await visited.close();
+          final upgraded = await raw();
+          try {
+            expect(await upgraded.getVersion(), 17);
+            expect((await upgraded.query('journal_read')).single, cursor);
+          } finally {
+            await upgraded.close();
+          }
+        },
       );
-      await visited.importJournals(journal);
-      await visited.close();
-      final db = await raw();
-      final cursor = (await db.query('journal_read')).single;
-      await db.execute('DROP TABLE planned_facility');
-      await db.execute('DROP TABLE colony_slots');
-      await db.setVersion(15);
-      await db.close();
-      expect((await ColonyPlan.load(42)).facilities, isEmpty);
-      await visited.close();
-      final upgraded = await raw();
-      try {
-        expect(await upgraded.getVersion(), 16);
-        expect((await upgraded.query('journal_read')).single, cursor);
-      } finally {
-        await upgraded.close();
-      }
-    });
+    }
   });
 
   test('release clears only the matching claim, including on replay', () async {
@@ -1853,7 +2000,7 @@ void main() {
         await visited.close();
         final upgraded = await raw();
         try {
-          expect(await upgraded.getVersion(), 16);
+          expect(await upgraded.getVersion(), 17);
           expect(await upgraded.rawQuery(stationSchema), expected);
           expect(await upgraded.query('journal_read'), isEmpty);
         } finally {
@@ -1931,7 +2078,7 @@ void main() {
         final upgraded = await raw();
         try {
           expect(await upgraded.rawQuery('PRAGMA user_version'), [
-            {'user_version': 16},
+            {'user_version': 17},
           ]);
           expect(await upgraded.rawQuery(carrierSchema), created);
           expect(await upgraded.query('journal_read'), isEmpty);
@@ -1998,7 +2145,7 @@ void main() {
         expect(await columns(upgraded), created);
         expect(
           (await upgraded.rawQuery('PRAGMA user_version')).single.values.single,
-          16,
+          17,
         );
       } finally {
         await upgraded.close();

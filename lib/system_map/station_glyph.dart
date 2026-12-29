@@ -14,10 +14,20 @@ import 'package:material_ui/material_ui.dart';
 
 /// Navigation symbols for the installations list.
 class StationGlyph extends StatelessWidget {
-  const StationGlyph(this.station, {super.key, required this.size, this.tint})
-    : site = null;
-  const StationGlyph.site(this.site, {super.key, required this.size, this.tint})
-    : station = null;
+  const StationGlyph(
+    this.station, {
+    super.key,
+    required this.size,
+    this.tint,
+    this.demolition = false,
+  }) : site = null;
+  const StationGlyph.site(
+    this.site, {
+    super.key,
+    required this.size,
+    this.tint,
+    this.demolition = false,
+  }) : station = null;
 
   final SystemStation? station;
   final ConstructionDepot? site;
@@ -25,6 +35,7 @@ class StationGlyph extends StatelessWidget {
   static const plannedOpacity = .5;
   final Color? tint;
   final double size;
+  final bool demolition;
 
   IconData get _icon => switch (station?.resolvedType ?? site?.plan.type) {
     null when site != null => Icons.construction,
@@ -52,8 +63,11 @@ class StationGlyph extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final glyph = _glyph(context);
-    if (site?.paused != true) return glyph;
-    return CustomPaint(foregroundPainter: const _PauseBadge(), child: glyph);
+    if (!demolition && site?.paused != true) return glyph;
+    return CustomPaint(
+      foregroundPainter: _FacilityBadge(demolition),
+      child: glyph,
+    );
   }
 
   Widget _glyph(BuildContext context) {
@@ -86,14 +100,25 @@ class StationGlyph extends StatelessWidget {
   }
 }
 
-class _PauseBadge extends CustomPainter {
-  const _PauseBadge();
+class _FacilityBadge extends CustomPainter {
+  const _FacilityBadge(this.demolition);
+  final bool demolition;
 
   @override
   void paint(Canvas canvas, Size size) {
     final radius = size.shortestSide * .32;
     final center = size.bottomRight(Offset.zero) - Offset(radius, radius);
     canvas.drawCircle(center, radius, Paint()..color = Colors.black);
+    if (demolition) {
+      final pen = Paint()
+        ..color = EdnaTheme.danger
+        ..strokeWidth = radius * .4;
+      for (final dx in [-.5, .5]) {
+        final diagonal = Offset(dx * radius, radius * .5);
+        canvas.drawLine(center - diagonal, center + diagonal, pen);
+      }
+      return;
+    }
     final pen = Paint()..color = EdnaTheme.orange;
     for (final dx in [-.3, .3]) {
       canvas.drawRect(
@@ -108,7 +133,8 @@ class _PauseBadge extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_PauseBadge oldDelegate) => false;
+  bool shouldRepaint(_FacilityBadge oldDelegate) =>
+      oldDelegate.demolition != demolition;
 }
 
 /// The orbital installation in the navigation panel has four identical
@@ -156,10 +182,15 @@ class _InstallationPainter extends CustomPainter {
 
 /// The catalogue and its diagram share the system key, even without an address.
 class FacilityDrag {
-  const FacilityDrag(this.system, {this.station, this.site})
-    : assert((station == null) != (site == null));
+  const FacilityDrag(
+    this.system, {
+    this.station,
+    this.site,
+    this.demolition = false,
+  }) : assert((station == null) != (site == null));
 
   final Key? system;
+  final bool demolition;
   final SystemStation? station;
   final ConstructionDepot? site;
   int get marketId => station?.marketId ?? site!.marketId;
@@ -207,12 +238,14 @@ class FacilityMarker extends StatefulWidget {
     required this.selected,
     required this.hovered,
     this.linkReceiver = false,
+    this.demolition = false,
   }) : preview = null;
 
   FacilityMarker.preview(FacilityDrag drag, Color color)
     : pin = null,
       carrier = null,
       station = drag.station,
+      demolition = drag.demolition,
       site = drag.site,
       preview = color,
       onTap = null,
@@ -229,6 +262,7 @@ class FacilityMarker extends StatefulWidget {
   final ValueChanged<bool>? onHover;
   final bool selected, hovered;
   final bool linkReceiver;
+  final bool demolition;
   int get marketId => carrier?.marketId ?? station?.marketId ?? site!.marketId;
   int? get parentId =>
       pin?.spot.body.id ??
@@ -290,6 +324,7 @@ class FacilityMarker extends StatefulWidget {
     site?.plan.type,
     site != null,
     site?.paused == true,
+    demolition,
     hovered && !selected,
     selected,
     _spriteIcon,
@@ -390,9 +425,9 @@ class FacilityMarker extends StatefulWidget {
       painter.dispose();
     }
     canvas.restore();
-    if (site?.paused == true) {
+    if (demolition || site?.paused == true) {
       canvas.translate((span - side) / 2, (span - side) / 2);
-      const _PauseBadge().paint(canvas, Size.square(side));
+      _FacilityBadge(demolition).paint(canvas, Size.square(side));
     }
     final picture = recorder.endRecording();
     try {
@@ -451,6 +486,7 @@ class FacilityMarker extends StatefulWidget {
               child: StationGlyph(
                 station,
                 size: port ? 21 : iconSize,
+                demolition: demolition,
                 tint: hovered || selected ? Colors.white : color,
               ),
             ),
@@ -486,9 +522,15 @@ class FacilityMarker extends StatefulWidget {
                   ? StationGlyph(
                       station,
                       size: _outpost ? 14 : iconSize,
+                      demolition: demolition,
                       tint: color,
                     )
-                  : StationGlyph.site(site, size: 12, tint: color),
+                  : StationGlyph.site(
+                      site,
+                      size: 12,
+                      tint: color,
+                      demolition: demolition,
+                    ),
             ),
           ),
         ),

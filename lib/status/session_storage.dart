@@ -331,6 +331,7 @@ class SessionStorage with ChangeNotifier {
         ? owner.id == station.marketId
         : owner.callsign != null && owner.callsign == station.station;
     return ConstructionSupplies(
+      demolitions: colonisation.demolitions,
       hold: {
         for (final item in cargo?.items ?? const <CargoItem>[])
           if (item.forSale) item.symbol: item.count,

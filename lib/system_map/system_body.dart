@@ -814,6 +814,7 @@ final class SystemMap {
     this.allBodiesFound = false,
     this.bodies = const [],
     this.stations = const [],
+    this._simulated,
     this.edsm = EdsmStatus.unknown,
     this._sources,
   });
@@ -853,6 +854,11 @@ final class SystemMap {
   final bool allBodiesFound;
   final List<SystemBody> bodies;
   final List<SystemStation> stations;
+  final bool? _simulated;
+
+  /// A simulated colony may consist entirely of surviving real stations.
+  bool get simulated => _simulated ?? stations.any((s) => s.projected);
+
   final EdsmStatus edsm;
 
   // Clients can use different activities on the same live session. Keep the
@@ -862,7 +868,10 @@ final class SystemMap {
   SystemMap get journalOnly => _sources?.journal ?? this;
 
   /// A view-local projection. Keep the journal and EDSM sources untouched.
-  SystemMap withStations(List<SystemStation> facilities) => SystemMap(
+  SystemMap withStations(
+    List<SystemStation> facilities, {
+    bool simulated = false,
+  }) => SystemMap(
     name: name,
     address: address,
     addressKey: _addressKey,
@@ -873,6 +882,7 @@ final class SystemMap {
     allBodiesFound: allBodiesFound,
     bodies: bodies,
     stations: facilities,
+    simulated: simulated,
     edsm: edsm,
     sources: _sources,
   );

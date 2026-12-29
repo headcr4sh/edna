@@ -1,5 +1,7 @@
 /// German texts, see `tr`: the sections and pages of the navigation.
 const Map<String, String> deNavigation = {
+  'Plan demolition': 'Abriss planen',
+  'Cancel demolition': 'Abriss abbrechen',
   'Simulate completion': 'Fertigstellung simulieren',
   'Simulation': 'Simulation',
   'Planned facility': 'Geplante Einrichtung',

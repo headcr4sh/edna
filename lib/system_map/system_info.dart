@@ -245,7 +245,7 @@ class ColonyStatsPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final stats = ColonyStats(map.stations);
     return EdnaPanel(
-      title: map.stations.any((s) => s.projected)
+      title: map.simulated
           ? '${tr('Colony Stats')} · ${tr('Simulation')}'
           : tr('Colony Stats'),
       children: [

@@ -166,6 +166,7 @@ class FacilityEditButton extends StatelessWidget {
     final s = station;
     final d = site;
     final projection = ColonyPlanner.of(context)?.projection;
+    final demolition = projection?.demolitions.contains(s?.marketId) == true;
     var type = facilityType(s?.resolvedType ?? d?.plan.type);
     var category = facilityCategory(type);
     var subtype = s?.subtype ?? d?.plan.subtype;
@@ -296,7 +297,9 @@ class FacilityEditButton extends StatelessWidget {
                   contentPadding: EdgeInsets.zero,
                   title: Text(tr('Primary port')),
                   value: primary,
-                  onChanged: (v) => update(() => primary = v ?? false),
+                  onChanged: demolition
+                      ? null
+                      : (v) => update(() => primary = v ?? false),
                 ),
               if (tie != null && !tie.automatic)
                 CheckboxListTile(

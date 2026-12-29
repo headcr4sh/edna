@@ -247,6 +247,7 @@ final class OrreryRenderer {
           carrier: m.carrier,
           station: m.station,
           site: m.site,
+          demolition: m.demolition,
           onTap: null,
           onHover: null,
           selected: state.$1,
