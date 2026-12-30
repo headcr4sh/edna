@@ -10,6 +10,7 @@ import 'package:edna/carrier/fleet_carrier_snapshot.dart';
 import 'package:edna/carrier/fleet_carrier_store.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/colony_plan.dart';
+import 'package:edna/colonisation/construction_materials.dart';
 import 'package:edna/colonisation/construction_store.dart';
 import 'package:edna/colonisation/plan_store.dart';
 import 'package:edna/data/kept_json_file.dart';
@@ -131,7 +132,7 @@ class VisitedSystems {
 
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
-  static const _schemaVersion = 19;
+  static const _schemaVersion = 20;
 
   final File Function() _file;
   final bool _startup;
@@ -188,6 +189,7 @@ class VisitedSystems {
       (txn) => PlanStore.request(txn, fid, address, params),
     );
     if (params.containsKey('facility') ||
+        params.containsKey('pause') ||
         params.containsKey('delete') ||
         params.containsKey('demolition') ||
         (params.containsKey('blueprint') && params['blueprint'] != 'preview') ||
@@ -306,9 +308,11 @@ class VisitedSystems {
     final port = updates.sendPort;
     updates.cast<JournalByteProgress>().listen(onBytes);
     try {
-      final (added, friends) = await Isolate.run(
-        () => _replay(file, directory, port, importerVersion, fromStart),
-      );
+      final materials = ConstructionMaterials.current;
+      final (added, friends) = await Isolate.run(() {
+        ConstructionMaterials.current = materials;
+        return _replay(file, directory, port, importerVersion, fromStart);
+      });
       if (friends.isNotEmpty) onFriends?.call(friends);
       return added;
     } finally {
@@ -836,6 +840,7 @@ class VisitedSystems {
       result = ColonisationState(
         claim: state.claim,
         depots: state.depots,
+        plans: await PlanStore.shoppingPlans(db, fid),
         removed: state.removed,
         ownedSystems: {
           for (final row in systems) row['system_address'].toString(),
@@ -1767,7 +1772,10 @@ class VisitedSystems {
               }
               await db.delete('journal_read');
             }
-            if (from < 18) await PlanStore.create(db);
+            if (from < 20) {
+              await PlanStore.create(db);
+              await ConstructionStore.identifySites(db);
+            }
             if (from < 19) await StationStore.createCarrierNames(db);
           },
           onOpen: (db) async {

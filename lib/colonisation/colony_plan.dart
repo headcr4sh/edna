@@ -12,11 +12,14 @@ final class PlannedFacility {
     required this.type,
     this.subtype,
     this.layout,
+    this.paused = false,
+    this.primary = false,
   });
 
   final int id, parentId;
   final String name, type;
   final String? subtype, layout;
+  final bool paused, primary;
 
   bool get surface => isSurfaceFacility(type);
   FacilityData get plan => FacilityData(
@@ -26,7 +29,13 @@ final class PlannedFacility {
     parentId: parentId,
   );
 
-  Map<String, Object?> toJson() => {'id': id, 'name': name, ...plan.toJson()};
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    ...plan.toJson(),
+    if (paused) 'paused': true,
+    if (primary) 'primary': true,
+  };
 
   factory PlannedFacility.fromJson(Map<Object?, Object?> data) =>
       PlannedFacility(
@@ -36,6 +45,8 @@ final class PlannedFacility {
         type: data['type'] as String,
         subtype: data['subtype'] as String?,
         layout: data['layout'] as String?,
+        paused: data['paused'] == true || data['paused'] == 1,
+        primary: data['primary'] == true || data['primary_port'] == 1,
       );
 }
 
@@ -229,6 +240,9 @@ final class ColonyPlan {
 
   static Future<ColonyPlan> delete(Object address, int id) =>
       _request({'address': address, 'delete': id});
+
+  static Future<ColonyPlan> pause(Object address, int id, bool paused) =>
+      _request({'address': address, 'pause': id, 'paused': paused});
 
   static Future<ColonyPlan> demolish(
     Object address,

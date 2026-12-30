@@ -63,6 +63,7 @@ final class SystemStation {
   /// Only in the map projection. A negative key lets the existing renderer
   /// address a plan without assigning it a journal market or persisting one.
   final int? planId;
+  bool get paused => planId != null && _data['paused'] == true;
   final bool projected;
   final int marketId;
   final int? parentId;

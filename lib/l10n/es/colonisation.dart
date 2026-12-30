@@ -124,7 +124,7 @@ const Map<String, String> esColonisation = {
   'Colonisation': 'Colonización',
   'Colonies': 'Colonias',
   'Buy here': 'Comprar aquí',
-  'For all enabled construction sites': 'Para todas las obras habilitadas',
+  'Active sites and plans': 'Obras y planes activos',
   'Construction site': 'Obra',
   'Remove {site}?': '¿Quitar {site}?',
   'The site is still being built. It comes back the next time you '

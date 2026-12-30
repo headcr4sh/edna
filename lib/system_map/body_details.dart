@@ -337,10 +337,31 @@ class BodyDetailsOverlay extends StatefulWidget {
   State<BodyDetailsOverlay> createState() => _BodyDetailsOverlayState();
 }
 
-void _toggleSite(ConstructionDepot site) => ColonisationCommands.instance.run(
-  ColonisationOp.setEnabled,
-  {'marketId': site.marketId, 'enabled': !site.enabled},
-);
+({IconData icon, String label, VoidCallback run})? _pauseAction(
+  ColonyPlannerState? planner,
+  SystemStation? station,
+  ConstructionDepot? site,
+) {
+  final bool paused;
+  final VoidCallback run;
+  if (site != null && site.active) {
+    paused = site.paused;
+    run = () => ColonisationCommands.instance.run(ColonisationOp.setEnabled, {
+      'marketId': site.marketId,
+      'enabled': paused,
+    });
+  } else if (planner != null && station != null && station.planId != null) {
+    paused = station.paused;
+    run = () => planner.togglePause(station);
+  } else {
+    return null;
+  }
+  return (
+    icon: paused ? Icons.play_arrow : Icons.pause,
+    label: paused ? tr('Resume') : tr('Pause'),
+    run: run,
+  );
+}
 
 class FacilityContextMenu extends StatelessWidget {
   const FacilityContextMenu({
@@ -829,12 +850,8 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
         }),
       if (name != null && name.isNotEmpty)
         item(Icons.copy, tr('Copy name'), () => _copyName(name)),
-      if (site != null && site.active)
-        item(
-          site.enabled ? Icons.pause : Icons.play_arrow,
-          site.enabled ? tr('Pause') : tr('Resume'),
-          () => _toggleSite(site),
-        ),
+      if (_pauseAction(planner, station, site) case final action?)
+        item(action.icon, action.label, action.run),
       if (bookmark.run case final run?)
         item(bookmark.icon, bookmark.label, run),
       if (planner != null && body != null && body.ring == null)
@@ -1308,11 +1325,16 @@ class _BodyCardState extends State<_BodyCard> {
                   ),
                 ),
               ),
-              if (widget.site case final site? when site.active)
+              if (_pauseAction(
+                    ColonyPlanner.of(context),
+                    widget.station,
+                    widget.site,
+                  )
+                  case final action?)
                 IconButton(
-                  tooltip: site.enabled ? tr('Pause') : tr('Resume'),
-                  icon: Icon(site.enabled ? Icons.pause : Icons.play_arrow),
-                  onPressed: () => _toggleSite(site),
+                  tooltip: action.label,
+                  icon: Icon(action.icon),
+                  onPressed: action.run,
                 ),
               if (widget.bookmarks.isNotEmpty)
                 BookmarkButton(
@@ -2043,6 +2065,14 @@ List<Widget> _stationFacts(
       ],
     ),
     _landingPads(s.small, s.medium, s.large),
+    if (s.planId != null)
+      ...materialRows(
+        ConstructionResource.planned(
+          s.resolvedType,
+          s.subtype,
+          primary: s.primaryPort,
+        ),
+      ),
     ..._economyFacts(s, manageColony, weights, future: s.planId != null),
     ..._stationServices(context, s.services),
     const SizedBox(height: 12),

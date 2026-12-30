@@ -6,6 +6,7 @@ import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/galaxy_map/bookmark_commands.dart';
 import 'package:edna/colonisation/colonisation_commands.dart';
+import 'package:edna/colonisation/construction_materials.dart';
 import 'package:edna/hostile/hostile_commands.dart';
 import 'package:edna/galaxy_map/planner_commands.dart';
 import 'package:edna/data/remote_data.dart' show RemoteData;
@@ -52,6 +53,7 @@ Future<void> main() async {
   FrontierAuth().configure(EdnaAppMode.client, transport: connection);
   PlayerJournal().followServer(null);
   await initializeDateFormatting();
+  await ConstructionMaterials.load();
   // What this browser shows: the toasts and the feed, see `FeedSettings`.
   final settings = await EdnaAppSettings().initialize();
   // The colours of the server, as it told last time, until it tells.

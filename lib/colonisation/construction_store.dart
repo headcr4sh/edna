@@ -39,6 +39,29 @@ abstract final class ConstructionStore {
     );
   }
 
+  /// Backfill existing depots from the quantities already stored locally.
+  static Future<void> identifySites(DatabaseExecutor db) async {
+    for (final row in await db.query(
+      'construction_site',
+      where: 'subtype IS NULL',
+    )) {
+      final site = ConstructionDepot.tryFromJson(depotData(row));
+      if (site == null) continue;
+      final identified = site.identify();
+      if (identical(site, identified)) continue;
+      await db.update(
+        'construction_site',
+        {
+          'planned_type': identified.plan.type,
+          'subtype': identified.plan.subtype,
+          'layout': identified.plan.layout,
+        },
+        where: 'commander_id=? AND market_id=?',
+        whereArgs: [row['commander_id'], site.marketId],
+      );
+    }
+  }
+
   static void setClaim(
     JournalWriter txn,
     int commander,
@@ -282,7 +305,8 @@ abstract final class ConstructionStore {
         (site) =>
             !site.failed &&
             site.systemAddress == address &&
-            site.siteName?.toLowerCase() == key,
+            (site.siteName?.toLowerCase() == key ||
+                plan.primary && site.primaryPort),
       );
       if (matches != null && matches.length > 1) continue;
       final site = matches?.firstOrNull;
@@ -291,6 +315,7 @@ abstract final class ConstructionStore {
             !tracker!.edit(site.marketId, _fillGaps(site.plan, plan.plan))) {
           continue;
         }
+        if (plan.paused) tracker.setEnabled(site.marketId, false);
       } else {
         // A commander can first encounter the finished facility, especially
         // a non-dockable installation. It never had a depot in this journal.
@@ -388,6 +413,11 @@ abstract final class ConstructionStore {
     }
     if (primary) {
       txn.execute('DELETE FROM planned_demolition WHERE market_id=?', [market]);
+      txn.execute(
+        'UPDATE planned_facility SET primary_port=0 WHERE system_address=? AND primary_port=1 '
+        'AND commander_id=(SELECT commander_id FROM colony WHERE system_address=?)',
+        [address, address],
+      );
       txn.execute(
         'UPDATE station_details SET primary_port=0 WHERE system_address=? AND primary_port=1',
         [address],

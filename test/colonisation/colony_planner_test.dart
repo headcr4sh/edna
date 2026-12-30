@@ -3,6 +3,7 @@ import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/colony_plan.dart';
 import 'package:edna/colonisation/colony_planner.dart';
 import 'package:edna/colonisation/colony_stats.dart';
+import 'package:edna/colonisation/construction_materials.dart';
 import 'package:edna/colonisation/construction_points.dart';
 import 'package:edna/colonisation/economy_weights.dart';
 import 'package:edna/colonisation/facility_data.dart';
@@ -28,6 +29,8 @@ import 'package:material_ui/material_ui.dart';
 import '../mock_preferences.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(ConstructionMaterials.load);
   const star = SystemBody(
     name: 'Test A',
     id: 0,
@@ -100,10 +103,12 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             home: Material(
-              child: FacilityPreview(
-                projection: projection,
-                fallback: map,
-                draft: draft,
+              child: SingleChildScrollView(
+                child: FacilityPreview(
+                  projection: projection,
+                  fallback: map,
+                  draft: draft,
+                ),
               ),
             ),
           ),
@@ -429,6 +434,18 @@ void main() {
             facilities: [PlannedFacility.fromJson(f)],
           );
         }
+        if (params['pause'] case final int id) {
+          expect(id, proposal.id);
+          current = ColonyPlan(
+            slots: plan.slots,
+            facilities: [
+              PlannedFacility.fromJson({
+                ...proposal.toJson(),
+                'paused': params['paused'],
+              }),
+            ],
+          );
+        }
         if (params['delete'] case final int id) {
           expect(id, proposal.id);
           current = const ColonyPlan(
@@ -524,6 +541,10 @@ void main() {
         );
       }
 
+      await openMenu(find.text('Bar One'));
+      await tap(find.text('Pause'));
+      expect(current.facilities.single.paused, isTrue);
+      expect(diagram().tradeLinks, hasLength(2));
       await demolition(find.text('Relay One'), true);
       expect(current.demolitions, {relay.marketId});
       expect(diagram().tradeLinks, hasLength(1));
@@ -555,6 +576,15 @@ void main() {
       checkPoints();
       expect(find.byKey(const ValueKey('body-bookmark')), findsNothing);
       await tap(find.byKey(const ValueKey('system-info')));
+      expect(
+        find.descendant(of: details, matching: find.text('Steel')),
+        findsOneWidget,
+      );
+      await tap(find.byTooltip('Resume'));
+      expect(current.facilities.single.paused, isFalse);
+      expect(find.byTooltip('Pause'), findsOneWidget);
+      await tester.ensureVisible(find.text('Edit'));
+      await tester.pump();
       await tap(find.text('Edit'));
       await tester.enterText(find.byType(TextFormField), 'Another Bar');
       await tester.pump();
@@ -567,11 +597,13 @@ void main() {
       await tap(find.text('Another Bar').first);
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Delete'));
+      await tester.pump();
       await tap(find.text('Delete'));
       await tap(find.text('Remove'));
       expect(current.facilities, isEmpty);
       expect(find.text('Another Bar'), findsNothing);
-      expect(requests, 7);
+      expect(requests, 9);
       await show(true, primary: true);
       await openMenu(find.text('Atlas'));
       expect(find.text('Plan demolition'), findsNothing);

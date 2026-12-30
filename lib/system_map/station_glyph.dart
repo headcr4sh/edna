@@ -63,7 +63,9 @@ class StationGlyph extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final glyph = _glyph(context);
-    if (!demolition && site?.paused != true) return glyph;
+    if (!demolition && site?.paused != true && station?.paused != true) {
+      return glyph;
+    }
     return CustomPaint(
       foregroundPainter: _FacilityBadge(demolition),
       child: glyph,
@@ -323,7 +325,7 @@ class FacilityMarker extends StatefulWidget {
     station?.resolvedType,
     site?.plan.type,
     site != null,
-    site?.paused == true,
+    site?.paused == true || station?.paused == true,
     demolition,
     hovered && !selected,
     selected,
@@ -425,7 +427,7 @@ class FacilityMarker extends StatefulWidget {
       painter.dispose();
     }
     canvas.restore();
-    if (demolition || site?.paused == true) {
+    if (demolition || site?.paused == true || station?.paused == true) {
       canvas.translate((span - side) / 2, (span - side) / 2);
       _FacilityBadge(demolition).paint(canvas, Size.square(side));
     }

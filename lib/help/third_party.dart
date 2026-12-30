@@ -396,6 +396,14 @@ const List<ThirdPartyCredit> bundledAssets = [
     licenseUrl: 'https://creativecommons.org/licenses/by-nc-sa/3.0/',
   ),
   ThirdPartyCredit(
+    name: 'Raven Colonial (construction materials)',
+    author: 'njthomson and Raven Colonial contributors',
+    license: 'GPL-3.0',
+    url:
+        'https://github.com/njthomson/RavenColonialWeb/blob/main/src/assets/haul-costs.json',
+    licenseAsset: 'assets/licenses/SrvSurvey-GPL-3.0.txt',
+  ),
+  ThirdPartyCredit(
     name: 'SrvSurvey',
     author: 'njthomson and SrvSurvey contributors',
     license: 'GPL-3.0',

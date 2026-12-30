@@ -1,7 +1,9 @@
+import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/colony_planner.dart';
 import 'package:edna/colonisation/construction_points.dart';
 import 'package:edna/colonisation/economy_weights.dart';
 import 'package:edna/colonisation/facility_data.dart';
+import 'package:edna/colonisation/site_details.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/system_map/body_details.dart';
 import 'package:edna/system_map/system_body.dart';
@@ -167,6 +169,14 @@ class FacilityPreview extends StatelessWidget {
               tr(draft.parentId == null || points == null ? 'Unknown' : 'None'),
             ),
         ],
+        if (draft.planId != null)
+          ...materialRows(
+            ConstructionResource.planned(
+              draft.resolvedType,
+              draft.subtype,
+              primary: draft.primaryPort,
+            ),
+          ),
       ],
     );
   }

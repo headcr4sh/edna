@@ -1,4 +1,5 @@
 import 'package:edna/colonisation/colony_plan.dart';
+import 'package:edna/colonisation/construction_materials.dart';
 import 'package:edna/colonisation/plan_editor.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +19,8 @@ Future<BuildContext> host(WidgetTester tester) async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(ConstructionMaterials.load);
   testWidgets('starport subtype selects the stored type and its layout', (
     tester,
   ) async {
@@ -31,6 +34,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Starport'), findsOneWidget);
     expect(find.text('Coriolis'), findsOneWidget);
+    expect(find.text('Steel'), findsOneWidget);
+    expect(find.text('14,076'), findsOneWidget);
     expect(find.text('2'), findsOneWidget);
     Future<void> choose(String value) async {
       await tester.tap(find.byType(DropdownButtonFormField<String>).at(1));
@@ -44,10 +49,15 @@ void main() {
     await choose('Orbis');
     expect(find.text('Apollo'), findsOneWidget);
     expect(find.text('3'), findsOneWidget);
+    expect(find.text('56,304'), findsOneWidget);
+    await tester.tap(find.text('Primary port'));
+    await tester.pumpAndSettle();
+    expect(find.text('67,024'), findsOneWidget);
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     final planned = (await result)!;
     expect(planned.type, 'Orbis');
+    expect(planned.primary, isTrue);
     expect(planned.subtype, isNull);
     expect(planned.layout, 'Apollo');
     expect(planned.plan.valid, isTrue);

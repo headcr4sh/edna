@@ -24,6 +24,7 @@ the gaps known.
 | Canonn (codex reference and Thargoid surface sites) | [canonn.md](canonn.md) |
 | EDAstro (system lookups, Galactic Exploration Catalog and Galactic Mapping Project; uploads opt-in, on trial) | [edastro.md](edastro.md) |
 | SrvSurvey (Guardian sites) | [srvsurvey.md](srvsurvey.md) |
+| Raven Colonial (offline construction data) | [raven-colonial.md](raven-colonial.md) |
 | EliteDangerousRegionMap (Codex regions) | [region-map.md](region-map.md) |
 | Deep Space Network (habitat observations) | [deep-space-network.md](deep-space-network.md) |
 | GeoPredictor (geological predictions) | [geopredictor.md](geopredictor.md) |

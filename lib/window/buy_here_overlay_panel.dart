@@ -25,7 +25,7 @@ class BuyHereOverlayPanel extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                tr('For all enabled construction sites'),
+                tr('Active sites and plans'),
                 style: const TextStyle(color: OverlayStyle.muted),
               ),
               const SizedBox(height: 6),
@@ -38,7 +38,7 @@ class BuyHereOverlayPanel extends StatelessWidget {
                       children: [
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Text(name, softWrap: false),
+                          child: Text(tr(name), softWrap: false),
                         ),
                         Padding(
                           padding: const EdgeInsetsDirectional.fromSTEB(

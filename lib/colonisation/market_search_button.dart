@@ -134,11 +134,14 @@ class _MarketsDialogState extends State<_MarketsDialog> {
             false)) {
       visits[id] = station;
     }
-    final sites = widget.allSystems
-        ? session.colonisation.depots
-        : session.colonisation.sitesFor(widget.system, widget.address);
     final supplies = session.constructionSupplies;
-    final needs = supplies.needs(supplies.systemDemand(sites));
+    final needs = supplies.needs(
+      supplies.systemDemand(
+        session.colonisation,
+        system: widget.allSystems ? null : widget.system,
+        address: widget.address,
+      ),
+    );
     setState(() => result = refreshMarkets(widget.plan, needs, visits));
   }
 

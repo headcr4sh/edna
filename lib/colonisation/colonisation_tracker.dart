@@ -1,5 +1,8 @@
 import 'dart:io' show File;
 
+import 'package:edna/codex/codex.dart' show commodityNameOf;
+import 'package:edna/colonisation/colony_plan.dart';
+import 'package:edna/colonisation/construction_materials.dart';
 import 'package:edna/colonisation/facility_data.dart';
 import 'package:edna/data/kept_json_file.dart';
 
@@ -73,6 +76,36 @@ final class ConstructionResource {
   int get remaining => required > provided ? required - provided : 0;
 
   bool get done => remaining == 0;
+
+  // All layouts with the same template can reuse its immutable, sorted rows.
+  static final _planned =
+      Map<Map<String, int>, List<ConstructionResource>>.identity();
+
+  static List<ConstructionResource> planned(
+    String? type,
+    String? subtype, {
+    required bool primary,
+  }) {
+    final amounts = ConstructionMaterials.current.requirements(
+      type,
+      subtype,
+      primary: primary,
+    );
+    return _planned.putIfAbsent(
+      amounts,
+      () => List.unmodifiable(
+        <ConstructionResource>[
+          for (final item in amounts.entries)
+            ConstructionResource(
+              symbol: item.key,
+              name: commodityNameOf(item.key) ?? item.key,
+              required: item.value,
+              provided: 0,
+            ),
+        ]..sort((a, b) => b.required.compareTo(a.required)),
+      ),
+    );
+  }
 
   ConstructionResource withProvided(final int value) => ConstructionResource(
     symbol: symbol,
@@ -211,6 +244,18 @@ final class ConstructionDepot {
   final bool enabled;
   bool get paused => active && !enabled;
   final List<ConstructionResource> resources;
+
+  ConstructionDepot identify() {
+    if (resources.isEmpty || plan.subtype != null) return this;
+    final amounts = {for (final item in resources) item.symbol: item.required};
+    if (amounts.length != resources.length) return this;
+    final found = ConstructionMaterials.current.identify(
+      plan,
+      amounts,
+      primary: primaryPort,
+    );
+    return identical(found, plan) ? this : copyWith(plan: found);
+  }
 
   /// Tons the commander delivered, by commodity symbol.
   final Map<String, int> contributed;
@@ -375,6 +420,7 @@ final class ColonisationState {
     this.claim,
     this.ownedSystems = const {},
     this.demolitions = const {},
+    this.plans = const {},
     this.depots = const [],
     this.removed = const {},
   });
@@ -386,6 +432,10 @@ final class ColonisationState {
 
   /// Planned removals across the commander's colonies, for shared shopping lists.
   final Set<int> demolitions;
+
+  /// Proposals in the active plans of the commander's claimed systems.
+  /// Keep them separate from real depots and their journal market IDs.
+  final Map<String, List<PlannedFacility>> plans;
 
   /// Construction sites in the player's cargo planning order.
   final List<ConstructionDepot> depots;
@@ -403,7 +453,8 @@ final class ColonisationState {
   /// depot told before stays away, what it tells later brings the site back.
   final Map<int, DateTime> removed;
 
-  bool get isEmpty => claim == null && depots.isEmpty && ownedSystems.isEmpty;
+  bool get isEmpty =>
+      claim == null && depots.isEmpty && ownedSystems.isEmpty && plans.isEmpty;
 
   /// The site the player is most likely working on: the latest enabled project.
   ConstructionDepot? get current {
@@ -422,6 +473,11 @@ final class ColonisationState {
     if (claim != null) 'claim': claim!.toJson(),
     if (ownedSystems.isNotEmpty) 'ownedSystems': ownedSystems.toList(),
     if (demolitions.isNotEmpty) 'demolitions': demolitions.toList(),
+    if (plans.isNotEmpty)
+      'plans': {
+        for (final entry in plans.entries)
+          entry.key: [for (final p in entry.value) p.toJson()],
+      },
     if (includeDepots) 'depots': [for (final d in depots) d.toJson()],
     if (removed.isNotEmpty)
       'removed': {
@@ -443,6 +499,15 @@ final class ColonisationState {
       demolitions: {
         if (j['demolitions'] case final List<Object?> ids)
           ...ids.whereType<int>(),
+      },
+      plans: {
+        if (j['plans'] case final Map<Object?, Object?> plans)
+          for (final entry in plans.entries)
+            if (entry.value case final List<Object?> rows)
+              entry.key.toString(): [
+                for (final row in rows.whereType<Map<Object?, Object?>>())
+                  PlannedFacility.fromJson(row),
+              ],
       },
       depots: [
         if (depots is List)
@@ -982,7 +1047,7 @@ class ColonisationTracker {
         ],
         contributed: old?.contributed ?? const {},
         lastContribution: old?.lastContribution,
-      ),
+      ).identify(),
     );
   }
 

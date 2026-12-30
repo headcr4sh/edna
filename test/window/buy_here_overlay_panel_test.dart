@@ -60,7 +60,7 @@ void main() {
     );
 
     expect(find.text('BUY HERE'), findsOneWidget);
-    expect(find.text('For all enabled construction sites'), findsOneWidget);
+    expect(find.text('Active sites and plans'), findsOneWidget);
     expect(find.text('Steel'), findsOneWidget);
     final title = tester.renderObject<RenderParagraph>(find.text('BUY HERE'));
     final body = tester.renderObject<RenderParagraph>(find.text('Steel'));

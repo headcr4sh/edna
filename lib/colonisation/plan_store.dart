@@ -26,7 +26,16 @@ abstract final class PlanStore {
       commander_id INTEGER NOT NULL REFERENCES commander(id),
       system_address INTEGER NOT NULL, parent_id INTEGER NOT NULL,
       name TEXT COLLATE NOCASE NOT NULL, type TEXT NOT NULL, subtype TEXT, layout TEXT,
+      paused INTEGER NOT NULL DEFAULT 0, primary_port INTEGER NOT NULL DEFAULT 0,
       UNIQUE(system_address, commander_id, name))''');
+    final columns = await db.rawQuery('PRAGMA table_info(planned_facility)');
+    for (final column in ['paused', 'primary_port']) {
+      if (!columns.any((row) => row['name'] == column)) {
+        await db.execute(
+          'ALTER TABLE planned_facility ADD COLUMN $column INTEGER NOT NULL DEFAULT 0',
+        );
+      }
+    }
     await db.execute('''CREATE TABLE IF NOT EXISTS planned_demolition(
       commander_id INTEGER NOT NULL REFERENCES commander(id),
       system_address INTEGER NOT NULL, market_id INTEGER NOT NULL,
@@ -46,13 +55,32 @@ abstract final class PlanStore {
 
   static const _scope = 'commander_id=? AND system_address=?';
   static const _columns =
-      'id, parent_id AS parentId, name, type, subtype, layout';
+      'id, parent_id AS parentId, name, type, subtype, layout, paused, primary_port';
   static const _insert =
       'INSERT INTO colony_slots(commander_id,system_address,body_id,orbit,surface) '
       'VALUES (?,?,?,?,?) ON CONFLICT DO ';
   static const _seed = '${_insert}NOTHING';
   static const _correct =
       '${_insert}UPDATE SET orbit=excluded.orbit,surface=excluded.surface';
+
+  static Future<Map<String, List<PlannedFacility>>> shoppingPlans(
+    DatabaseExecutor db,
+    String fid,
+  ) async {
+    final rows = await db.rawQuery(
+      'SELECT $_columns, system_address FROM planned_facility '
+      'JOIN colony USING (commander_id, system_address) '
+      'WHERE commander_id=(SELECT id FROM commander WHERE fid=?) ORDER BY id',
+      [fid],
+    );
+    final result = <String, List<PlannedFacility>>{};
+    for (final row in rows) {
+      (result[row['system_address'].toString()] ??= []).add(
+        PlannedFacility.fromJson(row),
+      );
+    }
+    return result;
+  }
 
   static Future<List<Map<String, Object?>>> inSystems(
     JournalWriter txn,
@@ -141,11 +169,21 @@ abstract final class PlanStore {
       if (name.isEmpty ||
           name.contains(RegExp(r'[\x00-\x1f]')) ||
           !facilityLayouts.containsKey(facility.type) ||
+          (facility.primary && !canBePrimary(facility.type)) ||
           !facility.plan.valid) {
         throw ArgumentError('Invalid planned facility');
       }
       // Another client may have observed the real facility during editing.
       final stations = await db.rawQuery(StationStore.catalogue, [address]);
+      if (facility.primary &&
+          (stations.any((s) => s['primary_port'] == 1) ||
+              (await db.rawQuery(
+                'SELECT 1 FROM planned_facility WHERE $_scope AND primary_port=1 AND id<>? '
+                'UNION ALL SELECT 1 FROM construction_site WHERE $_scope AND primary_ship=1 LIMIT 1',
+                [...scope, facility.id, ...scope],
+              )).isNotEmpty)) {
+        throw StateError('Primary port already exists');
+      }
       final depots = await db.rawQuery(
         'SELECT name FROM construction_site WHERE $_scope AND name IS NOT NULL',
         scope,
@@ -173,6 +211,16 @@ abstract final class PlanStore {
             data,
             where: '$_scope AND id=?',
             whereArgs: [...scope, facility.id],
+          ) ==
+          0) {
+        throw StateError('Planned facility no longer exists');
+      }
+    } else if (params['pause'] case final int id) {
+      if (await db.update(
+            'planned_facility',
+            {'paused': (params['paused'] as bool) ? 1 : 0},
+            where: '$_scope AND id=?',
+            whereArgs: [...scope, id],
           ) ==
           0) {
         throw StateError('Planned facility no longer exists');
@@ -211,12 +259,17 @@ abstract final class PlanStore {
     return _read(db, scope);
   }
 
-  static Map<String, Object?> _fields(PlannedFacility facility) => {
+  static Map<String, Object?> _fields(
+    PlannedFacility facility, {
+    bool sparse = false,
+  }) => {
     'parent_id': facility.parentId,
     'name': facility.name.trim(),
     'type': facility.type,
     'subtype': facility.subtype,
     'layout': facility.layout,
+    if (!sparse || facility.paused) 'paused': facility.paused ? 1 : 0,
+    if (!sparse || facility.primary) 'primary_port': facility.primary ? 1 : 0,
   };
 
   static String _digest(Object data) =>
@@ -225,7 +278,8 @@ abstract final class PlanStore {
   // Only proposals and demolition marks can be lost when replacing a plan.
   // Ignore generated row IDs so undoing an edit restores the clean state.
   static String _baseline(ColonyPlan work) => _digest([
-    work.facilities.map(_fields).toList(),
+    // Omit defaults so an unchanged plan saved before these flags stays clean.
+    [for (final f in work.facilities) _fields(f, sparse: true)],
     work.demolitions.toList()..sort(),
   ]);
 

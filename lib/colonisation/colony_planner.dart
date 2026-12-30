@@ -20,7 +20,6 @@ import 'package:material_ui/material_ui.dart';
 const _empty = (orbit: 0, surface: 0);
 
 /// Keep the journal catalogue, visible markers and simulated economy separate.
-/// Construction depots always remain the only source of material requirements.
 final class ColonyProjection {
   ColonyProjection(
     this.actual,
@@ -78,6 +77,8 @@ final class ColonyProjection {
           'parent_body_id': p.parentId,
           'subtype': p.subtype,
           'layout': p.layout,
+          'paused': p.paused,
+          'primary_port': p.primary ? 1 : 0,
         },
         planId: p.id,
         projected: true,
@@ -396,6 +397,14 @@ class ColonyPlannerState extends State<ColonyPlanner> {
     if (!_enabled) return;
     await _request(
       ColonyPlan.demolish(_address!, marketId, planned),
+      edit: true,
+    );
+  }
+
+  Future<void> togglePause(SystemStation station) async {
+    if (!_enabled || station.planId == null) return;
+    await _request(
+      ColonyPlan.pause(_address!, station.planId!, !station.paused),
       edit: true,
     );
   }

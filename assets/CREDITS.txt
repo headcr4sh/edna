@@ -221,6 +221,10 @@
   source: https://thefloweringash.com/elite/colonisation/ and https://github.com/njthomson/RavenColonialWeb/blob/main/src/site-data.ts
   author: Community Colonization Mega Guide and Raven Colonial contributors
   license: game attributes and community measurements
+- filename: assets/construction-materials.json (commodity quantities by facility and primary port)
+  source: https://github.com/njthomson/RavenColonialWeb/blob/main/src/assets/haul-costs.json
+  author: njthomson and the Raven Colonial contributors
+  license: GPL-3.0 (assets/licenses/SrvSurvey-GPL-3.0.txt)
 - filename: lib/colonisation/facility_data.dart and lib/colonisation/colony_stats.dart (facility names, layouts and points)
   source: https://github.com/njthomson/RavenColonialWeb/blob/main/src/site-data.ts
   author: njthomson and the Raven Colonial contributors

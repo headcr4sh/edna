@@ -218,7 +218,10 @@ Future<Object?> colonyPlan(int address, Map<String, Object?> params) async {
   if (fid == null) throw StateError('No active commander');
   final db = VisitedSystems.instance;
   final result = await db.colonyPlan(fid, address, params);
-  if (params.containsKey('demolition') ||
+  if (params.containsKey('facility') ||
+      params.containsKey('pause') ||
+      params.containsKey('delete') ||
+      params.containsKey('demolition') ||
       params['blueprint'] == 'load' ||
       params['blueprint'] == 'reset') {
     final state = await db.colonisation(fid);

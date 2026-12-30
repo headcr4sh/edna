@@ -1,7 +1,9 @@
+import 'dart:convert' show jsonEncode;
 import 'dart:io' show Directory, File, FileMode, Platform, Process;
 
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/colony_plan.dart';
+import 'package:edna/colonisation/construction_materials.dart';
 import 'package:edna/colonisation/facility_data.dart';
 import 'package:edna/data/remote_data.dart';
 import 'package:edna/galaxy_map/journal_importer.dart';
@@ -54,6 +56,8 @@ String _crew(final String time, {required final bool join}) => join
     : _line(time, 'QuitACrew', ',"Captain":"Someone","Telepresence":true');
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(ConstructionMaterials.load);
   late Directory dir;
   late Directory journal;
   late VisitedSystems visited;
@@ -1097,6 +1101,161 @@ void main() {
       },
     );
 
+    test(
+      'v19 upgrade preserves plans and the cursor and identifies stored depots',
+      () async {
+        await visited.colonisation('F1', claim: (address: 42, claimed: true));
+        await ColonyPlan.save(42, hub);
+        final amounts = ConstructionMaterials.current.requirements(
+          'Installation',
+          'Relay',
+        );
+        final resources = [
+          for (final item in amounts.entries)
+            {
+              'Name': '\$${item.key}_name;',
+              'RequiredAmount': item.value,
+              'ProvidedAmount': 1,
+            },
+        ];
+        log(first).writeAsStringSync(
+          _commander('10:00:00Z') +
+              _line(
+                '10:01:00Z',
+                'Docked',
+                '$system,"StationName":"Orbital Construction Site: Relay One","StationType":"SpaceConstructionDepot","MarketID":7',
+              ) +
+              _line(
+                '10:02:00Z',
+                'ColonisationConstructionDepot',
+                ',"MarketID":7,"ResourcesRequired":${jsonEncode(resources)}',
+              ),
+        );
+        await visited.readJournalsAgain(journal, onBytes: (_) {});
+        expect(
+          (await visited.colonisation('F1'))!.depots.single.plan.subtype,
+          'Relay',
+        );
+        await visited.close();
+        final old = await raw();
+        final cursor = (await old.query('journal_read')).single;
+        await old.execute('ALTER TABLE planned_facility DROP COLUMN paused');
+        await old.execute(
+          'ALTER TABLE planned_facility DROP COLUMN primary_port',
+        );
+        await old.execute(
+          'UPDATE construction_site SET planned_type=NULL, subtype=NULL',
+        );
+        await old.setVersion(19);
+        await old.close();
+        final state = (await visited.colonisation('F1'))!;
+        expect(state.depots.single.plan.subtype, 'Relay');
+        expect(state.plans['42']!.single.paused, isFalse);
+        final db = await raw();
+        expect((await db.query('journal_read')).single, cursor);
+        await db.close();
+      },
+    );
+
+    test(
+      'paused plans survive saving, loading and replacement by a real site',
+      () async {
+        await visited.colonisation('F1', claim: (address: 42, claimed: true));
+        await ColonyPlan.setSlots(42, 5, (orbit: 0, surface: 2));
+        final proposal = (await ColonyPlan.save(42, hub)).facilities.single;
+        final paused = await ColonyPlan.pause(42, proposal.id, true);
+        final saved = await ColonyPlan.blueprint(42, {
+          'blueprint': 'save',
+          'name': 'Later',
+          'revision': paused.revision,
+        });
+        expect(saved.dirty, isFalse);
+        final running = await ColonyPlan.pause(42, proposal.id, false);
+        expect(running.dirty, isTrue);
+        expect(
+          (await visited.colonisation('F1'))!.plans['42']!.single.paused,
+          isFalse,
+        );
+        final preview = await ColonyPlan.blueprint(42, {
+          'blueprint': 'preview',
+          'id': saved.activeId,
+          'revision': running.revision,
+        });
+        final restored = await ColonyPlan.blueprint(42, {
+          'blueprint': 'load',
+          'id': saved.activeId,
+          'revision': running.revision,
+          'token': preview.preview!.token,
+        });
+        expect(restored.facilities.single.paused, isTrue);
+        expect(restored.dirty, isFalse);
+        log(first).writeAsStringSync(
+          _commander('10:00:00Z') +
+              _line(
+                '10:01:00Z',
+                'Docked',
+                '$system,"StationName":"Planetary Construction Site: Shao Hub","StationType":"PlanetaryConstructionDepot","MarketID":7',
+              ) +
+              _line(
+                '10:02:00Z',
+                'ColonisationConstructionDepot',
+                ',"MarketID":7,"ResourcesRequired":[{"Name":"steel","RequiredAmount":123,"ProvidedAmount":23}]',
+              ),
+        );
+        await visited.importJournals(journal);
+        final state = (await visited.colonisation('F1'))!;
+        expect(state.plans, isEmpty);
+        expect(state.depots.single.paused, isTrue);
+        expect(state.depots.single.remaining, 100);
+        expect(state.depots.single.plan.subtype, 'Extraction');
+      },
+    );
+
+    test(
+      'the colonisation ship replaces only its system’s planned primary port',
+      () async {
+        const port = PlannedFacility(
+          name: 'Grand Port',
+          id: 0,
+          parentId: 2,
+          type: 'Dodec',
+          layout: 'Dodec',
+          primary: true,
+        );
+        await visited.colonisation('F1', claim: (address: 42, claimed: true));
+        final work = await ColonyPlan.save(42, port);
+        expect(work.facilities.single.primary, isTrue);
+        await ColonyPlan.pause(42, work.facilities.single.id, true);
+        await expectLater(
+          ColonyPlan.save(
+            42,
+            PlannedFacility.fromJson({...port.toJson(), 'name': 'Other'}),
+          ),
+          throwsStateError,
+        );
+        await ColonyPlan.save(42, hub);
+        log(first).writeAsStringSync(
+          _commander('10:00:00Z') +
+              _line(
+                '10:01:00Z',
+                'Docked',
+                '$system,"StationName":"\$EXT_PANEL_ColonisationShip; Temporary","MarketID":7',
+              ) +
+              _line(
+                '10:02:00Z',
+                'ColonisationConstructionDepot',
+                ',"MarketID":7',
+              ),
+        );
+        await visited.importJournals(journal);
+        final state = (await visited.colonisation('F1'))!;
+        expect(state.plans['42']!.single.name, hub.name);
+        expect(state.depots.single.primaryPort, isTrue);
+        expect(state.depots.single.paused, isTrue);
+        expect(state.depots.single.plan.toJson(), port.plan.toJson());
+      },
+    );
+
     test('real depots take plan details but keep their journal body', () async {
       for (final address in [42, 43]) {
         await visited.colonisation(
@@ -1459,7 +1618,7 @@ void main() {
           await visited.close();
           final upgraded = await raw();
           try {
-            expect(await upgraded.getVersion(), 19);
+            expect(await upgraded.getVersion(), 20);
             expect((await upgraded.query('journal_read')).single, cursor);
           } finally {
             await upgraded.close();
@@ -2188,7 +2347,7 @@ void main() {
         await visited.close();
         final upgraded = await raw();
         try {
-          expect(await upgraded.getVersion(), 19);
+          expect(await upgraded.getVersion(), 20);
           expect(await upgraded.rawQuery(stationSchema), expected);
           expect(await upgraded.query('journal_read'), isEmpty);
         } finally {
@@ -2266,7 +2425,7 @@ void main() {
         final upgraded = await raw();
         try {
           expect(await upgraded.rawQuery('PRAGMA user_version'), [
-            {'user_version': 19},
+            {'user_version': 20},
           ]);
           expect(await upgraded.rawQuery(carrierSchema), created);
           expect(await upgraded.query('journal_read'), isEmpty);
@@ -2333,7 +2492,7 @@ void main() {
         expect(await columns(upgraded), created);
         expect(
           (await upgraded.rawQuery('PRAGMA user_version')).single.values.single,
-          19,
+          20,
         );
       } finally {
         await upgraded.close();

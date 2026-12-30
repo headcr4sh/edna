@@ -60,6 +60,14 @@ List<(String, String)> facilityLocationFacts(
     ),
 ];
 
+List<Widget> materialRows(List<ConstructionResource> missing) => [
+  if (missing.isNotEmpty) ...[
+    DetailHeading(tr('Commodity'), trailing: tr('Missing')),
+    for (final item in missing)
+      DetailRow(tr(item.name), formatNumber(item.remaining), wideLabel: true),
+  ],
+];
+
 class SiteDetails extends StatelessWidget {
   const SiteDetails(
     this.site, {
@@ -146,11 +154,7 @@ class SiteDetails extends StatelessWidget {
           value: site.progress.clamp(0, 1),
           color: EdnaTheme.orange,
         ),
-        if (site.active && missing.isNotEmpty) ...[
-          DetailHeading(tr('Commodity'), trailing: tr('Missing')),
-          for (final item in missing)
-            DetailRow(item.name, formatNumber(item.remaining), wideLabel: true),
-        ],
+        if (site.active) ...materialRows(missing),
         ...additionalDetails,
         const SizedBox(height: 12),
         Align(

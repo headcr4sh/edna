@@ -332,7 +332,6 @@ class SessionStorage with ChangeNotifier {
         ? owner.id == station.marketId
         : owner.callsign != null && owner.callsign == station.station;
     return ConstructionSupplies(
-      demolitions: colonisation.demolitions,
       hold: {
         for (final item in cargo?.items ?? const <CargoItem>[])
           if (item.forSale) item.symbol: item.count,
@@ -349,7 +348,7 @@ class SessionStorage with ChangeNotifier {
 
   /// The purchases the commander can make here for their construction sites.
   List<ConstructionShoppingLine> constructionShoppingList() =>
-      constructionSupplies.shoppingList(colonisation.depots);
+      constructionSupplies.shoppingList(colonisation);
 
   void _setColonisation(final ColonisationState value) {
     final json = jsonEncode(value.toJson());

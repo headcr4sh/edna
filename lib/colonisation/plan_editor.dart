@@ -115,6 +115,16 @@ Future<PlannedFacility?> editPlannedFacility(
   var type = types.contains(existing?.type) ? existing!.type : types.first;
   var subtype = existing?.subtype;
   var layout = existing?.layout;
+  var primary = existing?.primary ?? false;
+  final primaryAvailable =
+      projection == null ||
+      !projection.actual.stations
+          .followedBy(projection.pending)
+          .followedBy(projection.proposals)
+          .any(
+            (s) =>
+                s.primaryPort && (s.planId == null || s.planId != existing?.id),
+          );
   var name = existing?.name ?? '';
   var custom = existing != null;
   var revision = 0;
@@ -126,6 +136,7 @@ Future<PlannedFacility?> editPlannedFacility(
   }
 
   void classify() {
+    if (!canBePrimary(type) || !primaryAvailable) primary = false;
     final options = facilityLayouts[type]!;
     if (!options.containsKey(subtype)) subtype = options.keys.first;
     if (subtype == '') subtype = null;
@@ -171,6 +182,8 @@ Future<PlannedFacility?> editPlannedFacility(
               subtype: subtype,
               layout: layout,
               name: name,
+              paused: existing?.paused ?? false,
+              primary: primary,
             ),
           );
         }
@@ -211,6 +224,13 @@ Future<PlannedFacility?> editPlannedFacility(
                 options[subtype ?? '']!,
                 (v) => layout = v,
               ),
+            if (canBePrimary(type) && primaryAvailable)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(tr('Primary port')),
+                value: primary,
+                onChanged: (v) => update(() => primary = v ?? false),
+              ),
             const SizedBox(height: 14),
             TextFormField(
               key: ValueKey(revision),
@@ -244,6 +264,7 @@ Future<PlannedFacility?> editPlannedFacility(
                 'station_type': type,
                 'subtype': subtype,
                 'layout': layout,
+                'primary_port': primary ? 1 : 0,
                 'parent_body_id': body.id,
               },
               planId: existing?.id ?? 0,

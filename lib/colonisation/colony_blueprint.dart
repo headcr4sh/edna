@@ -15,6 +15,7 @@ final class BlueprintFacility {
     this.plan, {
     this.marketId,
     this.primary = false,
+    this.paused = false,
     this.receiver = false,
     this.site = false,
     this.completed = false,
@@ -24,7 +25,7 @@ final class BlueprintFacility {
   final String name;
   final FacilityData plan;
   final int? marketId;
-  final bool primary, receiver, site, completed, surface;
+  final bool primary, paused, receiver, site, completed, surface;
 
   bool get known =>
       plan.parentId != null &&
@@ -48,6 +49,7 @@ final class BlueprintFacility {
     ...plan.toJson(),
     'marketId': ?marketId,
     if (primary) 'primary': true,
+    if (paused) 'paused': true,
     if (receiver) 'receiver': true,
     if (site) 'site': true,
     if (completed) 'completed': true,
@@ -60,6 +62,7 @@ final class BlueprintFacility {
         FacilityData.fromJson(row),
         marketId: row['marketId'] as int?,
         primary: row['primary'] == true,
+        paused: row['paused'] == true,
         receiver: row['receiver'] == true,
         site: row['site'] == true,
         completed: row['completed'] == true,
@@ -118,7 +121,13 @@ abstract final class ColonyBlueprint {
           for (final f in real)
             if (f.primary || !work.demolitions.contains(f.marketId)) f.toJson(),
           for (final f in work.facilities)
-            BlueprintFacility(f.name, f.plan, surface: f.surface).toJson(),
+            BlueprintFacility(
+              f.name,
+              f.plan,
+              surface: f.surface,
+              paused: f.paused,
+              primary: f.primary,
+            ).toJson(),
         ],
       });
 
@@ -238,7 +247,9 @@ final class PlanReconciliation {
         continue;
       }
       occupied[key] = used + 1;
-      if (w.primary) _report(w, 'primary');
+      final primary =
+          w.primary && !real.any((f) => f.primary) && canBePrimary(type);
+      if (w.primary && !primary) _report(w, 'primary');
       if (w.receiver) _report(w, 'receiver');
       var name = w.name;
       for (var n = 2; !names.add(name.toLowerCase()); n++) {
@@ -253,6 +264,8 @@ final class PlanReconciliation {
           type: type,
           subtype: w.plan.subtype,
           layout: w.plan.layout,
+          paused: w.paused,
+          primary: primary,
         ),
       );
     }

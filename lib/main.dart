@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 
 import 'package:edna/app_mode.dart' show EdnaAppMode, currentPlatformIsDesktop;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'package:edna/colonisation/construction_materials.dart';
 import 'package:edna/debug/app_log.dart' as app;
 import 'package:edna/debug/log_capture.dart'
     show installLogCapture, useLogDatabase;
@@ -144,6 +145,7 @@ Future<Widget> _start(
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     }
     await initializeDateFormatting();
+    await ConstructionMaterials.load();
     registerBundledLicenses();
   });
   // Populate the local survey and visit store before any page asks for it.

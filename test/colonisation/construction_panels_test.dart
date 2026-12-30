@@ -4,6 +4,8 @@ import 'package:edna/carrier/carrier_tracker.dart' show CarrierState;
 import 'package:edna/carrier/fleet_carrier_snapshot.dart'
     show FleetCarrierSnapshot;
 import 'package:edna/colonisation/colonisation_tracker.dart';
+import 'package:edna/colonisation/colony_plan.dart';
+import 'package:edna/colonisation/construction_materials.dart';
 import 'package:edna/colonisation/construction_supplies.dart';
 import 'package:edna/colonisation/system_shopping_panel.dart';
 import 'package:edna/colonisation/facility_data.dart';
@@ -63,7 +65,58 @@ Widget _host(final Widget view) => MaterialApp(
 );
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(ConstructionMaterials.load);
   setUp(() => EdnaAppSettings().initialize());
+
+  testWidgets('shopping and search follow pause changes without a live depot', (
+    tester,
+  ) async {
+    Future<void> show(bool paused) async {
+      await tester.pumpWidget(
+        _host(
+          SystemShoppingPanel(
+            system: 'Sol',
+            address: '42',
+            colonies: ColonisationState(
+              plans: {
+                '42': [
+                  PlannedFacility(
+                    id: 1,
+                    parentId: 2,
+                    name: 'Relay',
+                    type: 'Installation',
+                    subtype: 'Relay',
+                    paused: paused,
+                  ),
+                ],
+              },
+            ),
+            supplies: const ConstructionSupplies(
+              hold: {'steel': 40},
+              carrier: {'steel': 500},
+              market: [],
+            ),
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    int? steel() => tester
+        .widget<MarketSearchButton>(find.byType(MarketSearchButton))
+        .needs['steel']
+        ?.quantity;
+    await show(false);
+    expect(steel(), 1897);
+    expect(find.text('2,437'), findsOneWidget);
+    await show(true);
+    expect(steel(), isNull);
+    expect(find.text('None'), findsOneWidget);
+    await show(false);
+    expect(steel(), 1897);
+  });
 
   testWidgets('shopping scope follows the map or persists a fixed selection', (
     tester,
@@ -425,8 +478,11 @@ void main() {
     );
     expect(session.constructionShoppingList().single.need, 3600);
     expect(
-      session.constructionSupplies.allocate(session.colonisation.depots).keys,
-      [8],
+      session.constructionSupplies
+          .systemDemand(session.colonisation)
+          .singleWhere((r) => r.symbol == 'steel')
+          .remaining,
+      4000,
     );
     session.colonisation = ColonisationState(
       depots: [_site()],

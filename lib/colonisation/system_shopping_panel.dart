@@ -92,10 +92,13 @@ class _SystemShoppingPanelState extends State<SystemShoppingPanel> {
     final named = selected.startsWith('system:');
     final system = named ? options[selected]! : widget.system;
     final address = named ? systems[system] : widget.address;
-    final sites = all ? colonies.depots : colonies.sitesFor(system, address);
     final supplies = widget.supplies;
     final side = EdnaTheme.frameSide(color: EdnaTheme.orange);
-    final items = supplies.systemDemand(sites);
+    final items = supplies.systemDemand(
+      colonies,
+      system: all ? null : system,
+      address: address,
+    );
     const inset = EdgeInsets.fromLTRB(14, 0, 14, 14);
     return Material(
       color: EdnaTheme.panelBg,
@@ -282,7 +285,7 @@ class _SystemShoppingPanelState extends State<SystemShoppingPanel> {
     final aboard = ship.clamp(0, item.remaining);
     final onCarrier = carrier.clamp(0, item.remaining - aboard);
     return (
-      name: item.name,
+      name: tr(item.name),
       values: [
         formatNumber(item.remaining),
         supplies.carrier == null ? '–' : formatNumber(carrier),
