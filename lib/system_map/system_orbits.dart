@@ -1444,6 +1444,7 @@ class _OrbitLayout {
           hasSurfaceFacilities: hasSurfaceFacilities,
         );
         final radius = radii.outline;
+        final ringed = node.body.rings.any((ring) => !ring.isBelt);
         final free = projection?.free[node.body.id];
         Rect? badge;
         if (free != null && node.body.landable == true) {
@@ -1467,14 +1468,18 @@ class _OrbitLayout {
           hasSurfaceFacilities: hasSurfaceFacilities,
           badge: badge,
           above: node.body.kind == BodyKind.star ? size / 2 : radii.top,
-          width: math.max(
-            BodyGlyph.diagramWidth(node.body.kind, size, node.body.rings),
-            2 * radius,
-          ),
+          // A star's paint box includes its glow. Only the disc and any
+          // physical rings need to push the next orbital slot to the right.
+          width: node.body.kind == BodyKind.star && !ringed
+              ? 2 * radius
+              : math.max(
+                  BodyGlyph.diagramWidth(node.body.kind, size, node.body.rings),
+                  2 * radius,
+                ),
           glyphBounds: Size.square(2 * radius),
           clearance: node.body.kind == BodyKind.planet,
           side: sides?[node] ?? AxisDirection.down,
-          ringed: node.body.rings.any((ring) => !ring.isBelt),
+          ringed: ringed,
         );
       });
 

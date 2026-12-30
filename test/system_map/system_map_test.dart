@@ -2056,6 +2056,9 @@ void main() {
   testWidgets('Nav/System opens scrollable body details over the map', (
     tester,
   ) async {
+    // Keep the star reachable beside the open planet card when switching bodies.
+    await tester.binding.setSurfaceSize(const Size(1100, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final arrival = {...starScan, 'WasDiscovered': false, 'WasMapped': false};
     final scan = {
       ...planetScan,
@@ -2127,7 +2130,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(details, findsNothing);
 
-    await _tapBody(tester, planetIcon);
+    // The hover brackets now cover the glyph inside the same tap target.
+    await tester.tapAt(planetRect.center);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
     expect(details, findsOneWidget);
     expect(find.byType(Dialog), findsNothing);
     final panel = tester.getRect(details);

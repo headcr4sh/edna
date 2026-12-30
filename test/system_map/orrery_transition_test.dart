@@ -478,6 +478,56 @@ void main() {
     expect(map.knownBodies, 2);
   });
 
+  testWidgets('the stellar glow adds no space before a station or planet', (
+    tester,
+  ) async {
+    for (final station in [false, true]) {
+      double? previousGap;
+      for (final radius in [1.0, 3.0]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: SystemBodiesPanel(
+              map: SystemMap(
+                name: 'Test',
+                bodies: [
+                  SystemBody(
+                    name: 'Test A',
+                    id: 0,
+                    kind: BodyKind.star,
+                    solarRadii: radius,
+                  ),
+                  _planet(1),
+                ],
+                stations: [
+                  if (station)
+                    SystemStation.fromJson({
+                      'name': 'Dock',
+                      'market_id': 1,
+                      'parent_body_id': 0,
+                      'station_type': 'Outpost',
+                    }),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final star = _glyph('star-0');
+        final first = station
+            ? find.byKey(const ValueKey('orbit-station-1'))
+            : _glyph('planet-1');
+        final size = tester.getSize(star).height;
+        final zoom = _screenWidth(tester, star) / size;
+        final gap =
+            (tester.getCenter(first).dx - tester.getCenter(star).dx) / zoom -
+            BodyGlyph.discRadius(BodyKind.star, size);
+        expect(gap, isPositive);
+        if (previousGap != null) expect(gap, closeTo(previousGap, .01));
+        previousGap = gap;
+      }
+    }
+  });
+
   testWidgets('a numbered star shows individually selectable rings', (
     tester,
   ) async {
