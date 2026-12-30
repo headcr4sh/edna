@@ -1204,10 +1204,11 @@ class _OrbitLayout {
     Rect? box;
     for (final MapEntry(key: node, value: center) in cells.entries) {
       final tile = tiles[node]!;
-      final ringed = node.body.rings.any((r) => !r.isBelt);
-      final half = ringed
-          ? math.max(tile.radius, tile.size * .49)
-          : tile.radius;
+      final half = math.max(
+        tile.radius,
+        BodyGlyph.discRadius(node.body.kind, tile.size) *
+            BodyGlyph.ringScale(node.body.rings),
+      );
       final rect = Rect.fromCenter(
         center: center,
         width: 2 * half,
@@ -1462,7 +1463,10 @@ class _OrbitLayout {
           hasSurfaceFacilities: hasSurfaceFacilities,
           badge: badge,
           above: node.body.kind == BodyKind.star ? size / 2 : radii.top,
-          width: math.max(size, 2 * radius),
+          width: math.max(
+            BodyGlyph.diagramWidth(node.body.kind, size, node.body.rings),
+            2 * radius,
+          ),
           glyphBounds: Size.square(2 * radius),
           clearance: node.body.kind == BodyKind.planet,
           side: sides?[node] ?? AxisDirection.down,
@@ -2092,7 +2096,8 @@ class _OrbitBody extends StatelessWidget {
                     ? BeltGlyph.size.width / 2
                     : unknown
                     ? tile.radius
-                    : tile.size / 2),
+                    : BodyGlyph.diagramWidth(body.kind, tile.size, body.rings) /
+                          2),
             child: Center(
               child: unknown
                   ? SizedBox.square(

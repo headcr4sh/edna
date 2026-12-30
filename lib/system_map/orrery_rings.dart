@@ -36,8 +36,13 @@ final class OrreryRings {
     // At overview scale a whole ring system may be smaller than the minimum
     // planet symbol. Blend out its compact glyph as the rings resolve.
     if (disc != null && disc.enlarged) {
+      final glyphScale = BodyGlyph.ringScale(node.body.rings);
       final resolved =
-          math.max(radius * _scale, _outer / 1.44) / (disc.radius * w);
+          math.max(
+            radius * _scale,
+            _outer / (glyphScale == 0 ? 1.44 : glyphScale),
+          ) /
+          (disc.radius * w);
       opacity = progress * ((resolved - .65) / .35).clamp(0, 1);
     } else {
       opacity = progress;

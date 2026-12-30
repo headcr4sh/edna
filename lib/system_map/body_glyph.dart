@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui show Gradient;
 
 import 'package:edna/system_map/body_surface.dart';
 import 'package:edna/system_map/kepler_orbit.dart';
@@ -13,8 +14,8 @@ double _landingStroke(double inner) => math.min(2.0, inner * .095);
 const _landingStart = 115 * math.pi / 180;
 const _landingSweep = 200 * math.pi / 180;
 const _landingColour = Color(0xFF3BA7C5);
-final _ringAngle = diagramSurface.roll;
-const _ringAspect = .36;
+const _ringAngle = -13.5 * math.pi / 180;
+const _ringAspect = .125;
 
 /// Corner strokes shared by the diagram and the projected Orrery disc.
 class BodyBrackets extends CustomPainter {
@@ -107,18 +108,36 @@ class BodyGlyph extends StatelessWidget {
     _ => const Color(0xFFB7A898),
   };
 
+  static const maxRingScale = 2.2;
+
+  /// Outer radius in disc radii, based on the HIP 95634 system map.
+  /// Belts have separate symbols on the orbit lines.
+  static double ringScale(List<BodyRing> rings) {
+    var count = 0;
+    for (final ring in rings) {
+      if (!ring.isBelt && ++count == 2) return maxRingScale;
+    }
+    return count == 0 ? 0 : 2;
+  }
+
+  static double diagramWidth(
+    BodyKind kind,
+    double size,
+    List<BodyRing> rings,
+  ) => math.max(size, 2 * discRadius(kind, size) * ringScale(rings));
+
   /// Pick a visible schematic ring in glyph coordinates relative to the disc.
   static BodyRing? pickRing(
     Offset relativeToCenter,
     SystemBody body,
     double size,
   ) {
-    if (body.kind == BodyKind.barycentre ||
-        body.rings.isEmpty ||
-        relativeToCenter.distanceSquared > size * size / 4) {
+    if (body.kind == BodyKind.barycentre || body.rings.isEmpty) return null;
+    final radius = discRadius(body.kind, size);
+    final outerRadius = radius * ringScale(body.rings);
+    if (relativeToCenter.distanceSquared > outerRadius * outerRadius) {
       return null;
     }
-    final radius = discRadius(body.kind, size);
     final local = Offset.fromDirection(
       relativeToCenter.direction - _ringAngle,
       relativeToCenter.distance,
@@ -127,7 +146,7 @@ class BodyGlyph extends StatelessWidget {
       return null;
     }
     final distance = Offset(local.dx, local.dy / _ringAspect).distance;
-    for (final (ring, inner, outer) in _ringBands(body.rings, radius, size)) {
+    for (final (ring, inner, outer) in _ringBands(body.rings, radius)) {
       if (distance >= inner && distance <= outer) return ring;
     }
     return null;
@@ -232,9 +251,8 @@ class BodyGlyph extends StatelessWidget {
     if (body.kind == BodyKind.star) {
       margin = _starGlowExtent(radius, projected: true);
     }
-    if (schematicRings && body.rings.any((ring) => !ring.isBelt)) {
-      final size = radius / discRadius(body.kind, 1);
-      margin = math.max(margin, size / 2 - radius);
+    if (schematicRings) {
+      margin = math.max(margin, radius * (ringScale(body.rings) - 1));
     }
     return margin;
   }
@@ -285,7 +303,7 @@ class BodyGlyph extends StatelessWidget {
   Widget build(final BuildContext context) {
     if (kind == BodyKind.barycentre) return const SizedBox.shrink();
     final glyph = SizedBox(
-      width: size,
+      width: diagramWidth(kind, size, rings),
       height: size,
       child: CustomPaint(
         painter: _GlyphPainter(
@@ -309,7 +327,6 @@ class BodyGlyph extends StatelessWidget {
 List<(BodyRing, double, double)> _ringBands(
   List<BodyRing> rings,
   double radius,
-  double size,
 ) {
   if (rings.isEmpty) return const [];
   final sorted = rings.where((ring) => !ring.isBelt).toList()
@@ -320,16 +337,14 @@ List<(BodyRing, double, double)> _ringBands(
       return byRadius == 0 ? a.name.compareTo(b.name) : byRadius;
     });
   if (sorted.isEmpty) return const [];
-  final innerRadius = radius * 1.07;
-  final width = (size * .49 - innerRadius) / sorted.length;
-  final gap = math.min(.65, width * .22);
+  final innerRadius = radius * 1.35;
+  final gap = radius * .06;
+  final width =
+      (radius * BodyGlyph.ringScale(sorted) - innerRadius + gap) /
+      sorted.length;
   return [
     for (final (i, ring) in sorted.indexed)
-      (
-        ring,
-        innerRadius + i * width + gap / 2,
-        innerRadius + (i + 1) * width - gap / 2,
-      ),
+      (ring, innerRadius + i * width, innerRadius + (i + 1) * width - gap),
   ];
 }
 
@@ -398,7 +413,7 @@ class _GlyphPainter extends CustomPainter {
         ? r + math.min(7.0, r * .43)
         : BodyGlyph._limb(r, hasAtmosphere);
     final externalDisc = decorationsOnly && !projected;
-    if (externalDisc) {
+    if (externalDisc && starColour != null) {
       canvas.save();
       canvas.clipPath(
         Path()
@@ -431,27 +446,7 @@ class _GlyphPainter extends CustomPainter {
     } else if (hasAtmosphere) {
       _drawAtmosphere(canvas, c, r, BodyGlyph.hazeExtent(r));
     }
-    Rect ellipse(double r) => Rect.fromCenter(
-      center: Offset.zero,
-      width: r * 2,
-      height: r * 2 * _ringAspect,
-    );
-    final bands = [
-      for (final (ring, inner, outer) in _ringBands(
-        rings,
-        r,
-        size.shortestSide,
-      ))
-        (
-          ring,
-          Path()
-            ..fillType = PathFillType.evenOdd
-            ..addOval(ellipse(outer))
-            ..addOval(ellipse(inner)),
-        ),
-    ];
-    _drawRings(canvas, c, bands, front: false);
-    if (externalDisc) canvas.restore();
+    if (externalDisc && starColour != null) canvas.restore();
     if (!decorationsOnly) {
       final color = surface.color;
       final shader = bodyProgram.value?.fragmentShader();
@@ -530,7 +525,7 @@ class _GlyphPainter extends CustomPainter {
       }
       shader?.dispose();
     }
-    _drawRings(canvas, c, bands, front: true);
+    _drawRings(canvas, c, r);
     if (landable && starColour == null) {
       _drawLandingArc(canvas, c, halo + _landingGap);
     }
@@ -607,32 +602,98 @@ class _GlyphPainter extends CustomPainter {
     }
   }
 
-  void _drawRings(
-    final Canvas canvas,
-    final Offset center,
-    final List<(BodyRing, Path)> bands, {
-    required final bool front,
-  }) {
+  // The diagram has a fixed light from the left. The shadow falls across
+  // the far, right-hand arc in the ring plane, before foreshortening.
+  static const _ringShade = SweepGradient(
+    colors: [
+      Color(0x00000000),
+      Color(0x00000000),
+      Color(0xB700000A),
+      Color(0xCB00000A),
+      Color(0x00000000),
+      Color(0x00000000),
+    ],
+    stops: [0, .60, .70, .875, .915, 1],
+  );
+
+  void _drawRings(Canvas canvas, Offset center, double radius) {
+    final bands = _ringBands(rings, radius);
     if (bands.isEmpty) return;
     canvas.save();
     canvas.translate(center.dx, center.dy);
     canvas.rotate(_ringAngle);
-    if (front) {
-      canvas.clipRect(Rect.fromLTRB(-center.dx, 0, center.dx, center.dy));
-    }
-    for (final (ring, band) in bands) {
-      final colour = BodyGlyph.ringColour(ring);
-      canvas.drawPath(
-        band,
-        Paint()..color = colour.withValues(alpha: ringOpacity),
+    // Occlude just the far semicircle. This works for both a painted disc
+    // and a globe already drawn by the GPU in the layer below.
+    final extent = bands.last.$3 + 1;
+    canvas.clipPath(
+      Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect(Rect.fromCircle(center: Offset.zero, radius: extent))
+        ..addArc(
+          Rect.fromCircle(center: Offset.zero, radius: radius),
+          math.pi,
+          math.pi,
+        )
+        ..close(),
+    );
+    canvas.save();
+    canvas.scale(1, _ringAspect);
+    final shadow = Paint()
+      ..color = Colors.white.withValues(alpha: ringOpacity)
+      ..shader = _ringShade.createShader(
+        Rect.fromCircle(center: Offset.zero, radius: extent),
       );
-      if (ring.name == highlightedRing?.name) {
-        canvas.drawPath(
-          band,
-          Paint()
-            ..color = EdnaTheme.orange.withValues(alpha: ringOpacity)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = .8,
+    for (final (ring, inner, outer) in bands) {
+      final band = BodyGlyph.discPath(Offset.zero, outer)
+        ..fillType = PathFillType.evenOdd
+        ..addPath(BodyGlyph.discPath(Offset.zero, inner), Offset.zero);
+      final material = ring.type?.toLowerCase();
+      final colour = switch (material) {
+        'icy' => const Color(0xFFE2ECFF),
+        'metallic' => const Color(0xFFADB3D2),
+        'metal rich' => const Color(0xFFC6C7E4),
+        _ => const Color(0xFFB8ABB6),
+      };
+      final paint = Paint()
+        ..color = colour.withValues(alpha: .84 * ringOpacity);
+      if (material == 'rocky') {
+        // Several fine strata within one selectable ring.
+        paint.shader = ui.Gradient.radial(
+          Offset.zero,
+          outer,
+          const [
+            Color(0xFF746977),
+            Color(0xFF8F8290),
+            Color(0xFFB4A3AF),
+            Color(0xFFB4A3AF),
+            Color(0xFF8F818F),
+            Color(0xFF746976),
+          ],
+          [
+            for (final t in const [0, .28, .31, .56, .59, 1])
+              1 - (1 - t) * (1 - inner / outer),
+          ],
+        );
+      }
+      canvas.drawPath(band, paint);
+      canvas.drawPath(band, shadow);
+    }
+    canvas.restore();
+    // Keep both rims the same stroke width even along the narrow axis.
+    for (final (ring, inner, outer) in bands) {
+      if (ring.name != highlightedRing?.name) continue;
+      final outline = Paint()
+        ..color = EdnaTheme.orange.withValues(alpha: ringOpacity)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = .8;
+      for (final r in [inner, outer]) {
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: 2 * r,
+            height: 2 * r * _ringAspect,
+          ),
+          outline,
         );
       }
     }

@@ -747,12 +747,17 @@ class _OrreryViewState extends State<OrreryView>
                     _focusOn(target);
                   }
                 },
-                leadingIcon: BodyGlyph(
-                  body: node.body,
-                  kind: node.body.kind,
-                  subType: node.body.subType,
-                  rings: node.body.rings,
-                  size: 27,
+                leadingIcon: SizedBox.square(
+                  dimension: 27,
+                  child: FittedBox(
+                    child: BodyGlyph(
+                      body: node.body,
+                      kind: node.body.kind,
+                      subType: node.body.subType,
+                      rings: node.body.rings,
+                      size: 27,
+                    ),
+                  ),
                 ),
                 child: Text(
                   node.body.name,

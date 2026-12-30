@@ -501,23 +501,18 @@ void main() {
       ),
     );
     final glyph = _glyph('star-1');
-    final a = BodyGlyph.ringColour(inner), b = BodyGlyph.ringColour(outer);
-    expect(
-      glyph,
-      paints
-        ..path(color: a)
-        ..path(color: b)
-        ..circle()
-        ..path(color: a)
-        ..path(color: b),
-    );
+    final size = tester.getSize(glyph);
+    final radius = BodyGlyph.discRadius(BodyKind.star, size.height);
+    expect(size.width, closeTo(4.4 * radius, .01));
+    // At the minor axis only the near arc can intercept a tap on the star.
+    const tilt = -13.5 * math.pi / 180;
+    final near = Offset.fromDirection(tilt + math.pi / 2, .19 * radius);
+    expect(BodyGlyph.pickRing(near, dwarf, size.height), inner);
+    expect(BodyGlyph.pickRing(-near, dwarf, size.height), isNull);
     for (final (ring, fraction) in [(inner, .36), (outer, .45)]) {
       await tester.tapAt(
         tester.getCenter(glyph) +
-            Offset.fromDirection(
-              -math.pi / 12,
-              _screenWidth(tester, glyph) * fraction,
-            ),
+            Offset.fromDirection(tilt, _screenWidth(tester, glyph) * fraction),
       );
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
@@ -569,8 +564,8 @@ void main() {
       final point =
           tester.getCenter(glyph) +
           Offset.fromDirection(
-            -math.pi / 12,
-            _screenWidth(tester, glyph) * .395,
+            -13.5 * math.pi / 180,
+            _screenWidth(tester, glyph) * .35,
           );
       await tester.tapAt(point);
       await tester.pump(const Duration(milliseconds: 350));

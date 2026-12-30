@@ -214,7 +214,8 @@ final class OrreryScene extends CustomPainter {
         // A camera flight can move the destination off screen while the
         // symbol is still crossing the diagram.
         final bounds = flyingToBody ? symbol : disc;
-        if (!viewport.inflate(2 * bounds.outerRadius).contains(bounds.center)) {
+        final margin = BodyGlyph.maxRingScale * bounds.outerRadius;
+        if (!viewport.inflate(margin).contains(bounds.center)) {
           // A wide ring can cross the viewport long after its planet leaves.
           final outer = node.outerRingRadiusKm;
           if (outer == 0) continue;
