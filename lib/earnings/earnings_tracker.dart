@@ -8,6 +8,7 @@ enum EarningKind {
   mining('Mining & salvage'),
   combat('Bounties & bonds'),
   missions('Missions'),
+  operations('Operations'),
   other('Other income'),
   purchases('Commodity purchases', cost: true),
   repairs('Repairs', cost: true),
@@ -169,23 +170,71 @@ class EarningsState {
 /// and organic data sold, commodity sales and construction payouts, vouchers,
 /// mission rewards and expenses. Commodity purchases and proceeds are recorded
 /// when each happens. Buying ships and modules is no cost of the session:
-/// the credits are kept in the ship. A new game session (`LoadGame`) starts
-/// a new tally.
+/// the credits are kept in the ship. Operations belong to the same session
+/// even though entering and leaving them both emit `LoadGame`.
 class EarningsTracker {
   /// How many payments [EarningsState.recent] keeps.
   static const keep = 30;
 
   EarningsState _state = const EarningsState();
   ({int marketId, Map<String, int> prices})? _depot;
+  String? _fid;
+  String? _mode;
+  ({DateTime at, int? credits})? _load;
+  ({int credits, int net})? _operation;
+  String? _operationName;
   EarningsState get state => _state;
 
   void clear() {
     _state = const EarningsState();
     _depot = null;
+    _fid = null;
+    _mode = null;
+    _load = null;
+    _operation = null;
+    _operationName = null;
   }
 
   static String? _s(final Object? v) => v is String && v.isNotEmpty ? v : null;
   static int _i(final Object? v) => v is num ? v.toInt() : 0;
+
+  // LoadGame.GameMode is Open/Solo/Group. The following GameModeChange
+  // distinguishes a fresh login from an Operation, including back-to-back runs.
+  bool _changeMode(DateTime at, int? credits, String? next) {
+    final previous = _mode;
+    _mode = next;
+    final start = _operation;
+    final name = _operationName;
+    _operation = null;
+    _operationName = null;
+    var changed = false;
+    switch ((previous, next)) {
+      case (null, _) || ('MainGame', 'Operation'):
+        break;
+      case ('Operation', 'MainGame' || 'Operation'):
+        if (start == null || credits == null) break;
+        // The journal gives the new balance without a reward event. Deduct
+        // the net of payments already booked during this run exactly once.
+        final payout = credits - start.credits - (_state.net - start.net);
+        if (payout <= 0) break;
+        _record(
+          EarningEntry(
+            at: at,
+            kind: EarningKind.operations,
+            amount: payout,
+            note: name,
+          ),
+        );
+        changed = true;
+      default:
+        _state = EarningsState(started: at);
+        changed = true;
+    }
+    if (next == 'Operation' && credits != null) {
+      _operation = (credits: credits, net: _state.net);
+    }
+    return changed;
+  }
 
   /// Takes the journal event [json] into account; returns whether the state
   /// changed. Trades with [ownCarrierMarketId] transfer credits between the
@@ -193,11 +242,36 @@ class EarningsTracker {
   bool apply(final Map<String, dynamic> json, {final int? ownCarrierMarketId}) {
     final at = DateTime.tryParse('${json['timestamp']}')?.toUtc();
     if (at == null) return false;
+    var changed = false;
+    if (_load case final load?) {
+      _load = null;
+      final mode = json['event'] == 'GameModeChange'
+          ? _s(json['GameMode'])
+          : null;
+      changed = _changeMode(load.at, load.credits, mode);
+    }
     switch (json['event']) {
+      case 'Fileheader' when json['part'] == 1:
+      case 'Shutdown' || 'NewCommander':
+        _mode = null;
+        _operation = null;
+        return changed;
       case 'LoadGame':
         _depot = null;
+        final fid = _s(json['FID']);
+        if (fid != _fid) _mode = null;
+        _fid = fid;
+        final credits = json['Credits'];
+        _load = (at: at, credits: credits is num ? credits.toInt() : null);
+        if (_mode != null) return changed;
         _state = EarningsState(started: at);
         return true;
+      case 'Missions' when _operation != null:
+        if (json['Active'] case [final Map<Object?, Object?> mission]) {
+          _operationName ??=
+              _s(mission['LocalisedName']) ?? _s(mission['Name']);
+        }
+        return changed;
       case 'Undocked':
         _depot = null;
       case 'ColonisationConstructionDepot':
@@ -217,23 +291,27 @@ class EarningsTracker {
             },
           );
         }
-        return false;
+        return changed;
       case 'MarketBuy' || 'MarketSell'
           when ownCarrierMarketId != null &&
               json['MarketID'] == ownCarrierMarketId:
-        return false;
+        return changed;
     }
     final payment = _payment(at, json);
-    if (payment == null || payment.amount == 0) return false;
+    if (payment == null || payment.amount == 0) return changed;
+    _record(payment);
+    return true;
+  }
+
+  void _record(EarningEntry payment) {
     final kind = payment.kind;
     final s = _state;
     _state = EarningsState(
-      started: s.started ?? at,
-      last: at,
+      started: s.started ?? payment.at,
+      last: payment.at,
       totals: {...s.totals, kind: (s.totals[kind] ?? 0) + payment.amount},
       recent: [payment, ...s.recent.take(keep - 1)],
     );
-    return true;
   }
 
   EarningEntry? _payment(final DateTime at, final Map<String, dynamic> j) {

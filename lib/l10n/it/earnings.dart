@@ -23,6 +23,7 @@ const Map<String, String> itEarnings = {
   'Exploration data': 'Dati di esplorazione',
   'Mining & salvage': 'Mining e recupero',
   'Bounties & bonds': 'Bounty e combat bond',
+  'Operations': 'Operations',
   'Other income': 'Altre entrate',
   'Commodity purchases': 'Acquisti di merci',
   'Repairs': 'Riparazioni',

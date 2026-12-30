@@ -23,6 +23,7 @@ const Map<String, String> esEarnings = {
   'Exploration data': 'Datos de exploración',
   'Mining & salvage': 'Minería y rescate',
   'Bounties & bonds': 'Recompensas y bonos',
+  'Operations': 'Operaciones',
   'Other income': 'Otros ingresos',
   'Commodity purchases': 'Compras de mercancías',
   'Repairs': 'Reparaciones',

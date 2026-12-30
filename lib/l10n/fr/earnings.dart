@@ -26,6 +26,7 @@ const Map<String, String> frEarnings = {
   'Exploration data': 'Données d’exploration',
   'Mining & salvage': 'Minage et récupération',
   'Bounties & bonds': 'Primes et obligations',
+  'Operations': 'Opérations',
   'Other income': 'Autres revenus',
   'Commodity purchases': 'Achats de marchandises',
   'Repairs': 'Réparations',

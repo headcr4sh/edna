@@ -88,6 +88,10 @@ EarningsTracker played() {
 void main() {
   tearDown(() => TrLocale.language = null);
 
+  Widget host(final Widget view) => MaterialApp(
+    home: Scaffold(body: SingleChildScrollView(child: view)),
+  );
+
   test('payments are folded by kind', () {
     final s = played().state;
     expect(s.totals[EarningKind.exploration], 1000000);
@@ -165,6 +169,94 @@ void main() {
     expect(t.state.started, DateTime.utc(2026, 12, 8, 10, 59));
   });
 
+  void load(
+    EarningsTracker tracker,
+    int minute,
+    String mode,
+    int? credits, {
+    String fid = 'F1',
+    String? name,
+  }) {
+    tracker.apply(
+      ev('LoadGame', minute, {
+        'FID': fid,
+        'GameMode': 'Group',
+        'Credits': ?credits,
+      }),
+    );
+    tracker.apply(ev('GameModeChange', minute, {'GameMode': mode}));
+    if (name != null) {
+      tracker.apply(
+        ev('Missions', minute, {
+          'Active': [
+            {'Name': name},
+          ],
+        }),
+      );
+    }
+  }
+
+  testWidgets('Operations keep the session and settle the previous run once', (
+    tester,
+  ) async {
+    final tracker = EarningsTracker();
+    load(tracker, 0, 'MainGame', 1000);
+    tracker.apply(ev('RedeemVoucher', 1, {'Type': 'bounty', 'Amount': 200}));
+    load(tracker, 2, 'Operation', 1200, name: 'Biohazard Takedown');
+    tracker.apply(ev('NpcCrewPaidWage', 3, {'Amount': 294400}));
+    load(tracker, 4, 'Operation', 3681200, name: 'Found Adrift');
+    expect(tracker.state.recent.first.note, 'Biohazard Takedown');
+    load(tracker, 5, 'MainGame', 3681200); // Aborted.
+    load(tracker, 6, 'Operation', 3681200, name: 'Found Adrift');
+    tracker.apply(ev('Bounty', 7, {'TotalReward': 148450}));
+    load(tracker, 8, 'MainGame', 7385120);
+    final state = EarningsState.tryFromJson(tracker.state.toJson());
+    expect(state.started, DateTime.utc(2026, 12, 8, 10));
+    expect(state.totals[EarningKind.operations], 7383920);
+    expect(state.recent.map((p) => p.amount), [3703920, 3680000, 200]);
+    await tester.pumpWidget(host(EarningsView(earnings: state)));
+    expect(find.byKey(const ValueKey('earnings-operations')), findsOneWidget);
+    expect(find.text('Operations · Found Adrift'), findsOneWidget);
+    expect(find.text('Operations · Biohazard Takedown'), findsOneWidget);
+    load(tracker, 9, 'MainGame', 7385120);
+    expect(tracker.state.isEmpty, isTrue);
+  });
+
+  test(
+    'only the unaccounted part of the balance change is an operation payout',
+    () {
+      final tracker = EarningsTracker();
+      load(tracker, 0, 'Operation', 1000);
+      tracker.apply(ev('RedeemVoucher', 1, {'Type': 'bounty', 'Amount': 200}));
+      tracker.apply(ev('RepairAll', 2, {'Cost': 50}));
+      load(tracker, 3, 'Operation', 1450);
+      expect(tracker.state.totals[EarningKind.operations], 300);
+      expect(tracker.state.net, 450);
+      tracker.apply(ev('MissionCompleted', 4, {'Reward': 100}));
+      load(tracker, 5, 'MainGame', 1550);
+      expect(tracker.state.totals[EarningKind.operations], 300);
+      expect(tracker.state.net, 550);
+    },
+  );
+
+  test(
+    'missing balances, commander switches and new logs cannot create payouts',
+    () {
+      final tracker = EarningsTracker();
+      load(tracker, 0, 'Operation', null);
+      load(tracker, 1, 'Operation', 1000);
+      load(tracker, 2, 'MainGame', null);
+      expect(tracker.state.isEmpty, isTrue);
+      load(tracker, 3, 'Operation', 1000);
+      load(tracker, 4, 'MainGame', 2000, fid: 'F2');
+      expect(tracker.state.isEmpty, isTrue);
+      load(tracker, 5, 'Operation', 2000, fid: 'F2');
+      tracker.apply(ev('Fileheader', 6, {'part': 1}));
+      load(tracker, 7, 'MainGame', 3000, fid: 'F2');
+      expect(tracker.state.isEmpty, isTrue);
+    },
+  );
+
   test('no rate before five minutes, and only so many payments', () {
     final t = EarningsTracker()..apply(ev('LoadGame', 0));
     for (var i = 0; i < EarningsTracker.keep + 5; i++) {
@@ -197,10 +289,6 @@ void main() {
     StateSections.instance.applyAll(null);
     expect(storage.earnings.isEmpty, isTrue);
   });
-
-  Widget host(final Widget view) => MaterialApp(
-    home: Scaffold(body: SingleChildScrollView(child: view)),
-  );
 
   testWidgets('the panels show totals, rates and the latest payments', (
     tester,

@@ -25,6 +25,7 @@ const Map<String, String> deEarnings = {
   'Exploration data': 'Erkundungsdaten',
   'Mining & salvage': 'Bergbau & Bergung',
   'Bounties & bonds': 'Kopfgelder & Kampfanleihen',
+  'Operations': 'Operationen',
   'Other income': 'Sonstige Einnahmen',
   'Commodity purchases': 'Wareneinkäufe',
   'Repairs': 'Reparaturen',
