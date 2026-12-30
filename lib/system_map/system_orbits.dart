@@ -461,7 +461,9 @@ class _SystemOrbitsState extends State<SystemOrbits>
       width: layout.size.width,
       height: layout.size.height,
       child: CustomPaint(
-        painter: !useMeshes ? _OrbitLines(layout, lineOpacity) : null,
+        painter: !useMeshes
+            ? _OrbitLines(layout, lineOpacity, widget.showSurveyProgress)
+            : null,
         child: Stack(
           // Stellar halos extend past the outer tiles. Only the viewport
           // should clip them, even if a tile overflows by a rounding error.
@@ -693,6 +695,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
                                     pose,
                                     MediaQuery.devicePixelRatioOf(context),
                                     Map.of(_clocks),
+                                    widget.showSurveyProgress,
                                   ),
                                 ),
                               ),
@@ -736,6 +739,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
             // Synthetic gaps and undated bodies stay on the fading diagram.
             return OrreryView(
               map: map,
+              showSurveyProgress: widget.showSurveyProgress,
               renderer: gpu,
               facilities: widget.facilities,
               surfaceFacilities: widget.surfaceFacilities,
@@ -1864,19 +1868,26 @@ class _OrbitLayout {
 }
 
 class _DiagramMeshes extends CustomPainter {
-  _DiagramMeshes(this.renderer, this.layout, this.pose, this.ratio, this.clocks)
-    : super(repaint: Listenable.merge(clocks.values));
+  _DiagramMeshes(
+    this.renderer,
+    this.layout,
+    this.pose,
+    this.ratio,
+    this.clocks,
+    this.showSurveyProgress,
+  ) : super(repaint: Listenable.merge(clocks.values));
   final OrreryRenderer renderer;
   final _OrbitLayout layout;
   final _Pose pose;
   final double ratio;
   final Map<SystemBody, SurfaceClock> clocks;
+  final bool showSurveyProgress;
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.translate(pose.offset.dx, pose.offset.dy);
     canvas.scale(pose.scale);
-    _OrbitLines(layout, 1).paint(canvas, layout.size);
+    _OrbitLines(layout, 1, showSurveyProgress).paint(canvas, layout.size);
     canvas.restore();
     renderer.diagram(canvas, size, ratio, [
       for (final MapEntry(key: node, value: center) in layout.cells.entries)
@@ -1892,11 +1903,12 @@ class _DiagramMeshes extends CustomPainter {
             dimmed: node.placeholder,
             time: clocks[node.body]?.value,
           ),
-    ]);
+    ], showSurveyProgress: showSurveyProgress);
   }
 
   @override
   bool shouldRepaint(_DiagramMeshes old) =>
+      showSurveyProgress != old.showSurveyProgress ||
       renderer != old.renderer ||
       layout != old.layout ||
       pose != old.pose ||
@@ -1904,7 +1916,9 @@ class _DiagramMeshes extends CustomPainter {
 }
 
 class _OrbitLines extends CustomPainter {
-  const _OrbitLines(this.layout, this.opacity);
+  const _OrbitLines(this.layout, this.opacity, this.showSurveyProgress);
+
+  final bool showSurveyProgress;
 
   final _OrbitLayout layout;
   final double opacity;
@@ -1917,14 +1931,18 @@ class _OrbitLines extends CustomPainter {
       ..strokeWidth = OrreryScene.orbitWidth / layout.zoom
       ..style = PaintingStyle.stroke;
     canvas.save();
-    canvas.clipPath(layout.lineClip, doAntiAlias: false);
+    if (showSurveyProgress) {
+      canvas.clipPath(layout.lineClip, doAntiAlias: false);
+    }
     canvas.drawPath(layout.lines, paint);
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(final _OrbitLines oldDelegate) =>
-      oldDelegate.layout != layout || oldDelegate.opacity != opacity;
+      oldDelegate.layout != layout ||
+      oldDelegate.opacity != opacity ||
+      oldDelegate.showSurveyProgress != showSurveyProgress;
 }
 
 /// An orbital slot has its own place on the orbit chain. Surface slots
@@ -2148,7 +2166,10 @@ class _OrbitBody extends StatelessWidget {
         ],
       ),
     );
-    final filter = bodyColorFilter(body, node.placeholder && !unknown);
+    final filter = bodyColorFilter(
+      preview: showProgress && body.edsmOnly,
+      dimmed: node.placeholder && !unknown,
+    );
     final cell = filter != null
         ? ColorFiltered(colorFilter: filter, child: glyphAndLabel)
         : glyphAndLabel;

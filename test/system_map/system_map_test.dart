@@ -746,7 +746,11 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: SystemOrbits(system: 'Alpha Centauri', bodies: bodies),
+          body: SystemOrbits(
+            system: 'Alpha Centauri',
+            bodies: bodies,
+            showSurveyProgress: true,
+          ),
         ),
       ),
     );
@@ -958,25 +962,25 @@ void main() {
     settings.pilotActivity = PilotActivity.cruising;
     await show([target]);
     await tester.pumpAndSettle();
-    expect(
-      find.ancestor(
-        of: find.byType(BodyGlyph),
-        matching: find.byWidgetPredicate(
-          (w) =>
-              w is ColorFiltered &&
-              w.colorFilter == bodyColorFilter(target, false),
-        ),
+    final previews = find.ancestor(
+      of: find.byType(BodyGlyph),
+      matching: find.byWidgetPredicate(
+        (w) =>
+            w is ColorFiltered &&
+            w.colorFilter == bodyColorFilter(preview: true, dimmed: false),
       ),
-      findsOneWidget,
     );
+    expect(previews, findsNothing);
     await _tapBody(tester, find.byType(BodyGlyph));
     expect(find.text('Delete'), findsOneWidget);
     settings.pilotActivity = PilotActivity.colonisation;
     await tester.pumpAndSettle();
     expect(find.text('Delete'), findsOneWidget);
     expect(find.byType(BodyGlyph), findsOneWidget);
+    expect(previews, findsNothing);
     settings.pilotActivity = PilotActivity.exploration;
     await tester.pumpAndSettle();
+    expect(previews, findsOneWidget);
     Future<void> tap(String label) async {
       await tester.tap(find.text(label).last);
       await tester.pumpAndSettle();
@@ -1011,6 +1015,7 @@ void main() {
         .bodies
         .single;
     expect(merged.edsmOnly, isFalse);
+    expect(previews, findsNothing);
     expect(canParentFacility(merged), isTrue);
     settings.pilotActivity = PilotActivity.cruising;
     await tester.pumpAndSettle();

@@ -62,6 +62,7 @@ class OrreryView extends StatefulWidget {
     this.colonyTools = const [],
     this.progress = 1,
     this.orbitOpacity = 1,
+    this.showSurveyProgress = false,
     this.diagram = const {},
     this.diagramStations = const {},
     this.diagramBuilder,
@@ -93,6 +94,7 @@ class OrreryView extends StatefulWidget {
   final List<Widget> colonyTools;
   final double progress;
   final double orbitOpacity;
+  final bool showSurveyProgress;
   final Map<SystemBody, DiagramBody> diagram;
   final Map<int, Rect> diagramStations;
 
@@ -209,6 +211,9 @@ class _OrreryViewState extends State<OrreryView>
   @override
   void didUpdateWidget(OrreryView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.showSurveyProgress != oldWidget.showSurveyProgress) {
+      _bodyItems = null;
+    }
     if (!listEquals(widget.map.bodies, oldWidget.map.bodies)) {
       _model = OrreryModel(widget.map);
       _bodyItems = null;
@@ -515,6 +520,7 @@ class _OrreryViewState extends State<OrreryView>
           BodyDetailsOverlay.hoverFromOthers(context, this),
         ),
         selectedRing: selection?.ring,
+        showSurveyProgress: widget.showSurveyProgress,
         diagram: widget.diagram,
         diagramStations: widget.diagramStations,
         dimmedAreas: widget.dimmedAreas,
@@ -738,7 +744,9 @@ class _OrreryViewState extends State<OrreryView>
       menuChildren: _bodyItems ??= [
         for (final node in _model.bodies)
           Opacity(
-            opacity: node.body.edsmOnly ? edsmPreviewOpacity : 1,
+            opacity: widget.showSurveyProgress && node.body.edsmOnly
+                ? edsmPreviewOpacity
+                : 1,
             child: SizedBox(
               height: rowHeight,
               child: MenuItemButton(

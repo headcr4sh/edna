@@ -75,7 +75,8 @@ const _previewColors = ColorFilter.matrix(<double>[
   0, 0, 0, edsmPreviewOpacity, 0, // Alpha
 ]);
 
-ColorFilter? bodyColorFilter(SystemBody body, bool dimmed) => body.edsmOnly
+ColorFilter? bodyColorFilter({required bool preview, required bool dimmed}) =>
+    preview
     ? _previewColors
     : dimmed
     ? _dimBodyColors
@@ -133,6 +134,7 @@ final class OrreryScene extends CustomPainter {
     this.focused,
     this.listHover,
     this.selectedRing,
+    this.showSurveyProgress = false,
     this.diagram = const {},
     this.diagramStations = const {},
     this.dimmedAreas = const [],
@@ -294,6 +296,13 @@ final class OrreryScene extends CustomPainter {
   final Map<int, Color> surfaceHighlights;
   double get _focalPixels => view.size.height * view.focalLength / 2;
   final String system;
+  final bool showSurveyProgress;
+  bool _preview(SystemBody body) => showSurveyProgress && body.edsmOnly;
+  ColorFilter? _filter(SystemBody body) => bodyColorFilter(
+    preview: _preview(body),
+    dimmed: diagram[body]?.dimmed == true,
+  );
+
   final Map<SystemBody, DiagramBody> diagram;
   final Map<int, Rect> diagramStations;
   final movingStations = <int>{};
@@ -746,7 +755,7 @@ final class OrreryScene extends CustomPainter {
         rings.paint(
           canvas,
           front: false,
-          filter: bodyColorFilter(body, diagram[body]?.dimmed == true),
+          filter: _filter(body),
           highlighted: _highlighted(rings.node),
           hovered: _hoveredRing(rings.node),
         );
@@ -835,7 +844,7 @@ final class OrreryScene extends CustomPainter {
         ? const Color(0xB1E2B889)
         : const Color(0x998AC9E1);
     final alpha = !over && orbit.a > view.distance * 2 ? .28 : color.a;
-    final preview = node.body.edsmOnly && !over && !active;
+    final preview = _preview(node.body) && !over && !active;
     return Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = over
@@ -1019,7 +1028,7 @@ final class OrreryScene extends CustomPainter {
     final (:node, :disc, :rings, :light, depth: _) = symbol;
     final body = node.body;
     final fading = _unresolved.contains(node);
-    final filter = bodyColorFilter(body, diagram[body]?.dimmed == true);
+    final filter = _filter(body);
     final schematic = 1.0 - (rings?.opacity ?? 0.0);
     // The GPU already owns the globe, its tint and any resolved rings.
     // Avoid a separate offscreen layer for each EDSM preview.
@@ -1053,7 +1062,7 @@ final class OrreryScene extends CustomPainter {
     );
     if (visible.isEmpty) return;
     // Mask the trajectory behind a translucent disc in its projected shape.
-    if (renderer == null && body.edsmOnly) {
+    if (renderer == null && _preview(body)) {
       canvas.save();
       disc.transform(canvas);
       canvas.drawPath(
@@ -1210,7 +1219,7 @@ final class OrreryScene extends CustomPainter {
     var color = _selectedBody(node)
         ? EdnaTheme.orange
         : style.color ?? const Color(0xFFE0EDF3);
-    if (node.body.edsmOnly && !active) {
+    if (_preview(node.body) && !active) {
       color = color.withValues(alpha: color.a * edsmPreviewOpacity);
     } else if (origin?.dimmed == true && !active) {
       color = Color.lerp(color, Colors.black, .4)!;

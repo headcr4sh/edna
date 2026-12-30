@@ -326,13 +326,19 @@ final class OrreryRenderer {
     return _spheres.putIfAbsent(segments, () => _sphere(segments));
   }
 
+  double _opacity(bool preview, bool dimmed) => preview
+      ? edsmPreviewOpacity
+      : dimmed
+      ? .6
+      : 1;
+
   Float32List _surface(
     SystemBody body,
     double pixels,
     DateTime? now,
     double phase,
     int lights,
-    bool dimmed,
+    double opacity,
   ) {
     final surface = bodySurface(body.kind, body.subType, body);
     final color = surface.color;
@@ -344,11 +350,7 @@ final class OrreryRenderer {
         color.r,
         color.g,
         color.b,
-        body.edsmOnly
-            ? edsmPreviewOpacity
-            : dimmed
-            ? .6
-            : 1,
+        opacity,
         body.subType?.toLowerCase().contains('black hole') == true
             ? math.min(1 / pixels, 1 / 30)
             : 0,
@@ -383,8 +385,9 @@ final class OrreryRenderer {
         DateTime? time,
       })
     >
-    entries,
-  ) {
+    entries, {
+    bool showSurveyProgress = false,
+  }) {
     if (size.isEmpty) return;
     final lens = Float32List.fromList([
       2 / size.width,
@@ -406,11 +409,7 @@ final class OrreryRenderer {
           canvas,
           e.center,
           e.radius,
-          opacity: e.body.edsmOnly
-              ? edsmPreviewOpacity
-              : e.dimmed
-              ? .6
-              : 1,
+          opacity: _opacity(showSurveyProgress && e.body.edsmOnly, e.dimmed),
         );
       }
     }
@@ -424,13 +423,21 @@ final class OrreryRenderer {
             (e.time?.microsecondsSinceEpoch ?? 0) %
             Duration.microsecondsPerMinute *
             (2 * math.pi / Duration.microsecondsPerMinute);
-        final data = _surface(e.body, r, e.time, phase, 0, e.dimmed)
-          ..[5] = diagramSurface.latitude
-          ..[7] = e.body.kind == BodyKind.star ? 0 : 1
-          ..[16] = 1
-          ..[19] = diagramSurface.roll
-          ..[21] = -1
-          ..[26] = 1;
+        final data =
+            _surface(
+                e.body,
+                r,
+                e.time,
+                phase,
+                0,
+                _opacity(showSurveyProgress && e.body.edsmOnly, e.dimmed),
+              )
+              ..[5] = diagramSurface.latitude
+              ..[7] = e.body.kind == BodyKind.star ? 0 : 1
+              ..[16] = 1
+              ..[19] = diagramSurface.roll
+              ..[21] = -1
+              ..[26] = 1;
         // Cover the outer half of the edge pixels as well. The shader
         // recovers the original silhouette in physical pixels.
         final pixels = r * ratio;
@@ -512,7 +519,7 @@ final class OrreryRenderer {
           now,
           phase,
           suns.length,
-          frame.diagram[body]?.dimmed == true,
+          _opacity(frame._preview(body), frame.diagram[body]?.dimmed == true),
         );
         final count = math.min(suns.length, 32);
         void direction(int i, OrbitPoint p) {
@@ -678,7 +685,7 @@ final class OrreryRenderer {
               colour.r,
               colour.g,
               colour.b,
-              rings.opacity * (body.edsmOnly ? edsmPreviewOpacity : 1),
+              rings.opacity * (frame._preview(body) ? edsmPreviewOpacity : 1),
               ring.innerRadiusKm! / outer,
               count.toDouble(),
               ratio * ratio,
@@ -697,7 +704,7 @@ final class OrreryRenderer {
           if (!selected && !ring.isBelt) continue;
           final hovered = frame._hoveredRing(rings.node)?.name == ring.name;
           final stroke = rings.outlineStyle(selected, hovered);
-          final color = body.edsmOnly
+          final color = frame._preview(body)
               ? stroke.color.withValues(
                   alpha: stroke.color.a * edsmPreviewOpacity,
                 )

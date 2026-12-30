@@ -19,6 +19,7 @@ class _Capture implements MapGpu {
   final axes = <Float32List>[];
   final tracks = <Float32List>[];
   final frames = <Float32List>[];
+  final globeOpacities = <double>[];
   @override
   bool get multisampled => false;
   @override
@@ -68,6 +69,7 @@ class _Capture implements MapGpu {
       }
       expect(vertices.length, count * 4);
       expect(vertices.every((v) => v.isFinite), isTrue);
+      globeOpacities.add(fragment[3]);
       frames.add(Float32List.fromList(frame));
     });
     final recorder = PictureRecorder();
@@ -80,6 +82,52 @@ class _Capture implements MapGpu {
 }
 
 void main() {
+  test('only survey progress dims EDSM globes in both projections', () {
+    const body = SystemBody(
+      id: 1,
+      name: 'Test 1',
+      kind: BodyKind.planet,
+      radiusKm: 6000,
+      knownToEdsm: true,
+    );
+    final node = OrreryModel(
+      SystemMap(name: 'Test', bodies: const [body]),
+    ).primary!;
+    const size = Size(800, 600);
+    final view = OrbitCamera(
+      galacticBounds: false,
+      pose: (focus: orbitOrigin, azimuth: .1, elevation: .2, distance: 30000.0),
+    ).view(size);
+    final capture = _Capture();
+    final renderer = OrreryRenderer(capture, () {}, null);
+    final recorder = PictureRecorder();
+    final canvas = Canvas(recorder);
+    for (final survey in [false, true, false]) {
+      renderer.diagram(canvas, size, 2, [
+        (
+          body: body,
+          center: const Offset(100, 300),
+          radius: 80.0,
+          dimmed: false,
+          time: null,
+        ),
+      ], showSurveyProgress: survey);
+      final scene = OrreryScene(
+        view,
+        'Test',
+        {node: orbitOrigin},
+        null,
+        null,
+        renderer: renderer,
+        showSurveyProgress: survey,
+      );
+      renderer.render(canvas, scene, 1);
+    }
+    expect(capture.globeOpacities, [1, 1, .5, .5, 1, 1]);
+    renderer.dispose();
+    recorder.endRecording().dispose();
+  });
+
   test(
     'ring uniforms span native GPU blocks across repeated frames',
     () async {
