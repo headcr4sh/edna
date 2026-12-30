@@ -131,7 +131,7 @@ class VisitedSystems {
 
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
-  static const _schemaVersion = 18;
+  static const _schemaVersion = 19;
 
   final File Function() _file;
   final bool _startup;
@@ -1534,6 +1534,18 @@ class VisitedSystems {
     );
   }
 
+  Future<Map<String, String>> carrierNames(List<String> callsigns) async {
+    final db = await _database();
+    if (db == null || callsigns.isEmpty) return const {};
+    final rows = await db.rawQuery(
+      'SELECT callsign, name FROM carrier_name WHERE callsign IN (SELECT value FROM json_each(?))',
+      [jsonEncode(callsigns)],
+    );
+    return {
+      for (final row in rows) row['callsign'] as String: row['name'] as String,
+    };
+  }
+
   /// The Resource Extraction Sites the journal told of, see [ResStore];
   /// none while the store cannot be opened.
   Future<List<ResSighting>> resSightings() async {
@@ -1756,6 +1768,7 @@ class VisitedSystems {
               await db.delete('journal_read');
             }
             if (from < 18) await PlanStore.create(db);
+            if (from < 19) await StationStore.createCarrierNames(db);
           },
           onOpen: (db) async {
             if (rebuilt) {
@@ -1815,6 +1828,7 @@ class VisitedSystems {
       'fleet_carrier_history',
       'fleet_carrier_frontier',
       'fleet_carrier',
+      'carrier_name',
       'res',
       'station_edit',
       'station',
@@ -1878,6 +1892,7 @@ class VisitedSystems {
     await BodyStore.create(db);
     await StationStore.create(db);
     await StationStore.createEdits(db);
+    await StationStore.createCarrierNames(db);
     await ConstructionStore.create(db);
     await PlanStore.create(db);
     await ScanProgressStore.create(db);
@@ -2068,7 +2083,8 @@ final _journalEvents = _eventPattern({
 final _journalLine = RegExp(
   '${_journalEvents.pattern}'
   r'|"SignalType"[ \t]*:[ \t]*"(?:'
-  '${StationObservations.signalTypes.keys.join('|')})"'
+  '${StationObservations.signalTypes.keys.join('|')}|FleetCarrier)"'
+  r'|"IsStation"[ \t]*:[ \t]*true'
   r'|"SignalName"[ \t]*:[ \t]*"\$MULTIPLAYER_SCENARIO(?:14|77|78|79)_TITLE;"',
 );
 

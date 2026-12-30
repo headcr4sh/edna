@@ -57,6 +57,23 @@ final class SurveySystemSignal {
 
   static final _callsign = RegExp(r'(?:^|\s)([A-Z0-9]{3}-[A-Z0-9]{3})$');
 
+  /// Older journals only flagged carriers as stations.
+  static String? fleetCallsign(Map<String, dynamic> event) {
+    final raw = event['SignalName'];
+    final type = event['SignalType'];
+    if (raw is! String ||
+        !(type == 'FleetCarrier' ||
+            type == null && event['IsStation'] == true)) {
+      return null;
+    }
+    return _callsign.firstMatch(raw.trim())?.group(1);
+  }
+
+  bool get _callsignOnly =>
+      kind == SystemSignalKind.fleetCarrier &&
+      name == id &&
+      _callsign.hasMatch(id);
+
   static final _squadronId = RegExp(r'\s*\|\s*([A-Z0-9]{4})$');
   static final _initial = RegExp(r'(^|[\s\p{Ps}\-])(\p{L})', unicode: true);
 
@@ -78,13 +95,23 @@ final class SurveySystemSignal {
     );
   }
 
+  static String? displayName(Map<String, dynamic> event) {
+    final localised = event['SignalName_Localised'];
+    if (localised is String && localised.trim().isNotEmpty) {
+      return localised.trim();
+    }
+    final raw = event['SignalName'];
+    if (raw is! String || raw.trim().startsWith(r'$')) return null;
+    return raw.trim();
+  }
+
   /// Only some of the signals counted by the FSS are useful destinations.
   static SurveySystemSignal? _destination(
     String symbol,
     Map<String, dynamic> event,
   ) {
     final type = event['SignalType'];
-    final callsign = _callsign.firstMatch(symbol)?.group(1);
+    final callsign = fleetCallsign(event);
     final kind = switch (type) {
       'FleetCarrier' => SystemSignalKind.fleetCarrier,
       'SquadronCarrier' => SystemSignalKind.squadronCarrier,
@@ -95,19 +122,14 @@ final class SurveySystemSignal {
       'TouristBeacon' => SystemSignalKind.touristBeacon,
       final String t when t.startsWith('Station') => SystemSignalKind.station,
       _ when event['IsStation'] == true =>
-        type == null && callsign != null
+        callsign != null
             ? SystemSignalKind.fleetCarrier
             : SystemSignalKind.station,
       'Codex' || 'Generic' || null => _namedPoint(symbol),
       _ => null,
     };
     if (kind == null) return null;
-    final localised = event['SignalName_Localised'];
-    final display = localised is String && localised.trim().isNotEmpty
-        ? localised.trim()
-        : symbol.startsWith(r'$')
-        ? null
-        : symbol;
+    final display = displayName(event);
     return SurveySystemSignal(
       id: kind == SystemSignalKind.fleetCarrier ? callsign ?? symbol : symbol,
       kind: kind,
@@ -149,11 +171,34 @@ final class SurveySystemSignal {
 /// groups similar sites, whereas the FSS counts each of those sites.
 final class SurveySignalTracker {
   final _destinations = <(SystemSignalKind, String), SurveySystemSignal>{};
+  final _missingNames = <String>{};
   final _named = <String>{};
   int _sites = 0;
 
   Iterable<SurveySystemSignal> get destinations => _destinations.values;
   int get count => _named.length + _sites;
+
+  /// Fill only signals from this visit. A full label received while the
+  /// lookup was in flight always takes precedence.
+  Future<bool> resolveCarrierNames(
+    Future<Map<String, String>> Function(List<String>) lookup,
+  ) async {
+    if (_missingNames.isEmpty) return false;
+    final ids = _missingNames.toList();
+    _missingNames.clear();
+    final names = await lookup(ids);
+    var changed = false;
+    for (final id in ids) {
+      const kind = SystemSignalKind.fleetCarrier;
+      final key = (kind, id);
+      if (_destinations[key]?._callsignOnly != true) continue;
+      if (names[id] case final name?) {
+        _destinations[key] = SurveySystemSignal(id: id, kind: kind, name: name);
+        changed = true;
+      }
+    }
+    return changed;
+  }
 
   bool discover(Map<String, dynamic> event) {
     final raw = event['SignalName'];
@@ -180,6 +225,12 @@ final class SurveySignalTracker {
     if (signal == null) return added;
     final key = (signal.kind, signal.id);
     final previous = _destinations[key];
+    if (signal._callsignOnly) {
+      if (previous != null) return false;
+      _missingNames.add(signal.id);
+    } else if (signal.kind == SystemSignalKind.fleetCarrier) {
+      _missingNames.remove(signal.id);
+    }
     _destinations[key] = signal;
     return added || previous == null || previous.name != signal.name;
   }

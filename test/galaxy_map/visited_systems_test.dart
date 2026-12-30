@@ -951,7 +951,7 @@ void main() {
     },
   );
 
-  test('version 18 rebuilds version 2 state from the journal', () async {
+  test('version 19 rebuilds version 2 state from the journal', () async {
     sqfliteFfiInit();
     final old = await databaseFactoryFfi.openDatabase(
       '${dir.path}/galaxy.db',
@@ -993,7 +993,7 @@ void main() {
     try {
       expect(
         (await upgraded.rawQuery('PRAGMA user_version')).single.values.single,
-        18,
+        19,
       );
       expect(await upgraded.query('system', columns: ['name']), [
         {'name': 'Sol'},
@@ -1146,7 +1146,7 @@ void main() {
       try {
         expect(
           (await db.rawQuery('PRAGMA user_version')).single.values.single,
-          18,
+          19,
         );
         for (final table in [
           'system',

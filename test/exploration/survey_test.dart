@@ -375,6 +375,60 @@ void main() {
   tearDown(() => TrLocale.language = null);
 
   group('SurveyTracker', () {
+    test(
+      'a cached carrier label fills a live callsign only for this visit',
+      () async {
+        final t = SurveyTracker();
+        Map<String, dynamic> signal(String label) => ev('FSSSignalDiscovered', {
+          'SystemAddress': _address,
+          'SignalName': label,
+          'SignalType': 'FleetCarrier',
+        });
+        final here = ev('Location', {
+          'StarSystem': _sys,
+          'SystemAddress': _address,
+        });
+        final next = ev('FSDJump', {'StarSystem': 'Next', 'SystemAddress': 7});
+        Future<Map<String, String>> lookup(List<String> ids) async {
+          expect(ids, ['RZH-38L']);
+          return {'RZH-38L': 'BOTANY BAY RZH-38L'};
+        }
+
+        t
+          ..apply(signal('RZH-38L'))
+          ..apply(here);
+        expect(await t.resolveCarrierNames(lookup), isTrue);
+        final sent = SystemSurvey.tryFromJson(t.survey.toJson());
+        expect(sent.systemSignals.single.carrierLabel, (
+          name: 'Botany Bay',
+          callsign: 'RZH-38L',
+        ));
+        expect(t.apply(signal('RZH-38L')), isFalse);
+        expect(t.apply(signal('RENAMED RZH-38L')), isTrue);
+        expect(t.apply(signal('RZH-38L')), isFalse);
+        expect(t.survey.systemSignals.single.carrierLabel.name, 'Renamed');
+        expect(t.survey.signalsFound, 1);
+
+        t
+          ..apply(next)
+          ..apply(here)
+          ..apply(signal('RZH-38L'));
+        final delayed = t.resolveCarrierNames(lookup);
+        t.apply(signal('NEWER RZH-38L'));
+        expect(await delayed, isFalse);
+        expect(t.survey.systemSignals.single.carrierLabel.name, 'Newer');
+
+        t
+          ..apply(next)
+          ..apply(here)
+          ..apply(signal('RZH-38L'));
+        final stale = t.resolveCarrierNames(lookup);
+        t.apply(next);
+        expect(await stale, isFalse);
+        expect(t.survey.systemSignals, isEmpty);
+      },
+    );
+
     test('separate sites can have identical discovery events', () {
       final t = SurveyTracker();
       final phenomenon = ev('FSSSignalDiscovered', {

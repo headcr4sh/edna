@@ -107,6 +107,59 @@ void main() {
   }
 
   test(
+    'v18 keeps its cursor and learns only newly reported carrier names',
+    () async {
+      String signal(String at, String label) => _line(
+        at,
+        'FSSSignalDiscovered',
+        ',"SystemAddress":$_kuang,"SignalType":"FleetCarrier","SignalName":"$label"',
+      );
+      final file = log(first)
+        ..writeAsStringSync(
+          _commander('10:00:00Z') +
+              _jump('10:01:00Z') +
+              signal('10:02:00Z', 'BEFORE ABC-123'),
+        );
+      await visited.importJournals(journal);
+      await visited.close();
+      final old = await raw();
+      final cursor = (await old.query('journal_read')).single;
+      await old.execute('DROP TABLE carrier_name');
+      await old.setVersion(18);
+      await old.close();
+
+      await visited.importJournals(journal);
+      const ids = ['ABC-123', 'RZH-38L'];
+      expect(await visited.carrierNames(ids), isEmpty);
+      final upgraded = await raw();
+      expect((await upgraded.query('journal_read')).single, cursor);
+      await upgraded.close();
+      file.writeAsStringSync(
+        signal('10:03:00Z', 'BOTANY BAY RZH-38L') +
+            signal('10:04:00Z', 'RZH-38L'),
+        mode: FileMode.append,
+      );
+      await visited.importJournals(journal);
+      await visited.close();
+      expect(await visited.carrierNames(ids), {
+        'RZH-38L': 'BOTANY BAY RZH-38L',
+      });
+      expect((await visited.scans(_kuang, 'F1')).stations, isEmpty);
+      for (final (at, label) in [
+        ('10:05:00Z', 'NEW NAME RZH-38L'),
+        ('10:01:00Z', 'OLDER NAME RZH-38L'),
+        ('10:06:00Z', 'RZH-38L'),
+      ]) {
+        file.writeAsStringSync(signal(at, label), mode: FileMode.append);
+        await visited.importJournals(journal);
+        expect(await visited.carrierNames(ids), {
+          'RZH-38L': 'NEW NAME RZH-38L',
+        });
+      }
+    },
+  );
+
+  test(
     'v14 backfills system reserves before replay and handles missing scans',
     () async {
       String scan(int id, String? level) => _line(
@@ -1406,7 +1459,7 @@ void main() {
           await visited.close();
           final upgraded = await raw();
           try {
-            expect(await upgraded.getVersion(), 18);
+            expect(await upgraded.getVersion(), 19);
             expect((await upgraded.query('journal_read')).single, cursor);
           } finally {
             await upgraded.close();
@@ -2135,7 +2188,7 @@ void main() {
         await visited.close();
         final upgraded = await raw();
         try {
-          expect(await upgraded.getVersion(), 18);
+          expect(await upgraded.getVersion(), 19);
           expect(await upgraded.rawQuery(stationSchema), expected);
           expect(await upgraded.query('journal_read'), isEmpty);
         } finally {
@@ -2213,7 +2266,7 @@ void main() {
         final upgraded = await raw();
         try {
           expect(await upgraded.rawQuery('PRAGMA user_version'), [
-            {'user_version': 18},
+            {'user_version': 19},
           ]);
           expect(await upgraded.rawQuery(carrierSchema), created);
           expect(await upgraded.query('journal_read'), isEmpty);
@@ -2280,7 +2333,7 @@ void main() {
         expect(await columns(upgraded), created);
         expect(
           (await upgraded.rawQuery('PRAGMA user_version')).single.values.single,
-          18,
+          19,
         );
       } finally {
         await upgraded.close();

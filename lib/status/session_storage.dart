@@ -59,6 +59,7 @@ import 'package:edna/exploration/honk_tracker.dart';
 import 'package:edna/exploration/hyperspace_leg.dart';
 import 'package:edna/exploration/hyperspace_tracker.dart';
 import 'package:edna/exploration/jump_exploration.dart';
+import 'package:edna/exploration/survey_system_signal.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/commander_match.dart' show sameCommander;
 import 'package:edna/fleet/fleet.dart';
@@ -462,6 +463,24 @@ class SessionStorage with ChangeNotifier {
     if (json == _surveyJson) return;
     _surveyJson = json;
     survey = value;
+  }
+
+  Future<void> resolveCarrierNames(
+    Future<Map<String, String>> Function(List<String>) lookup,
+  ) async {
+    try {
+      if (await surveyTracker.resolveCarrierNames(lookup)) {
+        _setSurvey(surveyTracker.survey);
+        notifyListeners();
+      }
+    } catch (error) {
+      app.log(
+        'Could not read fleet carrier names',
+        name: 'Survey',
+        level: 900,
+        error: error,
+      );
+    }
   }
 
   final _honkTracker = HonkTracker();
@@ -2230,6 +2249,8 @@ class SessionStorage with ChangeNotifier {
     } else if (!_isLoading &&
         (JumpLog.reportsTarget(event.rawJson) ||
             event.event == 'Commander' ||
+            event.event == 'FSSSignalDiscovered' &&
+                SurveySystemSignal.fleetCallsign(event.rawJson) != null ||
             storedScanEvents.contains(event.event) ||
             storedStationEvents.contains(event.event) ||
             ColonisationTracker.events.contains(event.event) ||

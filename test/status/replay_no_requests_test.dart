@@ -89,6 +89,10 @@ void main() {
       }),
     );
     final visited = VisitedSystems(file: () => File('${dir.path}/galaxy.db'));
+    File('${dir.path}/Journal.2026-12-07T100000.01.log').writeAsStringSync(
+      '{"timestamp":"2026-12-07T10:00:00Z","event":"FSSSignalDiscovered",'
+      '"SystemAddress":555,"SignalType":"FleetCarrier","SignalName":"BOTANY BAY RZH-38L"}\n',
+    );
     final session = SessionStorage()..clear();
     final source = _Source();
     final systemMap = SystemMapService(api: api)..start(session);
@@ -137,6 +141,25 @@ void main() {
       '/api-v1/sphere-systems Here',
       '/api-system-v1/stations Here',
     });
+
+    // A callsign-only discovery during the visit needs no external request.
+    asked.clear();
+    expect(session.survey.systemSignals, isEmpty);
+    source.controller.add(
+      _event({
+        'event': 'FSSSignalDiscovered',
+        'SystemAddress': 'Here'.hashCode,
+        'SignalType': 'FleetCarrier',
+        'SignalName': 'RZH-38L',
+      }),
+    );
+    await _until(
+      () =>
+          session.survey.systemSignals.firstOrNull?.carrierLabel.name ==
+          'Botany Bay',
+    );
+    expect(session.survey.systemSignals.single.carrierLabel.name, 'Botany Bay');
+    expect(asked, isEmpty);
 
     // From now on each jump is news, and asked about once.
     asked.clear();

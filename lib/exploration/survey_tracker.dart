@@ -742,6 +742,17 @@ class SurveyTracker {
   var _systemSignals = SurveySignalTracker();
   final _pendingSignals = <int, SurveySignalTracker>{};
 
+  Future<bool> resolveCarrierNames(
+    Future<Map<String, String>> Function(List<String>) lookup,
+  ) async {
+    final visit = _systemSignals;
+    if (!await visit.resolveCarrierNames(lookup) || visit != _systemSignals) {
+      return false;
+    }
+    _publish();
+    return true;
+  }
+
   void clear() {
     _survey = const SystemSurvey();
     _bodies.clear();

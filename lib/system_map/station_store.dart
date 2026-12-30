@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:edna/colonisation/facility_data.dart';
+import 'package:edna/exploration/survey_system_signal.dart';
 import 'package:edna/galaxy_map/journal_writer.dart';
 import 'package:edna/galaxy_map/system_address.dart';
 import 'package:edna/system_map/system_station.dart';
@@ -30,6 +31,7 @@ final class StationObservations {
           value.startsWith(r'$EXT_PANEL_ColonisationShip;') ||
           value == 'System Colonisation Ship');
   final _byMarket = <int, List<Map<String, Object?>>>{};
+  final _carrierNames = <String, ({String name, int at})>{};
   final encounters =
       <
         ({
@@ -103,6 +105,15 @@ final class StationObservations {
       _types.removeWhere((key, _) => key.$1 != address);
     }
     if (kind == 'FSSSignalDiscovered') {
+      if (SurveySystemSignal.fleetCallsign(event) case final callsign?) {
+        final name = SurveySystemSignal.displayName(event);
+        if (name == null || name == callsign || at == null) return;
+        final time = DateTime.tryParse(at)?.millisecondsSinceEpoch;
+        if (time != null && time >= (_carrierNames[callsign]?.at ?? 0)) {
+          _carrierNames[callsign] = (name: name, at: time);
+        }
+        return;
+      }
       final name = _name(event['SignalName']);
       final type = signalTypes[event['SignalType']];
       if (address != null &&
@@ -305,6 +316,12 @@ abstract final class StationStore {
     'market_id INTEGER PRIMARY KEY, edited_at INTEGER NOT NULL, name TEXT)',
   );
 
+  // Keep the last complete label, never a carrier's location or presence.
+  static Future<void> createCarrierNames(Database db) => db.execute(
+    'CREATE TABLE IF NOT EXISTS carrier_name ('
+    'callsign TEXT PRIMARY KEY, name TEXT NOT NULL, observed_at INTEGER NOT NULL) WITHOUT ROWID',
+  );
+
   static Future<int> detach(Database db, int address, int bodyId) =>
       db.transaction((txn) async {
         const matching = 'system_address=? AND parent_body_id=?';
@@ -351,6 +368,14 @@ abstract final class StationStore {
     StationObservations observations,
     Set<int> changed,
   ) async {
+    for (final entry in observations._carrierNames.entries) {
+      txn.execute(
+        'INSERT INTO carrier_name (callsign, name, observed_at) VALUES (?, ?, ?) '
+        'ON CONFLICT(callsign) DO UPDATE SET name=excluded.name, observed_at=excluded.observed_at '
+        'WHERE excluded.observed_at >= carrier_name.observed_at',
+        [entry.key, entry.value.name, entry.value.at],
+      );
+    }
     for (final entry in observations._byMarket.entries) {
       final market = entry.key;
       final existing = await txn.query(
