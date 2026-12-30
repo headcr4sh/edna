@@ -547,6 +547,7 @@ void main() {
       Future<void> show(List<BodyRing> rings) => tester.pumpWidget(
         MaterialApp(
           home: SystemBodiesPanel(
+            showSurveyProgress: true,
             map: SystemMap(
               name: 'Test',
               bodies: [
