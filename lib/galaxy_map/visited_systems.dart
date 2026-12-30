@@ -197,6 +197,11 @@ class VisitedSystems {
     return result;
   }
 
+  Future<String?> stationType(int market) async {
+    final db = await _database();
+    return db == null ? null : StationStore.typeByMarket(db, market);
+  }
+
   Future<bool> editStation(int market, String? name) async {
     final db = await _database();
     if (db == null) return false;

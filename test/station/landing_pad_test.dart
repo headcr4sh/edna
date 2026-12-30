@@ -49,6 +49,58 @@ void main() {
   });
 
   group('DockingTracker', () {
+    Map<String, dynamic> surfaceGrant() => _ev('DockingGranted', {
+      'StationName': 'Aurelian Grand',
+      'StationType': 'SurfaceStation',
+      'MarketID': 4412014339,
+      'LandingPad': 19,
+    });
+
+    test(
+      'resolves a generic Dodec grant by market and keeps AutoDock',
+      () async {
+        final tracker = DockingTracker()..apply(surfaceGrant());
+        expect(tracker.guide, isNull);
+        final resolved = tracker.resolveStationType((market) async {
+          expect(market, 4412014339);
+          return 'Dodec';
+        });
+        tracker.apply(_ev('Music', {'MusicTrack': 'DockingComputer'}));
+        expect(await resolved, isTrue);
+        expect(tracker.autodocking, isTrue);
+        expect(tracker.granted?.stationType, 'Dodec');
+        expect(tracker.granted?.position, landingPadPosition('Dodec', 19));
+        expect(tracker.guide, (
+          layout: DockingGuideLayout.starport,
+          pad: 19,
+          deadline: DateTime.utc(2026, 12, 18, 12, 10),
+        ));
+      },
+    );
+
+    test('does not guess a layout for unknown or planetary stations', () async {
+      final tracker = DockingTracker()..apply(surfaceGrant());
+      for (final type in [null, 'SurfaceStation', 'CraterPort']) {
+        expect(await tracker.resolveStationType((_) async => type), isFalse);
+        expect(tracker.guide, isNull);
+        expect(tracker.granted?.pad, 19);
+      }
+    });
+
+    test('ignores a late result after docking or a new assignment', () async {
+      for (final event in [
+        _ev('Docked'),
+        _ev('DockingCancelled'),
+        {...surfaceGrant(), 'MarketID': 42},
+      ]) {
+        final tracker = DockingTracker()..apply(surfaceGrant());
+        final resolved = tracker.resolveStationType((_) async => 'Dodec');
+        tracker.apply(event);
+        expect(await resolved, isFalse);
+        expect(tracker.guide, isNull);
+      }
+    });
+
     test('holds the pad from DockingGranted until docked', () {
       final tracker = DockingTracker();
       expect(

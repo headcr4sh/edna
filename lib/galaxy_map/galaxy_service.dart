@@ -196,6 +196,10 @@ class GalaxyService {
       );
     }
     if (_session != session) return;
+    // DockingGranted itself can provide the first market ID for an FSS signal.
+    if (!session.isLoading && session.dockingTracker.granted != null) {
+      unawaited(session.resolveDockingStation(_visited.stationType));
+    }
     if (_routeSystems.isNotEmpty) {
       final systems = _routeSystems.values.toList();
       _routeSystems.clear();

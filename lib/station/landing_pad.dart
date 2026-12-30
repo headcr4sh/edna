@@ -141,6 +141,7 @@ class DockingTracker {
   LandingPadAssignment? get granted => _granted;
   LandingPadAssignment? _granted;
   int? _fleetCarrierRequest;
+  int? _market;
   DockingGuideAssignment? _guide;
 
   /// The current assignment when its deck layout is known.
@@ -188,28 +189,14 @@ class DockingTracker {
       final type = json['StationType'] is String
           ? json['StationType'] as String
           : null;
-      final position = landingPadPosition(type, pad);
-      final grantedAt = DateTime.tryParse('${json['timestamp']}')?.toUtc();
-      final layout = switch (type) {
-        'FleetCarrier'
-            when _fleetCarrierRequest != null &&
-                _fleetCarrierRequest == json['MarketID'] &&
-                DockingGuideLayout.fleetCarrier.hasPad(pad) =>
-          DockingGuideLayout.fleetCarrier,
-        _ when position != null => DockingGuideLayout.starport,
-        _ => null,
-      };
       _autodocking = false;
-      _granted = (
-        station: JournalFields(json).localised('StationName'),
-        stationType: type,
-        pad: pad,
-        position: position,
-        grantedAt: grantedAt,
+      _market = json['MarketID'] is int ? json['MarketID'] as int : null;
+      _assign(
+        JournalFields(json).localised('StationName'),
+        type,
+        pad,
+        DateTime.tryParse('${json['timestamp']}')?.toUtc(),
       );
-      _guide = layout == null
-          ? null
-          : (layout: layout, pad: pad, deadline: grantedAt?.add(dockingWindow));
       return true;
     }
     if (_ends.contains(event)) {
@@ -235,7 +222,52 @@ class DockingTracker {
     return false;
   }
 
+  /// Some orbital ports report SurfaceStation even after the FSS identified
+  /// their layout. Only update the original grant if it is still active.
+  Future<bool> resolveStationType(Future<String?> Function(int) lookup) async {
+    final market = _market;
+    final grant = _granted;
+    if (market == null ||
+        market <= 0 ||
+        grant == null ||
+        grant.stationType != 'SurfaceStation') {
+      return false;
+    }
+    final type = await lookup(market);
+    if (_market != market ||
+        _granted != grant ||
+        landingPadPosition(type, grant.pad) == null) {
+      return false;
+    }
+    _assign(grant.station, type, grant.pad, grant.grantedAt);
+    return true;
+  }
+
+  void _assign(String? station, String? type, int pad, DateTime? grantedAt) {
+    final position = landingPadPosition(type, pad);
+    final layout = switch (type) {
+      'FleetCarrier'
+          when _fleetCarrierRequest != null &&
+              _fleetCarrierRequest == _market &&
+              DockingGuideLayout.fleetCarrier.hasPad(pad) =>
+        DockingGuideLayout.fleetCarrier,
+      _ when position != null => DockingGuideLayout.starport,
+      _ => null,
+    };
+    _granted = (
+      station: station,
+      stationType: type,
+      pad: pad,
+      position: position,
+      grantedAt: grantedAt,
+    );
+    _guide = layout == null
+        ? null
+        : (layout: layout, pad: pad, deadline: grantedAt?.add(dockingWindow));
+  }
+
   void clear() {
+    _market = null;
     _granted = null;
     _autodocking = false;
     _fleetCarrierRequest = null;

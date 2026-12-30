@@ -1389,6 +1389,24 @@ class SessionStorage with ChangeNotifier {
   /// [DockingTracker].
   final DockingTracker dockingTracker = DockingTracker();
 
+  /// The latest journal import may have identified the assigned port.
+  Future<void> resolveDockingStation(
+    Future<String?> Function(int) lookup,
+  ) async {
+    try {
+      if (await dockingTracker.resolveStationType(lookup)) {
+        notifyListeners();
+      }
+    } catch (error) {
+      app.log(
+        'Could not read the station type',
+        name: 'Docking',
+        level: 900,
+        error: error,
+      );
+    }
+  }
+
   /// What the journal says was written in the chat, see [ChatLog].
   final ChatLog chatLog = ChatLog();
 

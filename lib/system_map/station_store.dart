@@ -475,15 +475,31 @@ abstract final class StationStore {
     }
   }
 
-  // A generic SurfaceStation report does not determine the station's type.
-  static const catalogue = '''
-    SELECT s.*, e.name AS edited_name, d.planned_type, d.subtype, d.layout, d.primary_port, d.link_receiver
+  static const _stations = '''
     FROM station s
     LEFT JOIN station_details d ON d.market_id=s.market_id AND d.system_address=s.system_address
     LEFT JOIN station_edit e ON e.market_id=s.market_id
       AND e.edited_at >= COALESCE(unixepoch(s.last_seen), 0)
-    WHERE s.system_address=? AND (e.market_id IS NULL OR e.name IS NOT NULL)
+    WHERE (e.market_id IS NULL OR e.name IS NOT NULL)
   ''';
+
+  static const catalogue =
+      '''
+    SELECT s.*, e.name AS edited_name, d.planned_type, d.subtype, d.layout, d.primary_port, d.link_receiver
+    $_stations AND s.system_address=?
+  ''';
+
+  /// Resolve a docking grant without loading the entire system.
+  static Future<String?> typeByMarket(DatabaseExecutor db, int market) async {
+    final rows = await db.rawQuery(
+      'SELECT s.market_id, s.name, s.station_type, d.planned_type '
+      '$_stations AND s.market_id=?',
+      [market],
+    );
+    return rows.isEmpty
+        ? null
+        : SystemStation.fromJson(rows.single).resolvedType;
+  }
 
   static Future<List<SystemStation>> read(
     DatabaseExecutor db,

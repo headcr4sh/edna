@@ -205,6 +205,9 @@ void main() {
           {for (final s in stations) s.name: s.resolvedType},
           {'Renamed': 'Dodec', 'Elsewhere': null, 'Unconfirmed': null},
         );
+        expect(await visited.stationType(42), 'Dodec');
+        expect(await visited.stationType(43), isNull);
+        expect(await visited.stationType(99), isNull);
         visited.importerVersion++;
       }
     },
