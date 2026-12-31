@@ -1,6 +1,7 @@
 import 'package:edna/cargo/cargo_model.dart' show CargoTracker;
 import 'package:edna/codex/codex_log.dart' show CodexTracker;
 import 'package:edna/commander/commander.dart' show CommanderTracker;
+import 'package:edna/commander/statistics_tracker.dart' show StatisticsTracker;
 import 'package:edna/community/community_goals.dart' show CommunityGoalTracker;
 import 'package:edna/crime/crime_tracker.dart' show CrimeTracker;
 import 'package:edna/earnings/earnings_tracker.dart' show EarningsTracker;
@@ -12,6 +13,7 @@ import 'package:edna/materials/material_tracker.dart';
 import 'package:edna/mining/mining_tracker.dart' show MiningTracker;
 import 'package:edna/missions/mission_tracker.dart';
 import 'package:edna/news/local_news.dart' show LocalNewsTracker;
+import 'package:edna/player_state/place.dart' show PlaceTracker;
 import 'package:edna/player_state/state_table.dart';
 import 'package:edna/powerplay/faction_watch.dart' show FactionWatch;
 import 'package:edna/powerplay/powerplay_tracker.dart' show PowerplayTracker;
@@ -21,6 +23,8 @@ import 'package:edna/station/station_services.dart' show StationServicesTracker;
 /// What a [PlayerState] is made of.
 enum PlayerPart {
   commander,
+  place,
+  statistics,
   ship,
   cargo,
   fleet,
@@ -76,6 +80,8 @@ final class StatePart {
 /// `galaxy.db`, and goes on from there after a restart.
 class PlayerState {
   final CommanderTracker commander = CommanderTracker();
+  final PlaceTracker place = PlaceTracker();
+  final StatisticsTracker statistics = StatisticsTracker();
   final ShipTracker ship = ShipTracker();
   final CargoTracker cargo = CargoTracker();
   FleetManifest fleet = FleetManifest();
@@ -101,6 +107,22 @@ class PlayerState {
       toJson: () => commander.commander?.toJson(),
       restore: (json) => commander.restore(json, name: _name, fid: _fid),
       clear: commander.clear,
+    ),
+    PlayerPart.place: StatePart(
+      tables: PlaceTracker.tables,
+      events: PlaceTracker.events,
+      apply: (json, _) => place.apply(json),
+      toJson: place.toJson,
+      restore: place.restore,
+      clear: place.clear,
+    ),
+    PlayerPart.statistics: StatePart(
+      tables: StatisticsTracker.tables,
+      events: StatisticsTracker.events,
+      apply: (json, _) => statistics.apply(json),
+      toJson: statistics.toJson,
+      restore: statistics.restore,
+      clear: statistics.clear,
     ),
     PlayerPart.ship: StatePart(
       tables: ShipTracker.tables,

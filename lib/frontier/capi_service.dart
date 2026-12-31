@@ -348,7 +348,7 @@ class CapiService {
     }
     _session.useFrontierShipyard(
       station: station,
-      system: _session.fsdJump?.starsystem ?? _session.location?.starsystem,
+      system: _session.currentGalaxySystem?.name,
       modules: shipyard.modules,
       ships: shipyard.ships,
     );
@@ -368,7 +368,7 @@ class CapiService {
     _session.useMarket((
       marketId: id,
       station: station,
-      system: _session.fsdJump?.starsystem ?? _session.location?.starsystem,
+      system: _session.currentGalaxySystem?.name,
       items: marketItemsFromCapi(json),
     ));
   }

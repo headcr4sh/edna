@@ -18,14 +18,14 @@ class SrvPage extends StatelessWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: SessionBuilder(
-        shows: (s) => [s.isLoading, s.location],
+        shows: (s) => [s.isLoading, s.place],
         also: journal,
         builder: (final context, session) {
           if (session.isLoading) {
             return const EliteSpinner(size: 80);
           }
           final status = journal.lastKnownStatus;
-          final body = session.location?.body ?? tr('Unknown');
+          final body = session.place?.body ?? tr('Unknown');
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [

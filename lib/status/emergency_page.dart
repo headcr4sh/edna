@@ -116,10 +116,9 @@ class EmergencyPage extends StatelessWidget {
       body: SessionBuilder(
         shows: (s) => [
           s.cmdr,
-          s.commander,
+          s.commanderName,
           s.ship,
-          s.fsdJump,
-          s.location,
+          s.place,
           s.isGameRunning,
           s.asOf,
         ],
@@ -135,8 +134,8 @@ class EmergencyPage extends StatelessWidget {
               outdated: !session.isGameRunning || session.asOf != null,
               asOf: session.asOf,
             ),
-            commander: session.commander?.name ?? cmdr?.name,
-            system: session.fsdJump?.starsystem ?? session.location?.starsystem,
+            commander: session.commanderName,
+            system: session.place?.system,
             gameMode: cmdr?.gameMode,
             group: cmdr?.group,
             logoFor: logoFor,

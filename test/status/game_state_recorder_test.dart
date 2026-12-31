@@ -208,9 +208,9 @@ void main() {
     final file = log(12)..writeAsStringSync(menu);
     final feed = session.feed.length;
     await follow();
-    await until(() => session.isRestored && restored != null);
+    await until(() => session.place != null && restored != null);
     expect(session.asOf, DateTime.utc(2026, 12, 31, 10));
-    expect(session.commander?.name, 'Jameson');
+    expect(session.commanderName, 'Jameson');
     expect(session.cmdr?.fid, 'F1');
     expect(session.mining.totalRefined, 1);
     expect(session.currentGalaxySystem?.name, 'Leesti');
@@ -224,10 +224,11 @@ void main() {
     // Another commander: nothing of the first one stays.
     file.writeAsStringSync(commander('F2'), mode: FileMode.append);
     await until(() => session.cmdr?.fid == 'F2');
-    expect(session.isRestored, isFalse);
     expect(session.asOf, isNull);
     expect(session.mining.isEmpty, isTrue);
     expect(session.currentGalaxySystem, isNull);
+    expect(session.tracker.systemName, isNull);
+    expect(session.place?.system, 'Diso', reason: 'their own last place');
   });
 
   test('a journal which tells of a commander is shown as it is', () async {
@@ -236,7 +237,6 @@ void main() {
     await follow();
     await until(() => !session.isLoading);
     await Future<void>.delayed(const Duration(milliseconds: 100));
-    expect(session.isRestored, isFalse);
     expect(session.mining.isEmpty, isTrue);
     expect(session.asOf, isNull);
     file.writeAsStringSync(line('Shutdown'), mode: FileMode.append);
@@ -249,7 +249,6 @@ void main() {
     await follow();
     await until(() => !session.isLoading);
     await Future<void>.delayed(const Duration(milliseconds: 100));
-    expect(session.isRestored, isFalse);
     expect(restored, isNull);
   });
 }

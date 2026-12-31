@@ -77,6 +77,7 @@ import 'package:edna/news/local_news.dart'
 import 'package:edna/materials/locker_tracker.dart' show LockerState;
 import 'package:edna/materials/material_tracker.dart'
     show MaterialStack, MaterialTracker;
+import 'package:edna/player_state/place.dart' show Place;
 import 'package:edna/player_state/player_state.dart';
 import 'package:edna/player_state/player_states.dart';
 import 'package:edna/ship/ship_model.dart' show ShipLoadout;
@@ -86,6 +87,7 @@ import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/cargo/cargo_model.dart'
     show CargoHold, CargoItem, OpenedMarket;
 import 'package:edna/frontier/capi_model.dart' show CapiState;
+import 'package:edna/commander/statistics_tracker.dart';
 import 'package:edna/commander/commander.dart' show Commander;
 import 'package:edna/galaxy_map/galaxy_model.dart'
     show GalaxyMap, GalaxySystem, JumpLog;
@@ -114,6 +116,8 @@ class SessionStorage with ChangeNotifier {
 
   factory SessionStorage() => _instance;
 
+  // The last record of some events, for clients and MCP: what the pages show
+  // is in the blocks of the state below, made from more than one event.
   PlayerJournalCommanderEventRecord? commander;
   PlayerJournalStatisticsEventRecord? statistics;
   PlayerJournalProgressEventRecord? progress;
@@ -157,7 +161,51 @@ class SessionStorage with ChangeNotifier {
 
   /// The current journal position, available before the map catalogue updates.
   GalaxySystem? get currentGalaxySystem =>
-      _serverGalaxyPosition ?? jumpLog.current ?? galaxyMap?.current;
+      _serverGalaxyPosition ?? _journalPosition ?? galaxyMap?.current;
+
+  /// As long as the journal read now tells of no commander, the last place of
+  /// the one who played last.
+  GalaxySystem? get _journalPosition =>
+      jumpLog.current ?? (hasCommander ? null : place?.position);
+
+  /// Where the commander is, see [PlaceTracker]; from the server on clients.
+  /// A moment behind [currentGalaxySystem], which the journal tells directly.
+  Place? get place => _placeBlock.value;
+  final _placeBlock = StateBlock<Place?>(null, (v) => v?.toJson());
+
+  void _setPlace(final Place? value) => _placeBlock.update(value);
+
+  /// Whether [tracker] is where the commander was last, before any is in the
+  /// game: the map and the survey of the system are shown from `galaxy.db`.
+  bool _atLastPlace = false;
+
+  void _showPlace() {
+    _setPlace(_player.place.place);
+    if (!_playerIsKept || hasCommander) return;
+    if (place case Place(:final system, :final address?)) {
+      _atLastPlace = true;
+      if (tracker.enter(system, address) && !_isLoading) {
+        trackerChanges.value++;
+      }
+    }
+  }
+
+  /// A commander is in the game: from here on the journal tells where.
+  void _leaveLastPlace() {
+    if (!_atLastPlace) return;
+    _atLastPlace = false;
+    tracker.clear();
+    surveyTracker.clear();
+    _setSurvey(surveyTracker.survey);
+    trackerChanges.value++;
+  }
+
+  /// The career statistics of the commander; from the server on clients.
+  CareerStatistics? get careerStatistics => _statisticsBlock.value;
+  final _statisticsBlock = StateBlock<CareerStatistics?>(null, (v) => v);
+
+  void _setStatistics(final CareerStatistics? value) =>
+      _statisticsBlock.update(value);
 
   /// Notifies when [jumpLog] changed - the input of `GalaxyService`.
   final ValueNotifier<int> jumpLogChanges = ValueNotifier<int>(0);
@@ -198,6 +246,13 @@ class SessionStorage with ChangeNotifier {
             // The map of the system shows what this one scanned.
             if (cmdr?.fid != fid && !_isLoading) trackerChanges.value++;
           });
+        case PlayerPart.place:
+          _publish(_showPlace, _showPlace);
+        case PlayerPart.statistics:
+          _publish(
+            _setStatistics,
+            () => _setStatistics(_player.statistics.statistics),
+          );
         case PlayerPart.ship:
           _publish(_setShip, () => _setShip(_player.ship.ship));
         case PlayerPart.cargo:
@@ -256,6 +311,9 @@ class SessionStorage with ChangeNotifier {
     _player = PlayerState();
     _fid = null;
     _setCmdr(null);
+    _atLastPlace = false;
+    _setPlace(null);
+    _setStatistics(null);
     _setShip(null);
     _setShipMaterials(const []);
     _setLocker(const LockerState());
@@ -332,6 +390,10 @@ class SessionStorage with ChangeNotifier {
   /// Whether the journal read now tells of a commander: until then the one
   /// who played last is shown.
   bool get hasCommander => _fid != null;
+
+  /// The name of who plays, or played last. The journal tells it a moment
+  /// before [cmdr] does.
+  String? get commanderName => commander?.name ?? cmdr?.name;
 
   /// The commander - ranks, credits, ship, reputation, Powerplay, squadron,
   /// engineers: from the [player], and from the server on clients.
@@ -954,21 +1016,14 @@ class SessionStorage with ChangeNotifier {
         status.hasLatLong &&
         status.latitude != null &&
         status.longitude != null;
-    final (String?, String?, int?)? dockedAt = !status.docked
-        ? null
-        : docked != null
-        ? (
-            docked!.localised('StationName'),
-            docked!.stationtype,
-            docked!.marketid,
-          )
-        : location?.docked == true
-        ? (
-            location!.localised('StationName'),
-            location!.stationtype,
-            location!.marketid,
-          )
-        : null;
+    final (String?, String?, int?)? dockedAt = switch (place) {
+      final place? when status.docked && place.docked => (
+        place.station,
+        place.stationType,
+        place.marketId,
+      ),
+      _ => null,
+    };
     kind ??= onSurface
         ? BookmarkKind.surface
         : dockedAt != null
@@ -1556,6 +1611,22 @@ class SessionStorage with ChangeNotifier {
     );
     StateSections.instance.register(
       StateSection(
+        name: 'place',
+        produce: () => _placeBlock.json,
+        apply: (json) => _setPlace(Place.tryFromJson(json)),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
+        name: 'statistics',
+        produce: () => _statisticsBlock.json,
+        apply: (json) => _setStatistics(
+          json is Map ? StatisticsTracker.fromJson(json) : null,
+        ),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
         name: 'missions',
         produce: () => _missionsBlock.json,
         apply: (json) => _setMissions(Mission.listFromJson(json)),
@@ -1776,7 +1847,7 @@ class SessionStorage with ChangeNotifier {
     StateSections.instance.register(
       StateSection(
         name: 'galaxyPosition',
-        produce: () => (_serverGalaxyPosition ?? jumpLog.current)?.toJson(),
+        produce: () => (_serverGalaxyPosition ?? _journalPosition)?.toJson(),
         apply: (json) => _serverGalaxyPosition = GalaxySystem.tryFromJson(json),
       ),
     );
@@ -1916,7 +1987,6 @@ class SessionStorage with ChangeNotifier {
     _position = null;
     _unsaved.clear();
     _replayRead = false;
-    _restoredAt = null;
     _replayMarked = source is LocalPlayerJournalEventRecordSource;
     _deferred.clear();
     // Paired clients need the gallery even if the current log has no photos.
@@ -2076,7 +2146,6 @@ class SessionStorage with ChangeNotifier {
     _processCheck = null;
     _subscription?.cancel();
     _subscription = null;
-    _restoredAt = null;
     if (state == null) {
       clear();
       return;
@@ -2123,11 +2192,11 @@ class SessionStorage with ChangeNotifier {
 
   void _applyEvent(final PlayerJournalEventRecord event) {
     _anyEvent = true;
-    if (isRestored &&
+    if (_atLastPlace &&
         (event is PlayerJournalCommanderEventRecord ||
             event is PlayerJournalLoadGameEventRecord ||
             event.event == 'NewCommander')) {
-      _dropRestored();
+      _leaveLastPlace();
     }
     _reportedAt = event.timestamp;
     final conversion = screenshots.onJournalEvent(event, loading: _isLoading);
@@ -2485,61 +2554,9 @@ class SessionStorage with ChangeNotifier {
       ? _serverAsOf
       : _isLoading
       ? null
-      : _restoredAt ??
-            (_playerIsKept && !hasCommander ? _player.last : null) ??
+      : (_playerIsKept && !hasCommander ? _player.last : null) ??
             (_isGameRunning ? null : _reportedAt);
   DateTime? _serverAsOf;
-
-  /// Whether the state shown is the one of the game's last session, see
-  /// [restore].
-  bool get isRestored => _restoredAt != null;
-  DateTime? _restoredAt;
-
-  /// Shows what [records], the last session of the game, tell of where the
-  /// commander is and what is there, if the journal read now does not tell of
-  /// any: there is none, or the game was started and left in its main menu.
-  /// Until a commander is in the game.
-  ///
-  /// The records are not events of this session: nothing is reported to other
-  /// services or in the feed because of them.
-  void restore(final List<PlayerJournalEventRecord> records) {
-    if (_isLoading || hasCommander || records.isEmpty) return;
-    _restoredAt = records.last.timestamp;
-    final log = JumpLog();
-    for (final record in records) {
-      try {
-        _store(record);
-        log.apply(record);
-        tracker.apply(record);
-        surveyTracker.apply(record.rawJson);
-      } on Object catch (error, stack) {
-        PlayerJournalEventRecord.warnOnce(
-          'session:${record.event}',
-          'Journal event "${record.event}" could not be taken into the '
-              'session: $error\n$stack',
-        );
-      }
-    }
-    _serverGalaxyPosition = log.current;
-    _showRestored();
-    trackerChanges.value++;
-    jumpLogChanges.value++;
-    notifyListeners();
-  }
-
-  void _showRestored() {
-    _setSurvey(surveyTracker.survey);
-  }
-
-  /// A commander is in the game: from here on the journal tells everything.
-  void _dropRestored() {
-    _restoredAt = null;
-    _clearRecords();
-    _serverGalaxyPosition = null;
-    tracker.clear();
-    surveyTracker.clear();
-    _showRestored();
-  }
 
   /// When the last event was written.
   DateTime? _reportedAt;
@@ -2601,7 +2618,6 @@ class SessionStorage with ChangeNotifier {
 
   void clear() {
     _journalSource = null;
-    _restoredAt = null;
     PlayerJournal().removeListener(_onStatus);
     _deferred.clear();
     _missionCheck?.cancel();

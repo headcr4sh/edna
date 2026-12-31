@@ -167,13 +167,13 @@ List<BookmarkTarget> bookmarkTargetsHere(
             const []
       : const <SurveyGenus>[];
   final stationKind = stationBookmarkKind(
-    session.docked?.stationtype ?? session.location?.stationtype,
-    session.station.station,
+    session.place?.stationType,
+    session.place?.station,
   );
   return [
     here(BookmarkKind.system, system!.name),
     if (status.docked && stationKind != null)
-      here(stationKind, session.station.station ?? tr('Where I am docked')),
+      here(stationKind, session.place?.station ?? tr('Where I am docked')),
     if (body != null) here(BookmarkKind.body, body),
     if (onSurface)
       here(
@@ -228,9 +228,7 @@ class BookmarksPage extends StatelessWidget {
           s.currentGalaxySystem,
           s.systemMap,
           s.survey,
-          s.docked,
-          s.location,
-          s.station,
+          s.place,
         ],
         also: journal,
         builder: (final context, session) {

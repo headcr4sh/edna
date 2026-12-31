@@ -30,7 +30,7 @@ import 'package:material_ui/material_ui.dart';
 /// commander: players know who they are.
 String appBarText(final String page, {String? selectedSystem}) {
   final session = SessionStorage();
-  final system = session.fsdJump?.starsystem ?? session.location?.starsystem;
+  final system = session.place?.system;
   final parts = switch (page) {
     'carrier' ||
     'carrier_cargo' ||

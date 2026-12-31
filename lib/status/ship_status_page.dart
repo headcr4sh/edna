@@ -1,6 +1,7 @@
 import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show pageRequest;
+import 'package:edna/materials/locker_tracker.dart' show LockerCategory;
 import 'package:edna/ship/loadout_panel.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
@@ -103,32 +104,17 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
         centerTitle: true,
       ),
       body: SessionBuilder(
-        shows: (s) => [
-          s.isLoading,
-          s.materials,
-          s.location,
-          s.fsdJump,
-          s.docked,
-          s.ship,
-          s.wing,
-        ],
+        shows: (s) => [s.isLoading, s.locker, s.place, s.ship, s.wing],
         builder: (final context, _) {
           if (_sessionStorage.isLoading) {
             return EliteSpinner(message: tr('READING THE JOURNAL...'));
           }
 
-          final materials = _sessionStorage.materials;
-          final location = _sessionStorage.location;
-          final fsdJump = _sessionStorage.fsdJump;
-          final docked = _sessionStorage.docked;
-
-          final currentSystem =
-              fsdJump?.starsystem ?? location?.starsystem ?? tr('UNKNOWN');
-          final currentStation =
-              docked?.localised('StationName') ??
-              location?.localised('StationName') ??
-              tr('IN SPACE');
-          final isDocked = docked != null || (location?.docked ?? false);
+          final place = _sessionStorage.place;
+          final backpack = _sessionStorage.locker.backpack;
+          int stacks(final LockerCategory category) =>
+              backpack.where((s) => s.category == category).length;
+          final isDocked = place?.docked == true;
 
           return ListView(
             padding: const EdgeInsets.all(16.0),
@@ -144,7 +130,7 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
                   ),
                   _buildTelemetryItem(
                     tr('Star System'),
-                    currentSystem,
+                    place?.system ?? tr('UNKNOWN'),
                     Icons.public,
                   ),
                   EdnaTheme.rowGap,
@@ -156,7 +142,7 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
                   EdnaTheme.rowGap,
                   _buildTelemetryItem(
                     tr('Station / Body'),
-                    currentStation,
+                    place?.station ?? place?.body ?? tr('IN SPACE'),
                     Icons.business,
                   ),
                   EdnaTheme.rowGap,
@@ -190,7 +176,7 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
                     tr('Ship & Backpack Inventory'),
                     Icons.inventory_2,
                   ),
-                  if (materials == null)
+                  if (backpack.isEmpty)
                     Padding(
                       padding: const EdgeInsets.all(16.0),
                       child: Text(
@@ -204,25 +190,25 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
                   else ...[
                     _buildMaterialRow(
                       tr('Items & Assets'),
-                      materials.items?.length ?? 0,
+                      stacks(LockerCategory.items),
                       Icons.category,
                     ),
                     EdnaTheme.rowGap,
                     _buildMaterialRow(
                       tr('Engineering Components'),
-                      materials.components?.length ?? 0,
+                      stacks(LockerCategory.components),
                       Icons.build,
                     ),
                     EdnaTheme.rowGap,
                     _buildMaterialRow(
                       tr('Consumables & Cell Packs'),
-                      materials.consumables?.length ?? 0,
+                      stacks(LockerCategory.consumables),
                       Icons.battery_charging_full,
                     ),
                     EdnaTheme.rowGap,
                     _buildMaterialRow(
                       tr('Encoded Data Logs'),
-                      materials.data?.length ?? 0,
+                      stacks(LockerCategory.data),
                       Icons.memory,
                     ),
                   ],

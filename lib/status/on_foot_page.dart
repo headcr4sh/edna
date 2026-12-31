@@ -18,18 +18,16 @@ class OnFootPage extends StatelessWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: SessionBuilder(
-        shows: (s) => [s.isLoading, s.commander, s.location],
+        shows: (s) => [s.isLoading, s.commanderName, s.place],
         also: journal,
         builder: (final context, session) {
           if (session.isLoading) {
             return const EliteSpinner(size: 80);
           }
           final status = journal.lastKnownStatus;
-          final location = session.location;
-          final station = location?.localised('StationName');
-          final where = station?.isNotEmpty == true
-              ? station!
-              : (location?.body ?? location?.starsystem ?? tr('Unknown'));
+          final place = session.place;
+          final where =
+              place?.station ?? place?.body ?? place?.system ?? tr('Unknown');
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -59,7 +57,7 @@ class OnFootPage extends StatelessWidget {
                 children: [
                   EdnaTheme.buildHeader(tr('Commander'), Icons.person),
                   LocationLamp(
-                    label: session.commander?.name ?? tr('CMDR UNKNOWN'),
+                    label: session.commanderName ?? tr('CMDR UNKNOWN'),
                     isOn: true,
                     icon: Icons.badge_outlined,
                     onText: '',

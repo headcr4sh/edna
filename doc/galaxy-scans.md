@@ -49,7 +49,7 @@ Version 30 makes the Frontier ID the key of `commander`. Version 31 drops `game_
 - `frontier_visit_request` has the request for the visited systems under way at Frontier.
 - `kept_state` stays only while the codex log of a commander the journal has not told of yet waits in it.
 
-If the newest journal tells of no commander - the game was started and left in its main menu - the tables above show the one who played last. Where they were and the survey are read from the log files of the last session with a commander (`LocalPlayerJournalEventRecordSource.lastSession`) and shown until a commander is in the game (`SessionStorage.restore`); the header of the navigation says of when that is. Uploads and the feed never see these events. Without the log files only the tables are shown.
+If the newest journal tells of no commander - the game was started and left in its main menu - all of this shows the one who played last, until a commander is in the game: where they are (`commander_place`), the survey and the map of that system from the scan tables, what the station sold, what they mined. The header of the navigation says of when that is. The signals the FSS found are left out: they belong to one visit, and the game tells them again at the next login. Nothing is read again from older log files for it.
 
 Outside the databases stay the bookmarks (`bookmarks.json`, read and written by `BookmarkStore` only), the preferences, and `client-versions.json`, which has to say whether this version may run before any database is opened.
 

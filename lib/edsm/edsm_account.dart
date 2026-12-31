@@ -122,7 +122,7 @@ class EdsmAccount with ChangeNotifier {
 
   Future<void> _verify() async {
     final key = _settings?.edsmApiKey ?? '';
-    final name = _session?.commander?.name;
+    final name = _session?.commanderName;
     _commander = name;
     if (key.isEmpty) {
       _checked = null;

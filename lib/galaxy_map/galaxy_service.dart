@@ -218,7 +218,7 @@ class GalaxyService {
       session.setGalaxyMap(null);
       return;
     }
-    final commander = session.commander?.rawJson['FID'] as String?;
+    final commander = session.commander?.fid ?? session.cmdr?.fid;
     final visited = await _visited.all(commander: commander);
     if (_session != session) return;
     // Not for every system the start replays of the journal passes.

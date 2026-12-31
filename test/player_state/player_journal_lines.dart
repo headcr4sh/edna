@@ -85,6 +85,11 @@ List<Map<String, dynamic>> playerJournal([final String fid = 'F1']) {
         {'Name': 'drones', 'Name_Localised': 'Limpet', 'Count': 1, 'Stolen': 0},
       ],
     }),
+    event('Statistics', {
+      'Bank_Account': {'Current_Wealth': 5000, 'Owned_Ship_Count': 3},
+      'TG_ENCOUNTERS': {'TG_ENCOUNTER_TOTAL_LAST_SYSTEM': 'Lave'},
+      'Exploration': {'Greatest_Distance_From_Start': 65.25},
+    }),
     event('Rank', {'Combat': 3, 'Trade': 5}),
     event('Progress', {'Combat': 40, 'Trade': 0}),
     event('Reputation', {'Empire': 12.5, 'Federation': -3.0}),

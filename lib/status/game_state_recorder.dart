@@ -19,8 +19,8 @@ import 'package:edna/status/session_storage.dart' show SessionStorage;
 /// written together, along with how far the journal is read; the session shows
 /// it after that.
 ///
-/// After a start it gives the session the last one of the game, for as long as
-/// the journal does not tell of any commander.
+/// After a start it brings back the last status of the game, for as long as the
+/// journal does not tell of any commander.
 class GameStateRecorder {
   GameStateRecorder({
     final SessionStorage? session,
@@ -146,17 +146,11 @@ class GameStateRecorder {
     _timer ??= Timer(delay, () => unawaited(save()));
   }
 
-  /// Goes back to the last session of the game, once the journal is read.
+  /// Goes back to the last status of the game, once the journal is read.
   Future<void> _restore() async {
     _restored = true;
     if (_session.hasCommander) return;
     try {
-      final source = _session.journalSource;
-      if (source is LocalPlayerJournalEventRecordSource) {
-        final records = await source.lastSession();
-        if (!_running || _session.journalSource != source) return;
-        _session.restore(records);
-      }
       if (_session.cmdr?.fid case final fid?) {
         final status = await _store.lastStatus(fid);
         if (!_running || _session.hasCommander || status == null) return;
@@ -164,7 +158,7 @@ class GameStateRecorder {
       }
     } on Object catch (error, stack) {
       app.log(
-        'The last session of the game cannot be read',
+        'The last status of the game cannot be read',
         name: 'GameState',
         level: 900,
         error: error,

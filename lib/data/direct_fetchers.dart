@@ -202,7 +202,7 @@ class DirectFetchers {
 
   /// Whether [name] is the commander of the journal this server reads.
   static bool _isOwnCommander(final Object? name) {
-    final own = SessionStorage().commander?.name;
+    final own = SessionStorage().commanderName;
     return name is String && own != null && sameCommander(name, own);
   }
 

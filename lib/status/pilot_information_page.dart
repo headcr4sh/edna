@@ -6,7 +6,6 @@ import 'package:edna/crime/crime_view.dart';
 import 'package:edna/earnings/earnings_view.dart';
 import 'package:edna/earnings/session_history_view.dart';
 import 'package:edna/l10n/tr.dart';
-import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:edna/widgets/pilot_widgets.dart';
@@ -26,10 +25,7 @@ class PilotInformationPage extends StatelessWidget {
           s.isLoading,
           s.isGameRunning,
           s.cmdr,
-          s.commander,
-          s.rank,
-          s.progress,
-          s.statistics,
+          s.careerStatistics,
           s.capi,
           s.earnings,
           s.exploration,
@@ -41,8 +37,8 @@ class PilotInformationPage extends StatelessWidget {
             return EliteSpinner(message: tr('READING THE JOURNAL...'));
           }
           return PilotDossierView(
-            commander: session.cmdr ?? _fromRecords(session),
-            statistics: session.statistics?.rawJson,
+            commander: session.cmdr,
+            statistics: session.careerStatistics,
             frontierSquadron: session.capi?.squadron,
             earnings: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -68,37 +64,10 @@ class PilotInformationPage extends StatelessWidget {
       ),
     );
   }
-
-  /// What the raw records tell, for servers which do not send the commander.
-  static Commander? _fromRecords(final SessionStorage session) {
-    final rank = session.rank;
-    final progress = session.progress;
-    final name = session.commander?.name;
-    if (rank == null && name == null) return null;
-    final ranks = <RankKind, CommanderRank>{};
-    if (rank != null) {
-      final values = {
-        RankKind.combat: (rank.combat, progress?.combat),
-        RankKind.trade: (rank.trade, progress?.trade),
-        RankKind.exploration: (rank.explore, progress?.explore),
-        RankKind.cqc: (rank.cqc, progress?.cqc),
-        RankKind.federation: (rank.federation, progress?.federation),
-        RankKind.empire: (rank.empire, progress?.empire),
-      };
-      for (final e in values.entries) {
-        ranks[e.key] = CommanderRank(
-          kind: e.key,
-          rank: e.value.$1,
-          progress: e.value.$2,
-        );
-      }
-    }
-    return Commander(name: name, fid: session.commander?.fid, ranks: ranks);
-  }
 }
 
 /// The dossier of [commander], with the [earnings] of this session and the
-/// journal's [statistics] (the document of the `Statistics` event).
+/// career [statistics].
 class PilotDossierView extends StatelessWidget {
   const PilotDossierView({
     super.key,
