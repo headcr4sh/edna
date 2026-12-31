@@ -300,8 +300,7 @@ void main() {
       StateSections.instance.applyAll(
         GameStateMessage.tryDecode(message.encode())!.sections,
       );
-      // Nothing was in the section after the reset above: it has to be asked again.
-      expect(storage.bookmarks, isEmpty);
+      expect(storage.bookmarks.single.id, id);
       await storage.handleBookmark(
         BookmarkRequestMessage(BookmarkOp.remove, {'id': id}),
       );

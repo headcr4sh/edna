@@ -1,3 +1,4 @@
+import 'package:edna/commander/commander.dart' show Commander;
 import 'package:edna/fleet/fleet.dart';
 import 'package:edna/fleet/fleet_manifest.dart';
 import 'package:edna/fleet/sourced.dart';
@@ -337,6 +338,7 @@ void main() {
     StateSections.instance.applyAll(sent);
     expect(session.fleet.toJson(), before);
 
+    session.cmdr = const Commander(fid: 'F1', name: 'Jameson');
     session.setFleetManifest(journal());
     session.setCapi(capi('Somebody else'));
     expect(ship(session.fleet, 5).system, 'Sol');

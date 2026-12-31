@@ -51,23 +51,36 @@ class GameStateSender {
   Map<String, String> _blocks = {};
   final Map<String, String> _tags = {};
 
+  /// What the blocks were encoded from: most are the same object as before,
+  /// see `StateBlock.json`, and need not be encoded again.
+  Map<String, Object?> _sources = {};
+
   /// Forgets everything: nobody listens any more.
   void clear() {
     _blocks = {};
+    _sources = {};
     _tags.clear();
   }
 
   /// Takes over [state] (`GameStateMessage.toJson`). Returns the message which
   /// brings clients from the previous state to this one, `null` if they are
-  /// the same.
+  /// the same. An object in it which was in the previous state must not have
+  /// been written to since: it counts as unchanged.
   String? update(final Map<String, Object?> state) {
-    final next = <String, String>{
+    final sources = <String, Object?>{
       for (final e in state.entries)
         if (GameStateSync._split.contains(e.key))
           for (final part in (e.value! as Map<String, Object?>).entries)
-            '${e.key}/${part.key}': jsonEncode(part.value)
+            '${e.key}/${part.key}': part.value
         else if (e.key != 'type')
-          e.key: jsonEncode(e.value),
+          e.key: e.value,
+    };
+    final next = <String, String>{
+      for (final MapEntry(key: name, :value) in sources.entries)
+        name: switch (_blocks[name]) {
+          final block? when identical(value, _sources[name]) => block,
+          _ => jsonEncode(value),
+        },
     };
     final set = <String, String>{};
     for (final MapEntry(key: name, value: block) in next.entries) {
@@ -82,6 +95,7 @@ class GameStateSender {
     ];
     gone.forEach(_tags.remove);
     _blocks = next;
+    _sources = sources;
     return set.isEmpty && gone.isEmpty ? null : _message(set, gone);
   }
 

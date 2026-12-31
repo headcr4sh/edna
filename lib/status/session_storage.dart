@@ -1,13 +1,13 @@
 import 'package:edna/colonisation/market_cache.dart';
 import 'package:edna/network/service_health.dart' show ServiceHealth;
 import 'dart:async';
-import 'dart:convert' show jsonEncode;
 import 'dart:io' show File, FileSystemException;
 
 import 'package:edna/app_mode.dart' show EdnaAppMode;
 import 'package:edna/carrier/fleet_carrier_snapshot.dart';
 import 'package:edna/debug/app_log.dart' as app;
 import 'package:edna/data/remote_data.dart' show RemoteData;
+import 'package:edna/data/state_block.dart' show StateBlock;
 import 'package:edna/network/protocol.dart'
     show
         BookmarkRequestMessage,
@@ -179,15 +179,11 @@ class SessionStorage with ChangeNotifier {
   /// The hold of the ship and what its cargo fetches nearby: made by
   /// `CargoService` where the journal is read, taken over from the server on
   /// clients.
-  CargoHold? cargo;
-  String? _cargoJson;
+  CargoHold? get cargo => _cargoBlock.value;
+  final _cargoBlock = StateBlock<CargoHold?>(null, (v) => v?.toJson());
 
   void setCargo(final CargoHold? value) {
-    final json = value == null ? null : jsonEncode(value.toJson());
-    if (json == _cargoJson) return;
-    _cargoJson = json;
-    cargo = value;
-    notifyListeners();
+    if (_cargoBlock.update(value)) notifyListeners();
   }
 
   /// Takes [market] as the market of the station the player is at, see
@@ -220,14 +216,11 @@ class SessionStorage with ChangeNotifier {
   /// What the Frontier Companion API tells - fleet, carrier, community goals:
   /// from `CapiService` where the journal is read, from the server on
   /// clients (the `capi` block of the game state).
-  CapiState? capi;
-  String? _capiJson;
+  CapiState? get capi => _capiBlock.value;
+  final _capiBlock = StateBlock<CapiState?>(null, (v) => v?.toJson());
 
   void setCapi(final CapiState? value) {
-    final json = value == null ? null : jsonEncode(value.toJson());
-    if (json == _capiJson) return;
-    _capiJson = json;
-    capi = value;
+    if (!_capiBlock.update(value)) return;
     if (_combineFleet() && !_isLoading) galaxyJournalChanges.value++;
     notifyListeners();
   }
@@ -238,22 +231,21 @@ class SessionStorage with ChangeNotifier {
 
   /// The commander - ranks, credits, ship, reputation, Powerplay, squadron,
   /// engineers: taken from [commanderTracker], and from the server on clients.
-  Commander? cmdr;
-  String? _cmdrJson;
+  Commander? get cmdr => _cmdrBlock.value;
+  @visibleForTesting
+  set cmdr(final Commander? value) => _cmdrBlock.value = value;
+  final _cmdrBlock = StateBlock<Commander?>(null, (v) => v?.toJson());
 
   void _setCmdr(final Commander? value) {
-    final json = value == null ? null : jsonEncode(value.toJson());
-    if (json == _cmdrJson) return;
-    if (cmdr?.fid != value?.fid) {
-      fleetLocations = const [];
+    final fid = cmdr?.fid;
+    if (!_cmdrBlock.update(value)) return;
+    if (fid != value?.fid) {
+      _replaceFleetLocations(const []);
       _setColonisation(const ColonisationState());
       _applyFleetCarrier(null);
     }
     // Never on clients: they have no manifest, but the fleet of their server.
-    final recombine = cmdr?.fid != value?.fid && _fleetManifest != null;
-    _cmdrJson = json;
-    cmdr = value;
-    if (recombine) {
+    if (fid != value?.fid && _fleetManifest != null) {
       _fleetManifest = null;
       _combineFleet();
     }
@@ -266,15 +258,13 @@ class SessionStorage with ChangeNotifier {
   /// The missions of the player: from [missionTracker], and from the server
   /// on clients - as the `missions` block of the game state, see
   /// [StateSections].
-  List<Mission> missions = const [];
-  String? _missionsJson;
+  List<Mission> get missions => _missionsBlock.value;
+  final _missionsBlock = StateBlock<List<Mission>>(
+    const [],
+    (v) => [for (final m in v) m.toJson()],
+  );
 
-  void _setMissions(final List<Mission> value) {
-    final json = jsonEncode([for (final m in value) m.toJson()]);
-    if (json == _missionsJson) return;
-    _missionsJson = json;
-    missions = value;
-  }
+  void _setMissions(final List<Mission> value) => _missionsBlock.update(value);
 
   /// The ship the commander flies, see [ShipTracker]. Only filled where the
   /// journal is read.
@@ -282,30 +272,25 @@ class SessionStorage with ChangeNotifier {
 
   /// The ship of [shipTracker], from the server on clients - the `ship` block
   /// of the game state.
-  ShipLoadout? ship;
-  String? _shipJson;
+  ShipLoadout? get ship => _shipBlock.value;
+  @visibleForTesting
+  set ship(final ShipLoadout? value) => _shipBlock.value = value;
+  final _shipBlock = StateBlock<ShipLoadout?>(null, (v) => v?.toJson());
 
-  void _setShip(final ShipLoadout? value) {
-    final json = value == null ? null : jsonEncode(value.toJson());
-    if (json == _shipJson) return;
-    _shipJson = json;
-    ship = value;
-  }
+  void _setShip(final ShipLoadout? value) => _shipBlock.update(value);
 
   /// The credits earned and spent this session, see [EarningsTracker]. Only
   /// filled where the journal is read.
   final EarningsTracker earningsTracker = EarningsTracker();
 
   /// The state of [earningsTracker], from the server on clients.
-  EarningsState earnings = const EarningsState();
-  String? _earningsJson;
+  EarningsState get earnings => _earningsBlock.value;
+  final _earningsBlock = StateBlock<EarningsState>(
+    const EarningsState(),
+    (v) => v.toJson(),
+  );
 
-  void _setEarnings(final EarningsState value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _earningsJson) return;
-    _earningsJson = json;
-    earnings = value;
-  }
+  void _setEarnings(final EarningsState value) => _earningsBlock.update(value);
 
   /// Local journal substitutes can run without the galaxy service.
   final colonisationTracker = ColonisationTracker();
@@ -315,13 +300,17 @@ class SessionStorage with ChangeNotifier {
     ColonyClaimChange? claim,
   })?
   colonyStore;
-  ColonisationState colonisation = const ColonisationState();
-  String? _colonisationJson;
+  ColonisationState get colonisation => _colonisationBlock.value;
+  @visibleForTesting
+  set colonisation(final ColonisationState value) =>
+      _colonisationBlock.value = value;
+  final _colonisationBlock = StateBlock<ColonisationState>(
+    const ColonisationState(),
+    (v) => v.toJson(),
+  );
 
   void publishColonisation(ColonisationState value) {
-    final previous = colonisation;
-    _setColonisation(value);
-    if (!identical(previous, colonisation)) notifyListeners();
+    if (_colonisationBlock.update(value)) notifyListeners();
   }
 
   /// The construction inventory and the current station's offers.
@@ -350,12 +339,8 @@ class SessionStorage with ChangeNotifier {
   List<ConstructionShoppingLine> constructionShoppingList() =>
       constructionSupplies.shoppingList(colonisation);
 
-  void _setColonisation(final ColonisationState value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _colonisationJson) return;
-    _colonisationJson = json;
-    colonisation = value;
-  }
+  void _setColonisation(final ColonisationState value) =>
+      _colonisationBlock.update(value);
 
   /// Does what a request about the colonisation state asks, see
   /// `ColonisationCommands`.
@@ -439,30 +424,27 @@ class SessionStorage with ChangeNotifier {
   }
 
   /// The state of [powerplayTracker], from the server on clients.
-  PowerplayState powerplay = const PowerplayState();
-  String? _powerplayJson;
+  PowerplayState get powerplay => _powerplayBlock.value;
+  final _powerplayBlock = StateBlock<PowerplayState>(
+    const PowerplayState(),
+    (v) => v.toJson(),
+  );
 
-  void _setPowerplay(final PowerplayState value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _powerplayJson) return;
-    _powerplayJson = json;
-    powerplay = value;
-  }
+  void _setPowerplay(final PowerplayState value) =>
+      _powerplayBlock.update(value);
 
   /// The survey of the current system (honk, FSS, mapping, organics), see
   /// [SurveyTracker]. Only filled where the journal is read.
   final SurveyTracker surveyTracker = SurveyTracker();
 
   /// The state of [surveyTracker], from the server on clients.
-  SystemSurvey survey = const SystemSurvey();
-  String? _surveyJson;
+  SystemSurvey get survey => _surveyBlock.value;
+  final _surveyBlock = StateBlock<SystemSurvey>(
+    const SystemSurvey(),
+    (v) => v.toJson(),
+  );
 
-  void _setSurvey(final SystemSurvey value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _surveyJson) return;
-    _surveyJson = json;
-    survey = value;
-  }
+  void _setSurvey(final SystemSurvey value) => _surveyBlock.update(value);
 
   Future<void> resolveCarrierNames(
     Future<Map<String, String>> Function(List<String>) lookup,
@@ -530,15 +512,13 @@ class SessionStorage with ChangeNotifier {
   );
 
   /// The log of [codexTracker], from the server on clients.
-  CodexLog codexLog = const CodexLog();
-  String? _codexLogJson;
+  CodexLog get codexLog => _codexLogBlock.value;
+  final _codexLogBlock = StateBlock<CodexLog>(
+    const CodexLog(),
+    (v) => v.toJson(),
+  );
 
-  void _setCodexLog(final CodexLog value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _codexLogJson) return;
-    _codexLogJson = json;
-    codexLog = value;
-  }
+  void _setCodexLog(final CodexLog value) => _codexLogBlock.update(value);
 
   /// Reads what [codexTracker] kept, then the journal files of earlier
   /// sessions it has not read yet.
@@ -557,43 +537,36 @@ class SessionStorage with ChangeNotifier {
   final ExplorationTracker explorationTracker = ExplorationTracker();
 
   /// The state of [explorationTracker], from the server on clients.
-  ExplorationState exploration = const ExplorationState();
-  String? _explorationJson;
+  ExplorationState get exploration => _explorationBlock.value;
+  final _explorationBlock = StateBlock<ExplorationState>(
+    const ExplorationState(),
+    (v) => v.toJson(),
+  );
 
-  void _setExploration(final ExplorationState value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _explorationJson) return;
-    _explorationJson = json;
-    exploration = value;
-  }
+  void _setExploration(final ExplorationState value) =>
+      _explorationBlock.update(value);
 
   /// What the docked station sells, see [StationServicesTracker]. Only
   /// filled where the journal is read.
   final StationServicesTracker stationTracker = StationServicesTracker();
 
   /// The services of [stationTracker], from the server on clients.
-  StationServices station = const StationServices();
-  String? _stationJson;
+  StationServices get station => _stationBlock.value;
+  @visibleForTesting
+  set station(final StationServices value) => _stationBlock.value = value;
+  final _stationBlock = StateBlock<StationServices>(
+    const StationServices(),
+    (v) => v.toJson(),
+  );
 
-  void _setStation(final StationServices value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _stationJson) return;
-    _stationJson = json;
-    station = value;
-  }
+  void _setStation(final StationServices value) => _stationBlock.update(value);
 
   /// The ships and stored modules of the commander: combined of what the
   /// journals and Frontier say, see [Fleet], and from the server on clients.
-  Fleet fleet = const Fleet();
-  String? _fleetJson;
+  Fleet get fleet => _fleetBlock.value;
+  final _fleetBlock = StateBlock<Fleet>(const Fleet(), (v) => v.toJson());
 
-  bool _setFleet(final Fleet value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _fleetJson) return false;
-    _fleetJson = json;
-    fleet = value;
-    return true;
-  }
+  bool _setFleet(final Fleet value) => _fleetBlock.update(value);
 
   /// What the journals say about the ships of [cmdr], from `galaxy.db`. Only
   /// filled where the journal is read.
@@ -625,15 +598,14 @@ class SessionStorage with ChangeNotifier {
 
   /// The materials of [materialTracker], from the server on clients - the
   /// `shipMaterials` block of the game state.
-  List<MaterialStack> shipMaterials = const [];
-  String? _shipMaterialsJson;
+  List<MaterialStack> get shipMaterials => _shipMaterialsBlock.value;
+  final _shipMaterialsBlock = StateBlock<List<MaterialStack>>(
+    const [],
+    (v) => [for (final s in v) s.toJson()],
+  );
 
-  void _setShipMaterials(final List<MaterialStack> value) {
-    final json = jsonEncode([for (final s in value) s.toJson()]);
-    if (json == _shipMaterialsJson) return;
-    _shipMaterialsJson = json;
-    shipMaterials = value;
-  }
+  void _setShipMaterials(final List<MaterialStack> value) =>
+      _shipMaterialsBlock.update(value);
 
   /// The ship locker and the backpack, see [LockerTracker]. Only filled where
   /// the journal is read.
@@ -641,15 +613,13 @@ class SessionStorage with ChangeNotifier {
 
   /// The state of [lockerTracker], from the server on clients - the `locker`
   /// block of the game state.
-  LockerState locker = const LockerState();
-  String? _lockerJson;
+  LockerState get locker => _lockerBlock.value;
+  final _lockerBlock = StateBlock<LockerState>(
+    const LockerState(),
+    (v) => v.toJson(),
+  );
 
-  void _setLocker(final LockerState value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _lockerJson) return;
-    _lockerJson = json;
-    locker = value;
-  }
+  void _setLocker(final LockerState value) => _lockerBlock.update(value);
 
   /// What the journal tells about the place the player is at, see
   /// [LocalNewsTracker]. Only filled where the journal is read.
@@ -657,8 +627,13 @@ class SessionStorage with ChangeNotifier {
 
   /// The state of [localNewsTracker], from the server on clients - the
   /// `localNews` block of the game state.
-  LocalNewsState localNews = const LocalNewsState();
-  String? _localNewsJson;
+  LocalNewsState get localNews => _localNewsBlock.value;
+  @visibleForTesting
+  set localNews(final LocalNewsState value) => _localNewsBlock.value = value;
+  final _localNewsBlock = StateBlock<LocalNewsState>(
+    const LocalNewsState(),
+    (v) => v.toJson(),
+  );
 
   /// Whether the server asks EDCAS about the system the player is in, see
   /// `EdnaAppSettings.edcasFetchData`: on clients, as the server told - the
@@ -684,12 +659,8 @@ class SessionStorage with ChangeNotifier {
       : _edastroOnServer;
   bool _edastroOnServer = false;
 
-  void _setLocalNews(final LocalNewsState value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _localNewsJson) return;
-    _localNewsJson = json;
-    localNews = value;
-  }
+  void _setLocalNews(final LocalNewsState value) =>
+      _localNewsBlock.update(value);
 
   late final screenshots = ScreenshotConverter(refresh: refreshGallery);
   GalleryWatcher? _galleryWatcher;
@@ -704,15 +675,16 @@ class SessionStorage with ChangeNotifier {
   /// The photos of the game, the newest first: found in the pictures directory
   /// of this machine, and from the server on clients - the `gallery` block of
   /// the game state.
-  List<GalleryEntry> gallery = const [];
-  String? _galleryJson;
+  List<GalleryEntry> get gallery => _galleryBlock.value;
+  @visibleForTesting
+  set gallery(final List<GalleryEntry> value) => _galleryBlock.value = value;
+  final _galleryBlock = StateBlock<List<GalleryEntry>>(
+    const [],
+    (v) => [for (final e in v) e.toJson()],
+  );
 
-  void _setGallery(final List<GalleryEntry> value) {
-    final json = jsonEncode([for (final e in value) e.toJson()]);
-    if (json == _galleryJson) return;
-    _galleryJson = json;
-    gallery = value;
-  }
+  void _setGallery(final List<GalleryEntry> value) =>
+      _galleryBlock.update(value);
 
   /// Looks into the pictures directory again. Clients have none of their own:
   /// the server tells.
@@ -728,8 +700,7 @@ class SessionStorage with ChangeNotifier {
       // Local file identities can change even if the public metadata is
       // identical. scanGallery reuses the entries of unchanged files.
       if (listEquals(gallery, found)) return;
-      _galleryJson = null;
-      gallery = found;
+      _galleryBlock.value = found;
     } on FileSystemException catch (error) {
       app.log(
         'Could not refresh the gallery',
@@ -791,8 +762,13 @@ class SessionStorage with ChangeNotifier {
 
   /// The carrier of [carrierTracker], from the server on clients - the
   /// `carrier` block of the game state.
-  CarrierState carrier = const CarrierState();
-  String? _carrierJson;
+  CarrierState get carrier => _carrierBlock.value;
+  @visibleForTesting
+  set carrier(final CarrierState value) => _carrierBlock.value = value;
+  final _carrierBlock = StateBlock<CarrierState>(
+    const CarrierState(),
+    (v) => v.toJson(),
+  );
   FleetCarrierSnapshot? fleetCarrier;
 
   final _carrierView = ValueNotifier<CarrierViewState>((
@@ -809,11 +785,10 @@ class SessionStorage with ChangeNotifier {
   }
 
   bool _applyFleetCarrier(final Object? json) {
-    final encoded = json == null ? null : jsonEncode(json);
-    if (_fleetCarrierJson == encoded && (json != null || !carrier.isKnown)) {
+    if (!_fleetCarrierBlock.update(json) &&
+        (json != null || !carrier.isKnown)) {
       return false;
     }
-    _fleetCarrierJson = encoded;
     fleetCarrier = FleetCarrierSnapshot.tryFromJson(json);
     _setCarrier(
       fleetCarrier?.carrier ??
@@ -823,23 +798,30 @@ class SessionStorage with ChangeNotifier {
     return true;
   }
 
-  String? _fleetCarrierJson;
+  final _fleetCarrierBlock = StateBlock<Object?>(null, (v) => v);
 
-  void _setCarrier(final CarrierState value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _carrierJson) return;
-    _carrierJson = json;
-    carrier = value;
-  }
+  void _setCarrier(final CarrierState value) => _carrierBlock.update(value);
 
   /// The bookmarks of the player. Kept in a file where the journal is read
   /// (see [BookmarkStore]); from the server on clients - the `bookmarks`
   /// block of the game state.
-  List<Bookmark> bookmarks = const [];
+  List<Bookmark> get bookmarks => _bookmarksBlock.value.bookmarks;
+  @visibleForTesting
+  set bookmarks(final List<Bookmark> value) => _bookmarksBlock.value = (
+    bookmarks: value,
+    categories: bookmarkCategories,
+  );
 
   /// The names of the bookmark categories, see `bookmarkCategoriesFromJson`.
-  List<String?> bookmarkCategories = bookmarkCategoriesFromJson(null);
-  String? _bookmarksJson;
+  List<String?> get bookmarkCategories => _bookmarksBlock.value.categories;
+  final _bookmarksBlock =
+      StateBlock<({List<Bookmark> bookmarks, List<String?> categories})>(
+        (bookmarks: const [], categories: bookmarkCategoriesFromJson(null)),
+        (v) => {
+          'bookmarks': [for (final b in v.bookmarks) b.toJson()],
+          'categories': v.categories,
+        },
+      );
   Future<void>? _bookmarkChanges;
 
   /// Where the bookmarks are kept; replaced by tests.
@@ -850,24 +832,10 @@ class SessionStorage with ChangeNotifier {
   /// kept it, see [BookmarkStore.load]: set where `galaxy.db` is.
   Future<String?> Function(String address)? bookmarkSystemName;
 
-  Map<String, Object?> get _bookmarksSection => {
-    'bookmarks': [for (final b in bookmarks) b.toJson()],
-    'categories': bookmarkCategories,
-  };
-
-  void _setBookmarks(
+  bool _setBookmarks(
     final List<Bookmark> value,
     final List<String?> categories,
-  ) {
-    final json = jsonEncode({
-      'bookmarks': [for (final b in value) b.toJson()],
-      'categories': categories,
-    });
-    if (json == _bookmarksJson) return;
-    _bookmarksJson = json;
-    bookmarks = value;
-    bookmarkCategories = categories;
-  }
+  ) => _bookmarksBlock.update((bookmarks: value, categories: categories));
 
   /// Reads the bookmark file; clients have none, the server tells.
   Future<void> loadBookmarks() {
@@ -884,9 +852,7 @@ class SessionStorage with ChangeNotifier {
       );
       await store.load(systemName: bookmarkSystemName);
       await change(store);
-      final before = _bookmarksJson;
-      _setBookmarks(store.bookmarks, store.categories);
-      if (_bookmarksJson != before) notifyListeners();
+      if (_setBookmarks(store.bookmarks, store.categories)) notifyListeners();
     }
 
     final previous = _bookmarkChanges;
@@ -1108,15 +1074,13 @@ class SessionStorage with ChangeNotifier {
 
   /// The report of [hostileTracker], from the server on clients - the
   /// `hostiles` block of the game state.
-  HostileReport hostiles = const HostileReport();
-  String? _hostilesJson;
+  HostileReport get hostiles => _hostilesBlock.value;
+  final _hostilesBlock = StateBlock<HostileReport>(
+    const HostileReport(),
+    (v) => v.toJson(),
+  );
 
-  void _setHostiles(final HostileReport value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _hostilesJson) return;
-    _hostilesJson = json;
-    hostiles = value;
-  }
+  void _setHostiles(final HostileReport value) => _hostilesBlock.update(value);
 
   /// Takes the `Friends` events of journals the import read anew, see
   /// `VisitedSystems.importAtStartup` and [HostileTracker.takeOldFriends]:
@@ -1145,16 +1109,15 @@ class SessionStorage with ChangeNotifier {
   /// session saw since; from the server on clients - the `resSightings`
   /// block of the game state.
   final ResSightingTracker resSightingTracker = ResSightingTracker();
-  List<ResSighting> resSightings = const [];
-  String? _resSightingsJson;
+  List<ResSighting> get resSightings => _resSightingsBlock.value;
+  final _resSightingsBlock = StateBlock<List<ResSighting>>(
+    const [],
+    (v) => [for (final s in v) s.toJson()],
+  );
   Future<void>? _resStoreOpening;
 
-  void _setResSightings(final List<ResSighting> value) {
-    final json = jsonEncode([for (final s in value) s.toJson()]);
-    if (json == _resSightingsJson) return;
-    _resSightingsJson = json;
-    resSightings = value;
-  }
+  void _setResSightings(final List<ResSighting> value) =>
+      _resSightingsBlock.update(value);
 
   /// Reads the RES `galaxy.db` keeps, for the instance reading the
   /// journal: now, and whenever the journal import kept more.
@@ -1185,25 +1148,23 @@ class SessionStorage with ChangeNotifier {
   /// [PlannedRouteTracker]. Kept where the journal is read; from the server on
   /// clients - the `plannedRoute` block of the game state.
   final PlannedRouteTracker plannedTracker = PlannedRouteTracker();
-  PlannedRoute plannedRoute = const PlannedRoute();
+  PlannedRoute get plannedRoute => _plannedBlock.value.route;
 
   /// Whether a route is being plotted, and why the last plot failed.
-  bool plannerBusy = false;
-  String? plannerError;
-  String? _plannedJson;
+  bool get plannerBusy => _plannedBlock.value.busy;
+  String? get plannerError => _plannedBlock.value.error;
+  final _plannedBlock =
+      StateBlock<({PlannedRoute route, bool busy, String? error})>((
+        route: const PlannedRoute(),
+        busy: false,
+        error: null,
+      ), (v) => [v.route.toJson(), v.busy, v.error]);
 
   void _setPlanned(
     final PlannedRoute route, {
     final bool busy = false,
     final String? error,
-  }) {
-    final json = jsonEncode([route.toJson(), busy, error]);
-    if (json == _plannedJson) return;
-    _plannedJson = json;
-    plannedRoute = route;
-    plannerBusy = busy;
-    plannerError = error;
-  }
+  }) => _plannedBlock.update((route: route, busy: busy, error: error));
 
   /// Does what a request about the planned route asks, see `PlannerCommands`.
   Future<void> handlePlanner(final PlannerRequestMessage request) async {
@@ -1275,15 +1236,13 @@ class SessionStorage with ChangeNotifier {
 
   /// The sheet of [crimeTracker], from the server on clients - the `crime`
   /// block of the game state.
-  CrimeSheet crime = const CrimeSheet();
-  String? _crimeJson;
+  CrimeSheet get crime => _crimeBlock.value;
+  final _crimeBlock = StateBlock<CrimeSheet>(
+    const CrimeSheet(),
+    (v) => v.toJson(),
+  );
 
-  void _setCrime(final CrimeSheet value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _crimeJson) return;
-    _crimeJson = json;
-    crime = value;
-  }
+  void _setCrime(final CrimeSheet value) => _crimeBlock.update(value);
 
   /// The route the player plotted, see [NavRouteTracker]; from the server on
   /// clients - the `route` block of the game state.
@@ -1323,28 +1282,25 @@ class SessionStorage with ChangeNotifier {
   /// What the player mined, see [MiningTracker]; from the server on clients -
   /// the `mining` block of the game state.
   final MiningTracker miningTracker = MiningTracker();
-  MiningSession mining = const MiningSession();
-  String? _miningJson;
+  MiningSession get mining => _miningBlock.value;
+  final _miningBlock = StateBlock<MiningSession>(
+    const MiningSession(),
+    (v) => v.toJson(),
+  );
 
-  void _setMining(final MiningSession value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _miningJson) return;
-    _miningJson = json;
-    mining = value;
-  }
+  void _setMining(final MiningSession value) => _miningBlock.update(value);
 
   /// The community goals the player joined, see [CommunityGoalTracker]; from
   /// the server on clients - the `communityGoals` block of the game state.
   final CommunityGoalTracker communityGoalTracker = CommunityGoalTracker();
-  List<CommunityGoal> communityGoals = const [];
-  String? _communityGoalsJson;
+  List<CommunityGoal> get communityGoals => _communityGoalsBlock.value;
+  final _communityGoalsBlock = StateBlock<List<CommunityGoal>>(
+    const [],
+    (v) => [for (final g in v) g.toJson()],
+  );
 
-  void _setCommunityGoals(final List<CommunityGoal> value) {
-    final json = jsonEncode([for (final g in value) g.toJson()]);
-    if (json == _communityGoalsJson) return;
-    _communityGoalsJson = json;
-    communityGoals = value;
-  }
+  void _setCommunityGoals(final List<CommunityGoal> value) =>
+      _communityGoalsBlock.update(value);
 
   /// The notable events of the session, see [FeedTracker]. Only filled where
   /// the journal is read.
@@ -1430,72 +1386,58 @@ class SessionStorage with ChangeNotifier {
 
   /// The chat of the session, oldest first: from [chatLog], and from the
   /// server on clients.
-  List<ChatMessage> chat = const [];
-  String? _chatJson;
+  List<ChatMessage> get chat => _chatBlock.value;
+  @visibleForTesting
+  set chat(final List<ChatMessage> value) => _chatBlock.value = value;
+  final _chatBlock = StateBlock<List<ChatMessage>>(
+    const [],
+    (v) => [for (final m in v) m.toJson()],
+  );
 
-  void _setChat(final List<ChatMessage> value) {
-    final json = jsonEncode([for (final m in value) m.toJson()]);
-    if (json == _chatJson) return;
-    _chatJson = json;
-    chat = value;
-  }
+  void _setChat(final List<ChatMessage> value) => _chatBlock.update(value);
 
   /// The wing the player is in, `null` while in none: taken from
   /// [wingTracker], and from the server on clients.
-  Wing? wing;
-  String? _wingJson;
+  Wing? get wing => _wingBlock.value;
+  final _wingBlock = StateBlock<Wing?>(null, (v) => v?.toJson());
 
-  void _setWing(final Wing? value) {
-    final json = value == null ? null : jsonEncode(value.toJson());
-    if (json == _wingJson) return;
-    _wingJson = json;
-    wing = value;
-  }
+  void _setWing(final Wing? value) => _wingBlock.update(value);
 
   /// Last confirmed positions of the current commander's stored ships and
   /// Fleet Carrier, including those reported in earlier journal sessions.
-  List<FleetLocation> fleetLocations = const [];
+  List<FleetLocation> get fleetLocations => _fleetLocationsBlock.value;
+  final _fleetLocationsBlock = StateBlock<List<FleetLocation>>(
+    const [],
+    (v) => [for (final item in v) item.toJson()],
+  );
 
   void setFleetLocations(final List<FleetLocation> locations) {
     if (_replaceFleetLocations(locations)) notifyListeners();
   }
 
-  bool _replaceFleetLocations(final List<FleetLocation> locations) {
-    if (jsonEncode(fleetLocations) == jsonEncode(locations)) return false;
-    fleetLocations = locations;
-    return true;
-  }
+  bool _replaceFleetLocations(final List<FleetLocation> locations) =>
+      _fleetLocationsBlock.update(locations);
 
   /// Where the player is and has been: made by `GalaxyService` where the
   /// journal is read, taken over from the server on clients.
-  GalaxyMap? galaxyMap;
-  String? _galaxyMapJson;
+  GalaxyMap? get galaxyMap => _galaxyMapBlock.value;
+  @visibleForTesting
+  set galaxyMap(final GalaxyMap? value) => _galaxyMapBlock.value = value;
+  final _galaxyMapBlock = StateBlock<GalaxyMap?>(null, (v) => v?.toJson());
 
   void setGalaxyMap(final GalaxyMap? map) {
-    final json = map == null ? null : jsonEncode(map.toJson());
-    if (json == _galaxyMapJson) return;
-    _galaxyMapJson = json;
-    galaxyMap = map;
-    notifyListeners();
+    if (_galaxyMapBlock.update(map)) notifyListeners();
   }
 
   /// The system the player is in and its bodies: made by `SystemMapService`
   /// where the journal is read, taken over from the server on clients.
-  SystemMap? systemMap;
-  String? _systemMapJson;
+  SystemMap? get systemMap => _systemMapBlock.value;
+  final _systemMapBlock = StateBlock<SystemMap?>(null, (v) => v?.toJson());
 
   /// Publish a restored survey with its map in a single game state change.
   void setSystemMap(final SystemMap? map, {SystemSurvey? restored}) {
-    final previous = _surveyJson;
-    if (restored != null) _setSurvey(restored);
-    final json = map == null ? null : jsonEncode(map.toJson());
-    if (json != _systemMapJson) {
-      _systemMapJson = json;
-      systemMap = map;
-    } else if (previous == _surveyJson) {
-      return;
-    }
-    notifyListeners();
+    final surveyed = restored != null && _surveyBlock.update(restored);
+    if (_systemMapBlock.update(map) || surveyed) notifyListeners();
   }
 
   /// Whether the state is not known yet: from the start of the app until the
@@ -1599,30 +1541,29 @@ class SessionStorage with ChangeNotifier {
     StateSections.instance.register(
       StateSection(
         name: 'missions',
-        produce: () => [for (final m in missions) m.toJson()],
+        produce: () => _missionsBlock.json,
         apply: (json) => _setMissions(Mission.listFromJson(json)),
       ),
     );
     StateSections.instance.register(
       StateSection(
         name: 'ship',
-        produce: () => ship?.toJson(),
+        produce: () => _shipBlock.json,
         apply: (json) => _setShip(ShipLoadout.tryFromJson(json)),
       ),
     );
     StateSections.instance.register(
       StateSection(
         name: 'fleet',
-        produce: () => fleet.isEmpty ? null : fleet.toJson(),
+        produce: () => fleet.isEmpty ? null : _fleetBlock.json,
         apply: (json) => _setFleet(Fleet.tryFromJson(json) ?? const Fleet()),
       ),
     );
     StateSections.instance.register(
       StateSection(
         name: 'fleetLocations',
-        produce: () => fleetLocations.isEmpty
-            ? null
-            : [for (final item in fleetLocations) item.toJson()],
+        produce: () =>
+            fleetLocations.isEmpty ? null : _fleetLocationsBlock.json,
         apply: (json) =>
             _replaceFleetLocations(FleetLocation.listFromJson(json)),
       ),
@@ -1630,7 +1571,7 @@ class SessionStorage with ChangeNotifier {
     StateSections.instance.register(
       StateSection(
         name: 'survey',
-        produce: () => survey.isEmpty ? null : survey.toJson(),
+        produce: () => survey.isEmpty ? null : _surveyBlock.json,
         apply: (json) => _setSurvey(SystemSurvey.tryFromJson(json)),
       ),
     );
@@ -1644,42 +1585,42 @@ class SessionStorage with ChangeNotifier {
     StateSections.instance.register(
       StateSection(
         name: 'earnings',
-        produce: () => earnings.isEmpty ? null : earnings.toJson(),
+        produce: () => earnings.isEmpty ? null : _earningsBlock.json,
         apply: (json) => _setEarnings(EarningsState.tryFromJson(json)),
       ),
     );
     StateSections.instance.register(
       StateSection(
         name: 'colonisation',
-        produce: () => colonisation.isEmpty ? null : colonisation.toJson(),
+        produce: () => colonisation.isEmpty ? null : _colonisationBlock.json,
         apply: (json) => _setColonisation(ColonisationState.tryFromJson(json)),
       ),
     );
     StateSections.instance.register(
       StateSection(
         name: 'powerplay',
-        produce: () => powerplay.isEmpty ? null : powerplay.toJson(),
+        produce: () => powerplay.isEmpty ? null : _powerplayBlock.json,
         apply: (json) => _setPowerplay(PowerplayState.tryFromJson(json)),
       ),
     );
     StateSections.instance.register(
       StateSection(
         name: 'exploration',
-        produce: () => exploration.isEmpty ? null : exploration.toJson(),
+        produce: () => exploration.isEmpty ? null : _explorationBlock.json,
         apply: (json) => _setExploration(ExplorationState.tryFromJson(json)),
       ),
     );
     StateSections.instance.register(
       StateSection(
         name: 'codexLog',
-        produce: () => codexLog.isEmpty ? null : codexLog.toJson(),
+        produce: () => codexLog.isEmpty ? null : _codexLogBlock.json,
         apply: (json) => _setCodexLog(CodexLog.tryFromJson(json)),
       ),
     );
     StateSections.instance.register(
       StateSection(
         name: 'station',
-        produce: () => station.isEmpty ? null : station.toJson(),
+        produce: () => station.isEmpty ? null : _stationBlock.json,
         apply: (json) => _setStation(
           StationServices.tryFromJson(json) ?? const StationServices(),
         ),
@@ -1688,16 +1629,14 @@ class SessionStorage with ChangeNotifier {
     StateSections.instance.register(
       StateSection(
         name: 'shipMaterials',
-        produce: () => shipMaterials.isEmpty
-            ? null
-            : [for (final s in shipMaterials) s.toJson()],
+        produce: () => shipMaterials.isEmpty ? null : _shipMaterialsBlock.json,
         apply: (json) => _setShipMaterials(MaterialTracker.listFromJson(json)),
       ),
     );
     StateSections.instance.register(
       StateSection(
         name: 'locker',
-        produce: () => locker.isEmpty ? null : locker.toJson(),
+        produce: () => locker.isEmpty ? null : _lockerBlock.json,
         apply: (json) =>
             _setLocker(LockerState.tryFromJson(json) ?? const LockerState()),
       ),
@@ -1705,7 +1644,7 @@ class SessionStorage with ChangeNotifier {
     StateSections.instance.register(
       StateSection(
         name: 'localNews',
-        produce: () => localNews.isEmpty ? null : localNews.toJson(),
+        produce: () => localNews.isEmpty ? null : _localNewsBlock.json,
         apply: (json) => _setLocalNews(
           LocalNewsState.tryFromJson(json) ?? const LocalNewsState(),
         ),
@@ -1746,7 +1685,7 @@ class SessionStorage with ChangeNotifier {
         name: 'carrier',
         produce: () =>
             fleetCarrier?.toJson() ??
-            (carrier.isKnown ? carrier.toJson() : null),
+            (carrier.isKnown ? _carrierBlock.json : null),
         apply: _applyFleetCarrier,
       ),
     );
@@ -1756,7 +1695,7 @@ class SessionStorage with ChangeNotifier {
         produce: () =>
             bookmarks.isEmpty && bookmarkCategories.every((n) => n == null)
             ? null
-            : _bookmarksSection,
+            : _bookmarksBlock.json,
         apply: (json) => _setBookmarks(
           Bookmark.listFromJson(json is Map ? json['bookmarks'] : json),
           bookmarkCategoriesFromJson(json is Map ? json['categories'] : null),
@@ -1804,12 +1743,8 @@ class SessionStorage with ChangeNotifier {
     StateSections.instance.register(
       StateSection(
         name: 'capi',
-        produce: () => capi?.toJson(),
-        apply: (json) {
-          final state = CapiState.tryFromJson(json);
-          _capiJson = state == null ? null : jsonEncode(state.toJson());
-          capi = state;
-        },
+        produce: () => _capiBlock.json,
+        apply: (json) => _capiBlock.update(CapiState.tryFromJson(json)),
       ),
     );
     StateSections.instance.register(
@@ -1839,9 +1774,7 @@ class SessionStorage with ChangeNotifier {
     StateSections.instance.register(
       StateSection(
         name: 'resSightings',
-        produce: () => resSightings.isEmpty
-            ? null
-            : [for (final s in resSightings) s.toJson()],
+        produce: () => resSightings.isEmpty ? null : _resSightingsBlock.json,
         apply: (json) => _setResSightings([
           if (json is List)
             for (final s in json) ?ResSighting.tryFromJson(s),
@@ -1852,7 +1785,7 @@ class SessionStorage with ChangeNotifier {
       StateSection(
         name: 'mining',
         produce: () =>
-            mining.isEmpty && mining.site == null ? null : mining.toJson(),
+            mining.isEmpty && mining.site == null ? null : _miningBlock.json,
         apply: (json) => _setMining(
           MiningSession.tryFromJson(json) ?? const MiningSession(),
         ),
@@ -1861,16 +1794,15 @@ class SessionStorage with ChangeNotifier {
     StateSections.instance.register(
       StateSection(
         name: 'communityGoals',
-        produce: () => communityGoals.isEmpty
-            ? null
-            : [for (final g in communityGoals) g.toJson()],
+        produce: () =>
+            communityGoals.isEmpty ? null : _communityGoalsBlock.json,
         apply: (json) => _setCommunityGoals(CommunityGoal.listFromJson(json)),
       ),
     );
     StateSections.instance.register(
       StateSection(
         name: 'hostiles',
-        produce: () => hostiles.isEmpty ? null : hostiles.toJson(),
+        produce: () => hostiles.isEmpty ? null : _hostilesBlock.json,
         apply: (json) => _setHostiles(
           HostileReport.tryFromJson(json) ?? const HostileReport(),
         ),
@@ -1879,7 +1811,7 @@ class SessionStorage with ChangeNotifier {
     StateSections.instance.register(
       StateSection(
         name: 'crime',
-        produce: () => crime.isEmpty ? null : crime.toJson(),
+        produce: () => crime.isEmpty ? null : _crimeBlock.json,
         apply: (json) =>
             _setCrime(CrimeSheet.tryFromJson(json) ?? const CrimeSheet()),
       ),
@@ -1931,7 +1863,7 @@ class SessionStorage with ChangeNotifier {
     shipTracker.clear();
     _fleetManifest = null;
     _combineFleet();
-    fleetLocations = const [];
+    _replaceFleetLocations(const []);
     stationTracker.clear();
     _setStation(const StationServices());
     explorationTracker.clear();
@@ -2158,22 +2090,19 @@ class SessionStorage with ChangeNotifier {
     }
     _isLoading = state.loading;
     _isGameRunning = state.running;
-    systemMap = SystemMap.tryFromJson(state.system);
-    galaxyMap = GalaxyMap.tryFromJson(state.galaxy);
-    cargo = CargoHold.tryFromJson(state.cargo);
-    _cargoJson = null;
+    _systemMapBlock.value = SystemMap.tryFromJson(state.system);
+    _galaxyMapBlock.value = GalaxyMap.tryFromJson(state.galaxy);
+    _cargoBlock.value = CargoHold.tryFromJson(state.cargo);
     _setWing(Wing.tryFromJson(state.wing));
     _setCmdr(Commander.tryFromJson(state.cmdr));
     _setChat(ChatLog.messagesFromJson(state.chat));
     StateSections.instance.applyAll(state.sections);
     ServerStatus.instance.applyFromServer(state.edServer);
     gameVersion.value = state.gameVersion;
-    _galaxyMapJson = null;
     // The colours of the HUD are those of the machine the game runs on, and
     // are remembered for the next start, until the server tells again.
     HudColors().applyJson(state.hud);
     EdnaAppSettings().rememberedHud = state.hud;
-    _systemMapJson = null;
     notifyListeners();
   }
 
@@ -2615,15 +2544,14 @@ class SessionStorage with ChangeNotifier {
     tracker.clear();
     jumpLog.clear();
     cargoTracker.clear();
-    cargo = null;
-    _cargoJson = null;
+    _cargoBlock.value = null;
     commanderTracker.clear();
     _setCmdr(null);
     missionTracker.clear();
     shipTracker.clear();
     _fleetManifest = null;
     _setFleet(const Fleet());
-    fleetLocations = const [];
+    _replaceFleetLocations(const []);
     stationTracker.clear();
     _setStation(const StationServices());
     explorationTracker.clear();
@@ -2656,10 +2584,8 @@ class SessionStorage with ChangeNotifier {
     gameVersion.value = null;
     fileheader = null;
     loadGame = null;
-    galaxyMap = null;
-    _galaxyMapJson = null;
-    systemMap = null;
-    _systemMapJson = null;
+    _galaxyMapBlock.value = null;
+    _systemMapBlock.value = null;
     _isLoading = false;
     _isGameRunning = false;
     notifyListeners();
