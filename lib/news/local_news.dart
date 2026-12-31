@@ -1,3 +1,5 @@
+import 'package:edna/player_state/state_table.dart';
+
 /// A faction of a system as the journal reports it on arrival.
 class LocalFaction {
   const LocalFaction({
@@ -335,6 +337,92 @@ class LocalNewsTracker {
   /// How many earlier places are kept.
   static const int maxHistory = 30;
 
+  static const tables = [
+    StateTable(
+      'commander_bulletin',
+      {
+        'at': 'at TEXT',
+        'system': 'system TEXT',
+        'systemAddress': 'system_address INTEGER',
+        'systemFaction': 'system_faction TEXT',
+        'systemFactionState': 'system_faction_state TEXT',
+        'allegiance': 'allegiance TEXT',
+        'economy': 'economy TEXT',
+        'secondEconomy': 'second_economy TEXT',
+        'government': 'government TEXT',
+        'security': 'security TEXT',
+        'population': 'population INTEGER',
+        'power': 'power TEXT',
+        'powerState': 'power_state TEXT',
+        'station': 'station TEXT',
+        'stationType': 'station_type TEXT',
+        'stationFaction': 'station_faction TEXT',
+        'stationFactionState': 'station_faction_state TEXT',
+        'stationEconomy': 'station_economy TEXT',
+        'stationGovernment': 'station_government TEXT',
+        'stationServices': 'station_services TEXT_LIST',
+        'dockedAt': 'docked_at TEXT',
+      },
+      index: 'position',
+      children: [
+        StateTable(
+          'commander_bulletin_faction',
+          {
+            'name': 'name TEXT',
+            'state': 'state TEXT',
+            'influence': 'influence REAL',
+            'government': 'government TEXT',
+            'allegiance': 'allegiance TEXT',
+            'happiness': 'happiness TEXT',
+            'active': 'active TEXT_LIST',
+            'pending': 'pending TEXT_LIST',
+            'recovering': 'recovering TEXT_LIST',
+          },
+          at: 'factions',
+          index: 'faction',
+        ),
+        StateTable(
+          'commander_bulletin_conflict',
+          {
+            'type': 'type TEXT',
+            'status': 'status TEXT',
+            'f1': 'faction_1 TEXT',
+            'f2': 'faction_2 TEXT',
+            'w1': 'won_days_1 INTEGER',
+            'w2': 'won_days_2 INTEGER',
+            'a1': 'stake_1 TEXT',
+            'a2': 'stake_2 TEXT',
+          },
+          at: 'conflicts',
+          index: 'conflict',
+        ),
+      ],
+    ),
+  ];
+
+  static const events = {
+    'FSDJump',
+    'CarrierJump',
+    'Location',
+    'Docked',
+    'Undocked',
+  };
+
+  /// The current bulletin and those before it, newest first.
+  List<Object?> toJson() => [
+    if (_current case final current?)
+      for (final b in [current, ..._history]) b.toJson(),
+  ];
+
+  void restore(final Object? json) {
+    clear();
+    if (json is! List) return;
+    final bulletins = [for (final b in json) ?LocalBulletin.tryFromJson(b)];
+    if (bulletins.isEmpty) return;
+    _current = bulletins.first;
+    _history.addAll(bulletins.skip(1));
+  }
+
   LocalBulletin? _current;
   final List<LocalBulletin> _history = [];
 
@@ -381,12 +469,7 @@ class LocalNewsTracker {
         final old = _current;
         // Location after a restart of the game names the same place again.
         if (old != null &&
-            old.system == system &&
-            json['event'] == 'Location') {
-          if (json['Docked'] == true) _dock(json, at);
-          return json['Docked'] == true;
-        }
-        if (old != null) {
+            !(old.system == system && json['event'] == 'Location')) {
           _history.insert(0, old);
           if (_history.length > maxHistory) _history.removeLast();
         }

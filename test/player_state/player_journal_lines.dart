@@ -322,6 +322,86 @@ List<Map<String, dynamic>> playerJournal([final String fid = 'F1']) {
         'SystemAddress': 7268024264097,
         'Body': 3,
       }),
+    for (final (id, region) in [(7, 'Orion Spur'), (3, 'Core'), (7, 'Core')])
+      event('CodexEntry', {
+        'EntryID': id,
+        'Name': r'$Codex_Ent_Stratum_07_M_Name;',
+        'Name_Localised': 'Stratum Tectonicas - Green',
+        'Region_Localised': region,
+        'System': 'Lave',
+        'SystemAddress': 7268024264097,
+        'BodyID': 3,
+        'Latitude': 1.5,
+        'Longitude': -2.5,
+      }),
+    event('SellOrganicData', {
+      'BioData': [
+        {
+          'Variant': r'$Codex_Ent_Stratum_07_M_Name;',
+          'Value': 1000,
+          'Bonus': 4000,
+        },
+      ],
+    }),
+    for (final (system, address, state) in [
+      ('Lave', 7268024264097, 'Boom'),
+      ('Sol', 10477373803, 'Boom'),
+      ('Lave', 7268024264097, 'War'),
+    ])
+      event('FSDJump', {
+        'StarSystem': system,
+        'SystemAddress': address,
+        'StarPos': [0.0, 0.0, 0.0],
+        'SystemEconomy_Localised': 'Agriculture',
+        'Population': 1000000,
+        'Factions': [
+          {
+            'Name': 'Mother Gaia',
+            'FactionState': state,
+            'Influence': 0.4,
+            'ActiveStates': [
+              {'State': state},
+            ],
+          },
+          {'Name': 'Lave Radio', 'FactionState': 'None', 'Influence': 0.1},
+        ],
+        'Conflicts': [
+          {
+            'WarType': 'war',
+            'Status': 'active',
+            'Faction1': {'Name': 'Mother Gaia', 'Stake': '', 'WonDays': 1},
+            'Faction2': {'Name': 'Lave Radio', 'Stake': 'X', 'WonDays': 0},
+          },
+        ],
+      }),
+    event('Docked', {
+      'StationName': 'Lave Station',
+      'StationType': 'Coriolis',
+      'StarSystem': 'Lave',
+      'SystemAddress': 7268024264097,
+      'MarketID': 5,
+      'StationFaction': {'Name': 'Lave Radio'},
+      'StationEconomy_Localised': 'Agriculture',
+      'StationServices': ['dock', 'refuel'],
+    }),
+    event('CommunityGoal', {
+      'CurrentGoals': [
+        for (final id in [726, 727])
+          {
+            'CGID': id,
+            'Title': 'Trade $id',
+            'SystemName': 'Lave',
+            'Expiry': '2099-01-03T16:00:00Z',
+            'IsComplete': false,
+            'CurrentTotal': 10062,
+            'PlayerContribution': 562,
+            'PlayerInTopRank': true,
+            'TierReached': 'Tier 3',
+            'TopTier': {'Name': 'Tier 8', 'Bonus': ''},
+          },
+      ],
+    }),
+    event('CommunityGoalReward', {'CGID': 726, 'Reward': 5}),
     event('Bounty', {
       'Rewards': [
         {'Faction': 'Alpha', 'Reward': 1000},

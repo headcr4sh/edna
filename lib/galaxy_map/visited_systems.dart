@@ -16,6 +16,7 @@ import 'package:edna/colonisation/plan_store.dart';
 import 'package:edna/data/edna_database.dart' show EdnaDatabase;
 import 'package:edna/data/edna_database_native.dart' show EdnaDatabaseNative;
 import 'package:edna/data/reported_blocks.dart' show JournalState, SavedBlock;
+import 'package:edna/hostile/commander_db.dart' show CommanderDb;
 import 'package:edna/data/kept_state.dart' show KeptState;
 import 'package:edna/data/kept_state_store.dart';
 import 'package:edna/frontier/capi_model.dart' show CapiCarrier;
@@ -137,7 +138,7 @@ class VisitedSystems {
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
   @visibleForTesting
-  static const schemaVersion = 27;
+  static const schemaVersion = 28;
 
   final File Function() _file;
   final bool _startup;
@@ -414,13 +415,15 @@ class VisitedSystems {
       'SELECT j.file, j.offset, c.fid FROM journal_read j '
       'LEFT JOIN commander c ON c.id = j.commander_id WHERE j.id = 1',
     )).firstOrNull;
-    return _players = await PlayerStateStore.load(
+    final players = await PlayerStateStore.load(
       db,
       current: row?['fid'] as String?,
       position: row == null
           ? null
           : (row['file']! as String, row['offset']! as int),
     );
+    await PlayerStateStore.takeKept(db, players);
+    return _players = players;
   }
 
   /// Without a database nothing is kept, but the session goes on.
@@ -1203,6 +1206,9 @@ class VisitedSystems {
   /// What [owner] keeps between runs. Ask once: it writes one after the other.
   KeptState kept(final String owner) => KeptStateStore(_database, owner);
 
+  /// The commanders the player met; `null` if the database cannot be opened.
+  Future<CommanderDb?> commanders() => CommanderDb.open(_database);
+
   /// The state of the game last saved for the commander [fid], by block;
   /// without one, for the commander who played last.
   Future<Map<String, SavedBlock>> gameState([final String? fid]) async {
@@ -1875,6 +1881,7 @@ class VisitedSystems {
           onCreate: (db, _) async {
             await _create(db);
             await KeptStateStore.takeFiles(db, _file().parent);
+            await CommanderDb.takeFile(db, _file().parent);
           },
           // sqflite otherwise writes the lower version, even without a migration.
           onDowngrade: (_, from, _) async => _verifySchema(from),
@@ -1882,6 +1889,7 @@ class VisitedSystems {
             if (from < 5) {
               await _rebuild(db);
               await KeptStateStore.takeFiles(db, _file().parent);
+              await CommanderDb.takeFile(db, _file().parent);
               rebuilt = true;
               return;
             }
@@ -1946,7 +1954,7 @@ class VisitedSystems {
             if (from < 20) await PlanStore.create(db);
             if (from < 19) await StationStore.createCarrierNames(db);
             if (from < 21) await GameStateStore.create(db);
-            if (from < 26) {
+            if (from < 28) {
               await PlayerStateStore.create(db);
               // New tables of the state are made from all journals.
               if (from >= 23) {
@@ -1963,6 +1971,10 @@ class VisitedSystems {
             if (from < 22) {
               await KeptStateStore.create(db);
               await KeptStateStore.takeFiles(db, _file().parent);
+            }
+            if (from < 28) {
+              await CommanderDb.create(db);
+              await CommanderDb.takeFile(db, _file().parent);
             }
           },
           onOpen: (db) async {
@@ -2006,6 +2018,7 @@ class VisitedSystems {
       'spansh_resume',
       'game_state',
       'kept_state',
+      ...CommanderDb.tables,
       for (final (table, _) in PlayerStateStore.tables.reversed) table.name,
       'player_state',
       'galaxy_fleet',
@@ -2093,6 +2106,7 @@ class VisitedSystems {
     await GameStateStore.create(db);
     await PlayerStateStore.create(db);
     await KeptStateStore.create(db);
+    await CommanderDb.create(db);
     await ScanProgressStore.create(db);
     await ResStore.create(db);
     await FleetCarrierStore.create(db);

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:edna/hostile/commander_db.dart';
 import 'package:edna/hostile/hostile_alert.dart';
 import 'package:edna/hostile/hostile_model.dart';
@@ -347,8 +348,17 @@ void main() {
     setUp(() => dir = Directory.systemTemp.createTempSync('edna_cmdrs_'));
     tearDown(() => dir.deleteSync(recursive: true));
 
-    Future<CommanderDb> open() async =>
-        (await CommanderDb.open(File('${dir.path}/commanders.db')))!;
+    late VisitedSystems store;
+    late CommanderDb commanders;
+    Future<void> close() async {
+      await commanders.written;
+      await store.close();
+    }
+
+    Future<CommanderDb> open() async {
+      store = VisitedSystems(file: () => File('${dir.path}/galaxy.db'));
+      return commanders = (await store.commanders())!;
+    }
 
     test('remembers hostiles and clearing between runs', () async {
       final events = [
@@ -365,7 +375,7 @@ void main() {
       for (final e in events) {
         first.apply(e);
       }
-      await db.close();
+      await close();
 
       final again = await open();
       expect((await again.encounters()).length, 2);
@@ -375,13 +385,13 @@ void main() {
       expect(second.commander('JAMESON')!.rank, 'Elite');
 
       second.clearAll(DateTime.now().toUtc());
-      await again.close();
+      await close();
       final last = await open();
       final third = HostileTracker();
       await third.attach(last);
       expect(third.report.hostiles, []);
       // What attaching writes is done before the directory goes.
-      await last.close();
+      await close();
     });
 
     test('remembers friends, as unknown, until removed', () async {
@@ -397,7 +407,7 @@ void main() {
         }),
       ]);
       await first.attach(db);
-      await db.close();
+      await close();
 
       final again = await open();
       final second = HostileTracker();
@@ -412,14 +422,14 @@ void main() {
           'Status': 'Lost',
         }),
       );
-      await again.close();
+      await close();
 
       final last = await open();
       expect((await last.friends()).map((f) => f.name), ['Alice']);
-      await last.close();
+      await close();
     });
 
-    test('a database of the first version gets the friends', () async {
+    test('takes over the database of before, and leaves it', () async {
       final file = File('${dir.path}/commanders.db');
       final old = await databaseFactoryFfi.openDatabase(
         file.path,
@@ -431,6 +441,7 @@ void main() {
               'NULL, first_seen INTEGER, last_seen INTEGER NOT NULL, '
               'last_system TEXT, ship TEXT, rank TEXT, cleared_at INTEGER)',
             );
+            // The first version had no friends.
             await db.execute(
               'CREATE TABLE encounter (key TEXT NOT NULL, name TEXT NOT NULL, '
               'at INTEGER NOT NULL, kind TEXT NOT NULL, system TEXT, detail '
@@ -439,13 +450,26 @@ void main() {
           },
         ),
       );
+      final at = DateTime.now().millisecondsSinceEpoch;
+      await old.insert('commander', {
+        'key': 'jameson',
+        'name': 'Jameson',
+        'last_seen': at,
+        'rank': 'Elite',
+      });
+      await old.insert('encounter', {
+        'key': 'jameson',
+        'name': 'Jameson',
+        'at': at,
+        'kind': 'killedYou',
+      });
       await old.close();
       final db = await open();
-      await db.putFriend(
-        Friend(name: 'Kayahr', status: FriendStatus.online, at: _t0),
-      );
-      expect((await db.friends()).single.name, 'Kayahr');
-      await db.close();
+      expect((await db.commanders()).single.rank, 'Elite');
+      expect((await db.encounters()).single.kind, EncounterKind.killedYou);
+      expect(await db.friends(), isEmpty);
+      await close();
+      expect(file.existsSync(), isTrue);
     });
   });
 

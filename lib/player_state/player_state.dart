@@ -1,5 +1,7 @@
 import 'package:edna/cargo/cargo_model.dart' show CargoTracker;
+import 'package:edna/codex/codex_log.dart' show CodexTracker;
 import 'package:edna/commander/commander.dart' show CommanderTracker;
+import 'package:edna/community/community_goals.dart' show CommunityGoalTracker;
 import 'package:edna/crime/crime_tracker.dart' show CrimeTracker;
 import 'package:edna/exploration/exploration_tracker.dart'
     show ExplorationTracker;
@@ -7,7 +9,9 @@ import 'package:edna/fleet/fleet_manifest.dart';
 import 'package:edna/materials/locker_tracker.dart';
 import 'package:edna/materials/material_tracker.dart';
 import 'package:edna/missions/mission_tracker.dart';
+import 'package:edna/news/local_news.dart' show LocalNewsTracker;
 import 'package:edna/player_state/state_table.dart';
+import 'package:edna/powerplay/faction_watch.dart' show FactionWatch;
 import 'package:edna/powerplay/powerplay_tracker.dart' show PowerplayTracker;
 import 'package:edna/ship/ship_tracker.dart';
 
@@ -23,6 +27,10 @@ enum PlayerPart {
   exploration,
   crime,
   powerplay,
+  codex,
+  factions,
+  news,
+  goals,
 }
 
 /// Folds the journal into a part of the state, and says in which tables it
@@ -35,6 +43,7 @@ final class StatePart {
     required this.toJson,
     required this.restore,
     required this.clear,
+    this.merge,
   });
 
   final List<StateTable> tables;
@@ -50,6 +59,11 @@ final class StatePart {
   final Object? Function() toJson;
   final void Function(Object? json) restore;
   final void Function() clear;
+
+  /// Adds what an older version of E.D.N.A. saved. A part which has this also
+  /// takes the same event twice without harm: when all journals are read again,
+  /// it keeps what came from journals which are gone.
+  final void Function(Object? json)? merge;
 }
 
 /// What the journal says about one commander: each part is kept in tables of
@@ -65,6 +79,10 @@ class PlayerState {
   final ExplorationTracker exploration = ExplorationTracker();
   final CrimeTracker crime = CrimeTracker();
   final PowerplayTracker powerplay = PowerplayTracker();
+  final CodexTracker codex = CodexTracker();
+  final FactionWatch factions = FactionWatch();
+  final LocalNewsTracker news = LocalNewsTracker();
+  final CommunityGoalTracker goals = CommunityGoalTracker();
 
   late final Map<PlayerPart, StatePart> parts = {
     PlayerPart.commander: StatePart(
@@ -150,6 +168,40 @@ class PlayerState {
       restore: powerplay.restore,
       clear: powerplay.clear,
     ),
+    PlayerPart.codex: StatePart(
+      tables: CodexTracker.tables,
+      events: CodexTracker.events,
+      apply: (json, _) => codex.apply(json),
+      toJson: codex.toJson,
+      restore: codex.restore,
+      merge: codex.merge,
+      clear: codex.clear,
+    ),
+    PlayerPart.factions: StatePart(
+      tables: FactionWatch.tables,
+      events: FactionWatch.events,
+      apply: (json, _) => factions.apply(json),
+      toJson: factions.toJson,
+      restore: factions.restore,
+      merge: factions.merge,
+      clear: factions.clear,
+    ),
+    PlayerPart.news: StatePart(
+      tables: LocalNewsTracker.tables,
+      events: LocalNewsTracker.events,
+      apply: (json, _) => news.apply(json),
+      toJson: news.toJson,
+      restore: news.restore,
+      clear: news.clear,
+    ),
+    PlayerPart.goals: StatePart(
+      tables: CommunityGoalTracker.tables,
+      events: CommunityGoalTracker.events,
+      apply: (json, _) => goals.apply(json),
+      toJson: goals.toJson,
+      restore: goals.restore,
+      clear: goals.clear,
+    ),
   };
 
   /// The events any part makes something of.
@@ -197,10 +249,12 @@ class PlayerState {
     return changed;
   }
 
-  /// Puts [json], as an older version of E.D.N.A. saved it, in place of [part].
-  void takeOver(final PlayerPart part, final Object? json) {
-    parts[part]!.restore(json);
-    _pending.add(part);
+  /// Takes [json] over, as an older version of E.D.N.A. saved it, see
+  /// [StatePart.merge].
+  void takeOver(final PlayerPart name, final Object? json) {
+    final part = parts[name]!;
+    (part.merge ?? part.restore)(json);
+    _pending.add(name);
   }
 
   /// The carrier [market] is gone, which no event tells. Returns whether it
@@ -211,13 +265,15 @@ class PlayerState {
     return true;
   }
 
-  /// Forgets everything; what is saved goes with the next save.
+  /// Forgets what is made anew from all journals; what is saved of it goes
+  /// with the next save.
   void clear() {
-    for (final part in parts.values) {
+    for (final MapEntry(key: name, value: part) in parts.entries) {
+      if (part.merge != null) continue;
       part.clear();
+      _pending.add(name);
     }
     first = last = null;
-    _pending.addAll(parts.keys);
   }
 
   String? _name;
@@ -273,7 +329,9 @@ class PlayerState {
 
   /// The JSON of the [rows]: that of the only table, or of all together.
   static Object? decode(final List<StateTable> tables, final StateRows rows) {
-    if (tables.length == 1) return tables.single.decode(rows);
+    if (tables.length == 1 && tables.single.at.isEmpty) {
+      return tables.single.decode(rows);
+    }
     final json = <String, Object?>{};
     for (final table in tables) {
       final value = table.decode(rows);

@@ -1,16 +1,7 @@
 import 'dart:convert' show JsonCodec, jsonEncode;
-import 'dart:io';
 
 import 'package:edna/codex/codex_log.dart';
-import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-Map<String, dynamic> _commander(String name) => {
-  'timestamp': '2026-01-01T10:00:00Z',
-  'event': 'Commander',
-  'FID': 'F1',
-  'Name': name,
-};
 
 Map<String, dynamic> _entry(
   int id,
@@ -47,7 +38,7 @@ Map<String, dynamic> _sale(String at, int value, int bonus) => {
 
 void main() {
   test('keeps where an entry was first logged, to bookmark it', () {
-    final t = CodexTracker()..apply(_commander('Jameson'));
+    final t = CodexTracker();
     t.apply({
       ..._entry(1, '2026-01-02T10:00:00Z'),
       'SystemAddress': 3238296097059,
@@ -70,9 +61,6 @@ void main() {
 
   test('logs the entries of the commander playing, once each', () {
     final t = CodexTracker();
-    // Nobody is known to play yet.
-    expect(t.apply(_entry(2420707, '2026-01-02T10:00:00Z')), isFalse);
-    expect(t.apply(_commander('Jameson')), isTrue);
     expect(t.apply(_entry(2420707, '2026-01-02T10:00:00Z')), isTrue);
     expect(t.apply(_entry(2420707, '2026-01-02T10:00:00Z')), isFalse);
     // Logged earlier elsewhere, then in another region.
@@ -94,12 +82,6 @@ void main() {
     expect(find.regions, ['Galactic Centre', 'Inner Orion Spur']);
     expect(find.name, 'Stratum Tectonicas - Green');
     expect(find.paid, 5000);
-
-    // Another commander has a log of their own.
-    t.apply(_commander('Other'));
-    expect(t.log.isEmpty, isTrue);
-    t.apply(_commander('Jameson'));
-    expect(t.log.finds, hasLength(1));
   });
 
   test('clients get it compact, and read it back', () {
@@ -125,69 +107,24 @@ void main() {
     expect(CodexLog.tryFromJson('garbage').isEmpty, isTrue);
   });
 
-  group('kept between runs', () {
-    late Directory dir;
-    late VisitedSystems store;
-    setUp(() async {
-      dir = await Directory.systemTemp.createTemp('codex');
-      store = VisitedSystems(file: () => File('${dir.path}/galaxy.db'));
-    });
-    tearDown(() async {
-      await store.close();
-      await dir.delete(recursive: true);
-    });
-
-    test('the log is kept; events during loading come after', () async {
-      final kept = store.kept('codex');
-      CodexTracker(kept: kept)
-        ..apply(_commander('Jameson'))
-        ..apply(_entry(1, '2026-01-02T10:00:00Z'));
-      await kept.written;
-
-      final second = CodexTracker(kept: kept);
-      final loading = second.load();
-      second
-        ..apply(_commander('Jameson'))
-        ..apply(_entry(2, '2026-01-05T10:00:00Z'));
-      expect(await loading, isTrue);
-      expect(second.log.finds.keys, unorderedEquals([1, 2]));
-    });
-
-    test('older journals are read once; the newest is left to the live '
-        'reader', () async {
-      final journals = await Directory('${dir.path}/journals').create();
-      void journal(String name, List<Map<String, dynamic>> events) => File(
-        '${journals.path}/$name',
-      ).writeAsStringSync('${events.map(jsonEncode).join('\n')}\nnot json\n');
-      journal('Journal.2026-01-01T100000.01.log', [
-        _commander('Jameson'),
-        _entry(1, '2026-01-01T11:00:00Z'),
-        {'timestamp': '2026-01-01T11:30:00Z', 'event': 'Music'},
-      ]);
-      journal('Journal.2026-01-02T100000.01.log', [
-        _commander('Other'),
-        _entry(2, '2026-01-02T11:00:00Z'),
-      ]);
-      journal('Journal.2026-01-03T100000.01.log', [
-        _commander('Jameson'),
-        _entry(3, '2026-01-03T11:00:00Z'),
-      ]);
-      final kept = store.kept('codex');
-      final t = CodexTracker(kept: kept)..apply(_commander('Jameson'));
-      expect(await t.readJournals(journals), isTrue);
-      expect(t.log.finds.keys, [1]);
-      await kept.written;
-
-      // The next run reads only what is new since.
-      final next = CodexTracker(kept: kept);
-      await next.load();
-      next.apply(_commander('Jameson'));
-      expect(await next.readJournals(journals), isFalse);
-      journal('Journal.2026-01-04T100000.01.log', [_commander('Jameson')]);
-      expect(await next.readJournals(journals), isTrue);
-      expect(next.log.finds.keys, unorderedEquals([1, 3]));
-      await kept.written;
-    });
+  test('what is known of two logs is put together', () {
+    final t = CodexTracker()
+      ..apply(_entry(1, '2026-01-02T10:00:00Z'))
+      ..apply(_entry(3, '2026-01-02T10:00:00Z'))
+      ..apply(_sale('2026-01-04T10:00:00Z', 1000, 4000));
+    final older = CodexTracker()
+      ..apply(
+        _entry(1, '2026-01-01T10:00:00Z', system: 'Sol', region: 'Elsewhere'),
+      )
+      ..apply(_entry(2, '2026-01-01T10:00:00Z'))
+      ..apply(_sale('2026-01-03T10:00:00Z', 1, 1));
+    t.merge(jsonDecodeRoundTrip(older.toJson()));
+    final finds = t.log.finds;
+    expect(finds.keys, unorderedEquals([1, 2, 3]));
+    expect(finds[1]!.system, 'Sol');
+    expect(finds[1]!.regions, ['Elsewhere', 'Inner Orion Spur']);
+    expect(finds[1]!.paid, 5000);
+    expect((t.toJson()['logged']! as Map)['1']['last'], contains('01-02'));
   });
 }
 

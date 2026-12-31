@@ -13,6 +13,7 @@ final class StateTable {
     this.columns, {
     this.at = '',
     this.index,
+    this.keyed = false,
     this.children = const [],
   });
 
@@ -32,6 +33,10 @@ final class StateTable {
 
   /// The column which counts the entries of a list or map. `null`: one row.
   final String? index;
+
+  /// Whether [index] is the number each entry of a map has as its key, so that
+  /// the other rows stay as they are when one comes or goes.
+  final bool keyed;
 
   /// The tables of the lists in each entry.
   final List<StateTable> children;
@@ -86,7 +91,10 @@ final class StateTable {
       if (node != null) add(node, keys);
     } else if (node is Map) {
       for (final (i, entry) in node.entries.indexed) {
-        add(entry.value, [...keys, i], '${entry.key}');
+        add(entry.value, [
+          ...keys,
+          keyed ? int.parse('${entry.key}') : i,
+        ], '${entry.key}');
       }
     } else if (node is List) {
       for (final (i, entry) in node.indexed) {
@@ -129,6 +137,9 @@ final class StateTable {
 
     if (index == null) return own.isEmpty ? null : entry(own.first);
     own.sort((a, b) => (a[depth - 1]! as int).compareTo(b[depth - 1]! as int));
+    if (keyed) {
+      return {for (final row in own) '${row[depth - 1]}': entry(row)};
+    }
     if (!_isMap) return [for (final row in own) entry(row)];
     final key = depth + columns.keys.toList().indexOf('#');
     return {for (final row in own) '${row[key]}': entry(row)};

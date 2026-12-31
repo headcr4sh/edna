@@ -1,9 +1,8 @@
 import 'dart:convert' show jsonEncode;
 import 'dart:io' show Directory, File;
 
-import 'package:edna/codex/codex_log.dart';
 import 'package:edna/galaxy_map/visited_systems.dart';
-import 'package:edna/powerplay/faction_watch.dart';
+import 'package:edna/player_state/player_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' show Database, sqlite3;
 
@@ -81,12 +80,18 @@ void main() {
     raw(
       (db) => db
         ..execute('DROP TABLE kept_state')
+        ..execute("INSERT INTO system (address, name) VALUES (5, 'Ross 23')")
+        ..execute("INSERT INTO commander (fid, name) VALUES ('F1', 'Jameson')")
+        ..execute(
+          'INSERT INTO journal_read (id, file, offset, commander_id) '
+          "VALUES (1, 'Journal.2026-01-01T100000.01.log', 0, 1)",
+        )
         ..execute('PRAGMA user_version = 21'),
     );
     final factions = File('${dir.path}/faction_states.json')
       ..writeAsStringSync(
         jsonEncode({
-          "Ross 23's Rest": {
+          'Ross 23': {
             'at': '2026-02-01T10:00:00.000Z',
             'states': {
               'Ross 23 Free': ['Boom'],
@@ -94,64 +99,70 @@ void main() {
           },
         }),
       );
+    Map<String, Object?> log(final String name) => {
+      'logged': {
+        '7': {
+          'symbol': 's',
+          'name': name,
+          'system': 'Sol',
+          'first': '2026-01-01T11:00:00.000Z',
+          'last': '2026-01-01T11:00:00.000Z',
+          'regions': ['Inner Orion Spur'],
+        },
+      },
+      'sold': <String, Object?>{},
+    };
     File('${dir.path}/codex_log.json').writeAsStringSync(
       jsonEncode({
         'version': 2,
         'read': 'Journal.2026-01-01T100000.01.log',
-        'commanders': {
-          'Jameson': {
-            'logged': {
-              '7': {
-                'symbol': 's',
-                'name': 'Fumarole',
-                'system': 'Sol',
-                'first': '2026-01-01T11:00:00.000Z',
-                'last': '2026-01-01T11:00:00.000Z',
-                'regions': ['Inner Orion Spur'],
-              },
-            },
-            'sold': <String, Object?>{},
-          },
-        },
+        'commanders': {'Jameson': log('Fumarole'), 'Later': log('Geyser')},
       }),
     );
-    store = VisitedSystems(file: db);
-
-    final watch = FactionWatch(kept: store.kept('factions'));
-    await watch.load();
-    final changes = watch.apply({
-      'timestamp': '2026-02-05T10:00:00Z',
-      'event': 'FSDJump',
-      'StarSystem': "Ross 23's Rest",
-      'SystemAddress': 5,
-      'Population': 1000,
-      'Factions': [
-        {'Name': 'Ross 23 Free', 'FactionState': 'War', 'Influence': 0.5},
-      ],
+    PlayerState? shown;
+    VisitedSystems open() => VisitedSystems(file: db)
+      ..onPlayer = (state, _) {
+        shown = state;
+      };
+    store = open();
+    await store.showPlayer();
+    expect(shown!.codex.log.finds[7]!.name, 'Fumarole');
+    expect(shown!.factions.toJson(), {
+      'visits': {
+        '5': {
+          'at': '2026-02-01T10:00:00.000Z',
+          'states': {
+            'Ross 23 Free': ['Boom'],
+          },
+        },
+      },
     });
-    expect(changes.single.started, ['War']);
-    expect(changes.single.ended, ['Boom']);
-
-    final codex = CodexTracker(kept: store.kept('codex'));
-    await codex.load();
-    codex.apply({'event': 'Commander', 'Name': 'Jameson'});
-    expect(codex.log.finds.keys, [7]);
-    // The journals read before are not read again.
-    final journals = Directory('${dir.path}/journals')..createSync();
-    for (final day in ['01', '02']) {
-      File(
-        '${journals.path}/Journal.2026-01-${day}T100000.01.log',
-      ).writeAsStringSync('');
-    }
-    expect(await store.kept('codex').read(), contains('commander:Jameson'));
-    expect((await store.kept('codex').read())['read'], {
-      'version': 2,
-      'file': 'Journal.2026-01-01T100000.01.log',
-    });
-    expect(await codex.readJournals(journals), isFalse);
+    // A commander nobody knows yet: their log waits.
+    expect(await store.kept('codex').read(), contains('commander:Later'));
+    expect(await store.kept('factions').read(), isEmpty);
     expect(factions.existsSync(), isTrue);
-    expect(watch.kept, isNotNull);
-    await watch.kept!.written;
+
+    // All journals read again: what is gone from them stays.
+    await store.close();
+    final journals = Directory('${dir.path}/journals')..createSync();
+    File('${journals.path}/Journal.2026-03-01T100000.01.log').writeAsStringSync(
+      '${jsonEncode({'timestamp': '2026-03-01T10:00:00Z', 'event': 'Commander', 'FID': 'F1', 'Name': 'Jameson'})}\n'
+      '${jsonEncode({'timestamp': '2026-03-01T10:00:01Z', 'event': 'Commander', 'FID': 'F2', 'Name': 'Later'})}\n',
+    );
+    store = open()..importerVersion = 9;
+    await store.importJournals(journals);
+    await store.close();
+    store = open();
+    await store.showPlayer();
+    expect(shown!.codex.log.finds[7]!.name, 'Geyser');
+    expect(await store.kept('codex').read(), isEmpty);
+    raw((db) {
+      expect(db.select('SELECT name FROM commander_codex').rows, [
+        ['Fumarole'],
+        ['Geyser'],
+      ]);
+      expect(db.select('SELECT * FROM commander_faction_visit'), hasLength(1));
+    });
   });
 
   test('a damaged file is no reason to fail', () async {

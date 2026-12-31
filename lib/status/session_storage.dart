@@ -66,7 +66,6 @@ import 'package:edna/fleet/fleet.dart';
 import 'package:edna/station/station_services.dart';
 import 'package:edna/galaxy_map/bookmarks.dart';
 import 'package:edna/galaxy_map/fleet_locations.dart';
-import 'package:edna/network/response_cache.dart' show ednaDataFile;
 import 'package:edna/codex/codex_log.dart' show CodexLog, CodexTracker;
 import 'package:edna/galaxy_map/planned_route.dart';
 import 'package:edna/galaxy_map/system_address.dart' show parseSystemAddress;
@@ -231,6 +230,17 @@ class SessionStorage with ChangeNotifier {
           );
         case PlayerPart.powerplay:
           _publish(_setPowerplay, () => _setPowerplay(_player.powerplay.state));
+        case PlayerPart.codex:
+          _publish(_setCodexLog, () => _setCodexLog(_player.codex.log));
+        case PlayerPart.factions:
+          _publish(_tellFactions, _tellFactions);
+        case PlayerPart.news:
+          _publish(_setLocalNews, () => _setLocalNews(_player.news.state));
+        case PlayerPart.goals:
+          _publish(
+            _setCommunityGoals,
+            () => _setCommunityGoals(_player.goals.goalsAt(DateTime.now())),
+          );
       }
     }
     notifyListeners();
@@ -248,6 +258,9 @@ class SessionStorage with ChangeNotifier {
     _setExploration(const ExplorationState());
     _setCrime(const CrimeSheet());
     _setPowerplay(const PowerplayState());
+    _setCodexLog(const CodexLog());
+    _setLocalNews(const LocalNewsState());
+    _setCommunityGoals(const []);
   }
 
   /// Notifies when the hold of the [player] changed - the input of `CargoService`.
@@ -463,33 +476,20 @@ class SessionStorage with ChangeNotifier {
     }
   }
 
-  /// The Powerplay state and factions of the current system and the merits of
-  /// the session, see [PowerplayTracker]. Only filled where the journal is
-  /// read.
-  final PowerplayTracker powerplayTracker = PowerplayTracker();
-
-  /// The faction states of every system at the last visit, kept between
-  /// runs: the feed tells what changed when the player comes back. Only
-  /// used where the journal is read.
-  final FactionWatch factionWatch = FactionWatch();
-
-  /// Reads the visits [factionWatch] kept; changes of the events the journal
-  /// brings meanwhile go to the feed after it.
-  Future<void> _loadFactionWatch() async {
-    if (_factionChanges(await factionWatch.load())) notifyListeners();
-  }
-
-  /// Puts [changes] into the feed; returns whether there were any.
-  bool _factionChanges(final List<FactionChange> changes) {
-    for (final c in changes) {
-      feedTracker.factionStateChanged(c);
+  /// Tells in the feed what changed about factions since the player was last
+  /// in their system, see [FactionWatch]: in this session of the game.
+  void _tellFactions() {
+    final since = _player.powerplay.state.sessionStarted;
+    var any = false;
+    for (final change in _player.factions.takeChanges()) {
+      if (since != null && change.at.isBefore(since)) continue;
+      any = feedTracker.factionStateChanged(change) || any;
     }
-    if (changes.isEmpty) return false;
-    _setFeed(feedTracker.entries);
-    return true;
+    if (any) _setFeed(feedTracker.entries);
   }
 
-  /// The state of [powerplayTracker], from the server on clients.
+  /// The Powerplay state and factions of the current system and the merits of
+  /// the session, see [PowerplayTracker]; from the server on clients.
   PowerplayState get powerplay => _powerplayBlock.value;
   final _powerplayBlock = StateBlock<PowerplayState>(
     const PowerplayState(),
@@ -571,11 +571,8 @@ class SessionStorage with ChangeNotifier {
     if (!_isLoading) notifyListeners();
   }
 
-  /// What the commander logged in the codex of the game, kept between runs,
-  /// see [CodexTracker]. Only filled where the journal is read.
-  final CodexTracker codexTracker = CodexTracker();
-
-  /// The log of [codexTracker], from the server on clients.
+  /// What the commander logged in the codex of the game, see [CodexTracker];
+  /// from the server on clients.
   CodexLog get codexLog => _codexLogBlock.value;
   final _codexLogBlock = StateBlock<CodexLog>(
     const CodexLog(),
@@ -583,18 +580,6 @@ class SessionStorage with ChangeNotifier {
   );
 
   void _setCodexLog(final CodexLog value) => _codexLogBlock.update(value);
-
-  /// Reads what [codexTracker] kept, then the journal files of earlier
-  /// sessions it has not read yet.
-  Future<void> _loadCodexLog(
-    final LocalPlayerJournalEventRecordSource source,
-  ) async {
-    final kept = await codexTracker.load();
-    final read = await codexTracker.readJournals(source.directory);
-    if (!kept && !read) return;
-    _setCodexLog(codexTracker.log);
-    notifyListeners();
-  }
 
   /// Unsold exploration data and organic samples, see [ExplorationTracker];
   /// from the server on clients.
@@ -667,10 +652,7 @@ class SessionStorage with ChangeNotifier {
   void _setLocker(final LockerState value) => _lockerBlock.update(value);
 
   /// What the journal tells about the place the player is at, see
-  /// [LocalNewsTracker]. Only filled where the journal is read.
-  final LocalNewsTracker localNewsTracker = LocalNewsTracker();
-
-  /// The state of [localNewsTracker], from the server on clients - the
+  /// [LocalNewsTracker]; from the server on clients - the
   /// `localNews` block of the game state.
   LocalNewsState get localNews => _localNewsBlock.value;
   @visibleForTesting
@@ -1090,9 +1072,13 @@ class SessionStorage with ChangeNotifier {
 
   /// Other commanders the player met, and which of them are hostile, see
   /// [HostileTracker]. Only filled where the journal is read, which keeps
-  /// them in `commanders.db`.
+  /// them in `galaxy.db`, see [openCommanders].
   final HostileTracker hostileTracker = HostileTracker();
   Future<void>? _commanderDb;
+
+  /// Opens what `galaxy.db` keeps of other commanders, see
+  /// `VisitedSystems.commanders`; `null` remembers nothing between runs.
+  Future<CommanderDb?> Function()? openCommanders;
 
   /// The report of [hostileTracker], from the server on clients - the
   /// `hostiles` block of the game state.
@@ -1116,9 +1102,9 @@ class SessionStorage with ChangeNotifier {
     }
   }
 
-  /// Opens the commander database once, for the instance reading the journal.
+  /// Reads the commanders once, for the instance reading the journal.
   Future<void> _openCommanderDb() => _commanderDb ??= () async {
-    final db = await CommanderDb.open(ednaDataFile('commanders.db'));
+    final db = await openCommanders?.call();
     if (db != null && await hostileTracker.attach(db)) {
       _setHostiles(hostileTracker.report);
       notifyListeners();
@@ -1310,7 +1296,6 @@ class SessionStorage with ChangeNotifier {
 
   /// The community goals the player joined, see [CommunityGoalTracker]; from
   /// the server on clients - the `communityGoals` block of the game state.
-  final CommunityGoalTracker communityGoalTracker = CommunityGoalTracker();
   List<CommunityGoal> get communityGoals => _communityGoalsBlock.value;
   final _communityGoalsBlock = StateBlock<List<CommunityGoal>>(
     const [],
@@ -1891,12 +1876,9 @@ class SessionStorage with ChangeNotifier {
     _setEarnings(const EarningsState());
     colonisationTracker.clear();
     _setColonisation(const ColonisationState());
-    factionWatch.clear();
     surveyTracker.clear();
     _setSurvey(const SystemSurvey());
     _clearBodyPrediction();
-    localNewsTracker.clear();
-    _setLocalNews(const LocalNewsState());
     screenshots.clearContext();
     _stopGallery();
     _setGallery(const []);
@@ -1907,14 +1889,6 @@ class SessionStorage with ChangeNotifier {
     _setCarrier(const CarrierState());
     // The bookmarks are not in the journal: they are read from their file.
     unawaited(loadBookmarks());
-    // Nor what was logged in the codex in earlier sessions.
-    codexTracker.clear();
-    _setCodexLog(const CodexLog());
-    if (!kIsWeb && source is LocalPlayerJournalEventRecordSource) {
-      unawaited(_loadCodexLog(source));
-      // The factions at the last visits.
-      unawaited(_loadFactionWatch());
-    }
     feedTracker.clear();
     _setFeed(const []);
     hostileTracker.resetSession();
@@ -1929,8 +1903,6 @@ class SessionStorage with ChangeNotifier {
     _setNavRoute(const NavRoute());
     miningTracker.clear();
     _setMining(const MiningSession());
-    communityGoalTracker.clear();
-    _setCommunityGoals(const []);
     _missionCheck?.cancel();
     _missionCheck = null;
     wingTracker.clear();
@@ -2297,10 +2269,6 @@ class SessionStorage with ChangeNotifier {
       );
       updated = true;
     }
-    if (localNewsTracker.apply(event.rawJson)) {
-      _publish(_setLocalNews, () => _setLocalNews(localNewsTracker.state));
-      updated = true;
-    }
     final surveyChanged = surveyTracker.apply(event.rawJson);
     if (surveyChanged) {
       _publish(_setSurvey, () => _setSurvey(surveyTracker.survey));
@@ -2338,11 +2306,6 @@ class SessionStorage with ChangeNotifier {
       );
       updated = true;
     }
-    if (_factionChanges(factionWatch.apply(event.rawJson))) updated = true;
-    if (codexTracker.apply(event.rawJson)) {
-      _publish(_setCodexLog, () => _setCodexLog(codexTracker.log));
-      updated = true;
-    }
     if (stationTracker.apply(event.rawJson, companion: event.companion)) {
       _publish(_setStation, () => _setStation(stationTracker.state));
       updated = true;
@@ -2364,13 +2327,6 @@ class SessionStorage with ChangeNotifier {
       _publish(
         _setResSightings,
         () => _setResSightings(resSightingTracker.sightings),
-      );
-      updated = true;
-    }
-    if (communityGoalTracker.apply(event.rawJson)) {
-      _publish(
-        _setCommunityGoals,
-        () => _setCommunityGoals(communityGoalTracker.goals),
       );
       updated = true;
     }
@@ -2608,14 +2564,7 @@ class SessionStorage with ChangeNotifier {
 
   /// The saved blocks which are sections of the same name. The route is not
   /// among them: the game keeps it in a file.
-  static const _restoredSections = [
-    'station',
-    'survey',
-    'localNews',
-    'earnings',
-    'mining',
-    'communityGoals',
-  ];
+  static const _restoredSections = ['station', 'survey', 'earnings', 'mining'];
 
   /// A commander is in the game: from here on the journal tells everything.
   void _dropRestored() {
@@ -2692,10 +2641,8 @@ class SessionStorage with ChangeNotifier {
     )
     ..watch('station', _stationBlock)
     ..watch('survey', _surveyBlock)
-    ..watch('localNews', _localNewsBlock)
     ..watch('earnings', _earningsBlock)
-    ..watch('mining', _miningBlock)
-    ..watch('communityGoals', _communityGoalsBlock);
+    ..watch('mining', _miningBlock);
 
   void _clearRecords() {
     commander = null;
@@ -2721,7 +2668,6 @@ class SessionStorage with ChangeNotifier {
     navRouteTracker.clear();
     _pendingNavRouteFile = null;
     miningTracker.clear();
-    communityGoalTracker.clear();
     _settleTimer?.cancel();
     _processCheck?.cancel();
     _processCheck = null;
@@ -2738,12 +2684,9 @@ class SessionStorage with ChangeNotifier {
     _setEarnings(const EarningsState());
     colonisationTracker.clear();
     _setColonisation(const ColonisationState());
-    factionWatch.clear();
-    codexTracker.clear();
     surveyTracker.clear();
     _setSurvey(const SystemSurvey());
     _clearBodyPrediction();
-    localNewsTracker.clear();
     screenshots.clearContext();
     _stopGallery();
     plannedTracker.clear();

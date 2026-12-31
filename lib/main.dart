@@ -147,9 +147,7 @@ Future<Widget> _start(
     registerBundledLicenses();
   });
   // What the session keeps in `galaxy.db`, used where the journal is read.
-  SessionStorage()
-    ..factionWatch.kept = VisitedSystems.instance.kept('factions')
-    ..codexTracker.kept = VisitedSystems.instance.kept('codex');
+  SessionStorage().openCommanders = VisitedSystems.instance.commanders;
   // Populate the local survey and visit store before any page asks for it.
   // GalaxyService will pick up new lines written during this import.
   if (local) {

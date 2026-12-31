@@ -4,7 +4,8 @@ import 'package:edna/player_state/player_state.dart';
 import 'package:edna/player_state/player_states.dart';
 import 'package:edna/player_state/state_table.dart';
 import 'package:edna/player_state/state_table_store.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart' show DatabaseExecutor;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart'
+    show Database, DatabaseExecutor;
 
 /// The tables of a [PlayerState] in `galaxy.db`. They are written in the
 /// transaction which moves the position in the journal.
@@ -36,6 +37,71 @@ abstract final class PlayerStateStore {
     }
     batch.execute('DROP TABLE $old');
     await batch.commit(noResult: true);
+  }
+
+  /// Takes over the codex logs and the visits of [FactionWatch] which versions
+  /// before 28 kept as JSON. A log whose commander the journal has not told of
+  /// yet waits for the next start.
+  static Future<void> takeKept(
+    final Database db,
+    final PlayerStates players,
+  ) async {
+    final kept = await db.rawQuery(
+      'SELECT owner, key, json(json) AS json FROM kept_state '
+      "WHERE owner IN ('codex', 'factions')",
+    );
+    if (kept.isEmpty) return;
+    final commanders = await db.query('commander');
+    final taken = <int, PlayerState>{};
+    final done = <Map<String, Object?>>[];
+    void take(final Map<String, Object?> to, final PlayerPart part, json) =>
+        (taken[to['id']! as int] = players.commanders[to['fid']! as String] ??=
+                PlayerState())
+            .takeOver(part, json);
+    final visits = <String, Object?>{};
+    final current = commanders
+        .where((c) => c['fid'] == players.current)
+        .firstOrNull;
+    for (final row in kept) {
+      final key = row['key']! as String;
+      if (row['owner'] == 'factions') {
+        if (current == null) continue;
+        final system = await db.rawQuery(
+          'SELECT address FROM system WHERE name = ? LIMIT 1',
+          [key],
+        );
+        if (system.isNotEmpty) {
+          visits['${system.single['address']}'] = jsonDecode(
+            row['json']! as String,
+          );
+        }
+      } else if (key.startsWith('commander:')) {
+        final name = key.substring('commander:'.length);
+        final to = commanders.where((c) => c['name'] == name).firstOrNull;
+        if (to == null) continue;
+        take(to, PlayerPart.codex, jsonDecode(row['json']! as String));
+      }
+      done.add(row);
+    }
+    if (visits.isNotEmpty) {
+      take(current!, PlayerPart.factions, {'visits': visits});
+    }
+    final batch = db.batch();
+    final changes = [
+      for (final MapEntry(:key, :value) in taken.entries)
+        ?write(batch.execute, key, value),
+    ];
+    for (final row in done) {
+      batch.delete(
+        'kept_state',
+        where: 'owner = ? AND key = ?',
+        whereArgs: [row['owner'], row['key']],
+      );
+    }
+    await batch.commit(noResult: true);
+    for (final change in changes) {
+      change.saved();
+    }
   }
 
   static final List<(StateTable, List<String>)> tables = [

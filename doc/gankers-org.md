@@ -18,7 +18,7 @@ Initiative: <https://gankers.org/elite>.
 
 Whether a commander is hostile is decided from the player's own journal alone,
 see `HostileRules` in `lib/hostile/hostile_model.dart`. That list is kept in
-`commanders.db` on the server and sent to its own clients, never uploaded.
+`galaxy.db` on the server and sent to its own clients, never uploaded.
 
 Reading the kill board would need the operators' permission, or an API from
 them.

@@ -1,11 +1,11 @@
-import 'dart:io' show File;
+import 'dart:io' show Directory, File;
 
 import 'package:edna/commander_match.dart' show commanderKey;
 import 'package:edna/data/edna_database.dart' show EdnaDatabase;
 import 'package:edna/hostile/hostile_model.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
-    show ConflictAlgorithm, Database, OpenDatabaseOptions;
+    show ConflictAlgorithm, Database, DatabaseExecutor;
 
 /// What the journal told about another commander, the last time the player
 /// met them.
@@ -62,9 +62,9 @@ final class CommanderRecord {
 }
 
 /// The commanders the player met, the encounters which tell whether they
-/// are hostile, and the friends of the player, kept in SQLite
-/// (`commanders.db`) on the instance which reads the journal. Nothing of it
-/// leaves this instance, apart from what its own clients show.
+/// are hostile, and the friends of the player, kept in `galaxy.db` on the
+/// instance which reads the journal. Nothing of it leaves this instance, apart
+/// from what its own clients show.
 ///
 /// Encounters are keyed by commander, time and kind: reading the same journal
 /// again adds nothing. Encounters older than [maxAge] are forgotten, and so
@@ -77,65 +77,84 @@ class CommanderDb {
 
   static const Duration maxAge = Duration(days: 365);
 
-  /// Opens the database in [file]; `null` if it cannot be opened - then
+  static const tables = ['met_commander', 'encounter', 'friend'];
+
+  /// The store in the [database]; `null` if that cannot be opened - then
   /// nothing is remembered between runs.
-  static Future<CommanderDb?> open(final File file) async {
+  static Future<CommanderDb?> open(
+    final Future<Database?> Function() database,
+  ) async {
     try {
-      final db = await EdnaDatabase.open(
-        file,
-        OpenDatabaseOptions(
-          version: 2,
-          onUpgrade: (db, from, _) async {
-            if (from < 2) await _createFriends(db);
-          },
-          onCreate: (db, _) async {
-            await db.execute('''
-                      CREATE TABLE commander (
-                        key TEXT PRIMARY KEY,
-                        name TEXT NOT NULL,
-                        first_seen INTEGER,
-                        last_seen INTEGER NOT NULL,
-                        last_system TEXT,
-                        ship TEXT,
-                        rank TEXT,
-                        cleared_at INTEGER
-                      )''');
-            await db.execute('''
-                      CREATE TABLE encounter (
-                        key TEXT NOT NULL,
-                        name TEXT NOT NULL,
-                        at INTEGER NOT NULL,
-                        kind TEXT NOT NULL,
-                        system TEXT,
-                        detail TEXT,
-                        PRIMARY KEY (key, at, kind)
-                      )''');
-            await _createFriends(db);
-          },
-        ),
-      );
+      final db = await database();
+      if (db == null) return null;
       final store = CommanderDb._(db);
       await store._prune();
       return store;
     } on Object catch (error) {
-      debugPrint('E.D.N.A.: commander database not available: $error');
+      debugPrint('E.D.N.A.: commanders not available: $error');
       return null;
     }
   }
 
-  static Future<void> _createFriends(final Database db) => db.execute('''
-    CREATE TABLE friend (
-      key TEXT PRIMARY KEY,
-      name TEXT NOT NULL,
-      status TEXT NOT NULL,
-      at INTEGER NOT NULL
-    )''');
+  static Future<void> create(final DatabaseExecutor db) async {
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS met_commander (key TEXT PRIMARY KEY, '
+      'name TEXT NOT NULL, first_seen INTEGER, last_seen INTEGER NOT NULL, '
+      'last_system TEXT, ship TEXT, rank TEXT, cleared_at INTEGER)',
+    );
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS encounter (key TEXT NOT NULL, '
+      'name TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, '
+      'system TEXT, detail TEXT, PRIMARY KEY (key, at, kind))',
+    );
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS friend (key TEXT PRIMARY KEY, '
+      'name TEXT NOT NULL, status TEXT NOT NULL, at INTEGER NOT NULL)',
+    );
+  }
+
+  /// Takes over `commanders.db` in [directory], a database of its own before
+  /// version 28. It is left as it is.
+  static Future<void> takeFile(
+    final DatabaseExecutor db,
+    final Directory directory,
+  ) async {
+    final file = File('${directory.path}/commanders.db');
+    if (!await file.exists()) return;
+    try {
+      final rows = await EdnaDatabase.snapshot(file.path, (old) async {
+        final known = {
+          for (final t in await old.query('sqlite_master', columns: ['name']))
+            t['name'],
+        };
+        return {
+          for (final table in tables)
+            if (table == 'met_commander' ? 'commander' : table case final name
+                when known.contains(name))
+              table: await old.query(name),
+        };
+      });
+      final batch = db.batch();
+      for (final MapEntry(key: table, value: entries) in rows.entries) {
+        for (final entry in entries) {
+          batch.insert(
+            table,
+            entry,
+            conflictAlgorithm: ConflictAlgorithm.ignore,
+          );
+        }
+      }
+      await batch.commit(noResult: true);
+    } on Object catch (error) {
+      debugPrint('E.D.N.A.: commanders.db cannot be taken over: $error');
+    }
+  }
 
   Future<void> _prune() async {
     final before = DateTime.now().subtract(maxAge).millisecondsSinceEpoch;
     await _db.delete('encounter', where: 'at < ?', whereArgs: [before]);
     await _db.delete(
-      'commander',
+      'met_commander',
       where:
           'last_seen < ? AND key NOT IN (SELECT DISTINCT key FROM encounter)',
       whereArgs: [before],
@@ -146,7 +165,7 @@ class CommanderDb {
       ms is int ? DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true) : null;
 
   Future<List<CommanderRecord>> commanders() async => [
-    for (final r in await _db.query('commander'))
+    for (final r in await _db.query('met_commander'))
       CommanderRecord(
         name: r['name']! as String,
         firstSeen: _time(r['first_seen']),
@@ -176,17 +195,23 @@ class CommanderDb {
         Friend(name: r['name']! as String, status: status, at: _time(r['at'])!),
   ];
 
-  /// Writes not yet done; [close] waits for them.
   final Set<Future<void>> _writes = {};
 
-  Future<void> _write(final Future<int> insert) {
-    final Future<void> done = insert.then((_) {});
+  Future<void> _write(final Future<int> change) {
+    final Future<void> done = change.then((_) {});
     _writes.add(done);
     return done.whenComplete(() => _writes.remove(done));
   }
 
+  /// Completes when every change made before is written, or cannot be.
+  Future<void> get written async {
+    for (final write in _writes.toList()) {
+      await write.catchError((_) {});
+    }
+  }
+
   Future<void> put(final CommanderRecord c) => _write(
-    _db.insert('commander', {
+    _db.insert('met_commander', {
       'key': c.key,
       'name': c.name,
       'first_seen': c.firstSeen?.millisecondsSinceEpoch,
@@ -221,13 +246,4 @@ class CommanderDb {
   Future<void> deleteFriend(final String name) => _write(
     _db.delete('friend', where: 'key = ?', whereArgs: [commanderKey(name)]),
   );
-
-  /// Closes the database once every write started before is done.
-  Future<void> close() async {
-    await Future.wait(
-      _writes.toList(),
-      eagerError: false,
-    ).catchError((_) => const <void>[]);
-    await _db.close();
-  }
 }
