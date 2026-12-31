@@ -4,15 +4,21 @@ import 'dart:io' show File;
 import 'package:edna/data/reported_blocks.dart';
 import 'package:edna/data/state_block.dart' show StateBlock;
 import 'package:edna/debug/app_log.dart' as app;
-import 'package:edna/galaxy_map/visited_systems.dart' show VisitedSystems;
+import 'package:edna/galaxy_map/visited_systems.dart'
+    show JournalImport, VisitedSystems;
+import 'package:edna/player_journal/journal_log_file.dart' show endOfLastLine;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
+import 'package:edna/player_journal/player_journal_event_record_source.dart'
+    show LocalPlayerJournalEventRecordSource;
 import 'package:edna/player_journal/status.dart' show Status;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 
 /// Saves the state of the game to `galaxy.db` whenever it changes - what the
 /// journal says as well as `Status.json` -, on the instance which reads the
-/// journal. Changes which come together are written together, those of the
-/// journal along with how far it is read, see [VisitedSystems.importJournals].
+/// journal. Nothing else has the journal imported while the app runs: the
+/// session reads it, and hands over what it read, see
+/// [VisitedSystems.importJournals]. What comes together is written together,
+/// along with how far the journal is read; the session shows it after that.
 ///
 /// After a start it gives the session what was saved last, for as long as the
 /// journal does not tell of any commander.
@@ -37,6 +43,10 @@ class GameStateRecorder {
   /// `Status.json` changes every second in flight, often more than once.
   static const Duration delay = Duration(seconds: 1);
 
+  /// The game writes what belongs together in one go: it is saved so soon
+  /// after its first event.
+  static const Duration commitDelay = Duration(milliseconds: 100);
+
   final SessionStorage _session;
   final Status? Function() _readStatus;
   final VisitedSystems _store;
@@ -45,6 +55,7 @@ class GameStateRecorder {
   final _status = StateBlock<Status?>(null, (v) => v?.toJson());
   late final _reported = ReportedBlocks()..watch('status', _status);
   Timer? _timer;
+  Timer? _commitTimer;
   bool _running = false;
   bool _restored = false;
   Future<void>? _writing;
@@ -53,6 +64,9 @@ class GameStateRecorder {
     stop();
     _running = true;
     _restored = false;
+    _session.keptInDatabase = true;
+    _store.onPlayer = _session.showPlayer;
+    _session.journalChanges.addListener(_onJournal);
     _session.addListener(_schedule);
     PlayerJournal().addListener(_schedule);
     _schedule();
@@ -60,12 +74,66 @@ class GameStateRecorder {
 
   void stop() {
     _running = false;
+    _store.onPlayer = null;
+    _session.keptInDatabase = false;
+    _session.journalChanges.removeListener(_onJournal);
+    _commitTimer?.cancel();
+    _commitTimer = null;
     _session.removeListener(_schedule);
     PlayerJournal().removeListener(_schedule);
     _timer?.cancel();
     _timer = null;
     // The next journal may be the one of another commander.
     _reported.reset();
+  }
+
+  void _onJournal() {
+    _commitTimer ??= Timer(
+      // The session waits for what is saved.
+      _session.isLoading ? Duration.zero : commitDelay,
+      () => unawaited(commit()),
+    );
+  }
+
+  /// Saves what the session read since the last time, right now.
+  Future<void> commit({
+    final void Function(JournalImport progress)? progress,
+  }) async {
+    _commitTimer?.cancel();
+    _commitTimer = null;
+    final source = _session.journalSource;
+    if (!_running || source is! LocalPlayerJournalEventRecordSource) return;
+    final journal = _session.journalState;
+    if (journal == null) return;
+    if (journal.position == null) {
+      await _store.showPlayer();
+    } else {
+      await _store.importJournals(
+        source.directory,
+        live: () => _running && _session.journalSource == source
+            ? _session.journalState
+            : null,
+        progress: progress,
+      );
+    }
+    if (_running && _session.journalSource == source) _session.stateLoaded();
+  }
+
+  /// Waits a moment until the session has read all the game has written by
+  /// now, and saves it.
+  Future<void> catchUp() async {
+    final deadline = DateTime.now().add(const Duration(seconds: 2));
+    while (_running && DateTime.now().isBefore(deadline)) {
+      final file = _session.journalSource?.activeFile;
+      if (file == null) break;
+      final position = _session.journalState?.position;
+      if (position?.path == file &&
+          position!.end >= await endOfLastLine(File(file))) {
+        break;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    await commit();
   }
 
   void _schedule() {
@@ -157,10 +225,7 @@ class GameStateRecorder {
     if (position == null) {
       if (!journal.isSaved) journal.changes.forEach(_session.reported.saved);
     } else if (!journal.isSaved) {
-      await _store.importJournals(
-        File(position.path).parent,
-        live: () => _running ? _session.journalState : null,
-      );
+      await commit();
     }
   }
 }

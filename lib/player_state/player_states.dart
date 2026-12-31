@@ -30,6 +30,11 @@ class PlayerStates {
     final Map<String, dynamic> json, [
     final Map<String, dynamic>? file,
   ]) {
+    // What came before the commander was known is theirs.
+    if (current == '' && fid != '') {
+      commanders[fid] ??= commanders['']!;
+      commanders.remove('');
+    }
     current = fid;
     final state = commanders[fid] ??= PlayerState();
     final since = this.since;

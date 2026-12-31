@@ -35,12 +35,7 @@ const _gold = {
     {'Name': 'gold', 'Count': 5, 'Stolen': 0},
   ],
 };
-const _emptyMissions = {
-  'Active': <Object?>[],
-  'Failed': <Object?>[],
-  'Complete': <Object?>[],
-};
-const _mission = {'MissionID': 7, 'Name': 'Mission_Courier'};
+const _platinum = {'Type': 'Platinum'};
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -90,32 +85,24 @@ void main() {
   test('saves what the journal says, once per change, as JSONB', () async {
     final source = await play((s) {
       login(s);
-      s
-        ..add('Missions', _emptyMissions)
-        ..add('MissionAccepted', _mission);
+      s.add('MiningRefined', _platinum);
     });
     await recorder.save();
     var saved = await store.gameState('F1');
-    expect(saved['missions']!.json, [containsPair('id', 7)]);
-    expect(saved['missions']!.at, DateTime.utc(2026, 12, 31, 10));
+    expect(saved['mining']!.at, DateTime.utc(2026, 12, 31, 10));
     expect(saved['cmdr']!.json, containsPair('fid', 'F1'));
     expect(saved['journal/Commander']!.json, containsPair('Name', 'Jameson'));
     expect(saved.keys, isNot(contains('ship')), reason: 'no Loadout');
 
-    // The same again is no change.
-    source.add('Missions', {
-      ..._emptyMissions,
-      'Active': [_mission],
-    });
+    expect(saved['mining']!.revision, 1);
+
+    source.add('MiningRefined', _platinum);
     await pumpEventQueue();
     await recorder.save();
-    expect((await store.gameState('F1'))['missions']!.revision, 1);
-    source.add('MissionAbandoned', _mission);
-    await pumpEventQueue();
+    expect((await store.gameState('F1'))['mining']!.revision, 2);
+    // Nothing new is no change.
     await recorder.save();
-    saved = await store.gameState('F1');
-    expect(saved['missions']!.revision, 2);
-    expect(saved['missions']!.json, isEmpty);
+    expect((await store.gameState('F1'))['mining']!.revision, 2);
 
     if (sqlite3.version.versionNumber >= 3045000) {
       await store.close();
@@ -130,45 +117,12 @@ void main() {
     }
   });
 
-  test('a journal which does not mention it keeps what was saved, one which '
-      'says there is none does not', () async {
-    await play((s) {
-      login(s);
-      s
-        ..add('Missions', _emptyMissions)
-        ..add('MissionAccepted', _mission);
-    });
-    await recorder.save();
-
-    await play(login);
-    await recorder.save();
-    expect((await store.gameState('F1'))['missions']!.json, hasLength(1));
-
-    // Added since, but not all there is.
-    await play((s) {
-      login(s);
-      s.add('MissionAccepted', {..._mission, 'MissionID': 8});
-    });
-    await recorder.save();
-    expect((await store.gameState('F1'))['missions']!.json, [
-      containsPair('id', 7),
-    ]);
-
-    await play((s) {
-      login(s);
-      s.add('Missions', _emptyMissions);
-    });
-    await recorder.save();
-    expect((await store.gameState('F1'))['missions']!.json, isEmpty);
-  });
-
   test('does not save the state of one commander for another', () async {
     final source = await play((s) {
       login(s);
       s
         ..add('Cargo', _gold)
-        ..add('Missions', _emptyMissions)
-        ..add('MissionAccepted', _mission);
+        ..add('MiningRefined', _platinum);
     });
     await recorder.save();
     login(source, 'F2');
@@ -177,22 +131,20 @@ void main() {
     final other = await store.gameState('F2');
     expect(other['cmdr']!.json, containsPair('fid', 'F2'));
     expect(other['journal/Commander']!.json, containsPair('FID', 'F2'));
-    expect(other.keys, isNot(contains('missions')));
-    expect((await store.gameState('F1'))['missions']!.json, hasLength(1));
+    expect('${other['mining']?.json}', isNot(contains('latinum')));
+    expect(await store.gameState('F1'), contains('mining'));
   });
 
   test('nor if both are in the journal read at the start', () async {
     await play((s) {
       login(s);
-      s
-        ..add('Missions', _emptyMissions)
-        ..add('MissionAccepted', _mission);
+      s.add('MiningRefined', _platinum);
       login(s, 'F2');
     });
     await recorder.save();
     final saved = await store.gameState('F2');
     expect(saved['cmdr']!.json, containsPair('fid', 'F2'));
-    expect(saved.keys, isNot(contains('missions')));
+    expect('${saved['mining']?.json}', isNot(contains('latinum')));
   });
 
   test('saves the status, but not the one of the main menu', () async {
@@ -243,9 +195,7 @@ void main() {
       login(s);
       s
         ..add('Location', location)
-        ..add('Missions', _emptyMissions)
-        ..add('MissionAccepted', _mission)
-        ..add('MiningRefined', {'Type': 'Platinum'});
+        ..add('MiningRefined', _platinum);
     });
     session.setCargo(
       CargoHold.tryFromJson({
@@ -280,7 +230,6 @@ void main() {
     expect(session.asOf, DateTime.utc(2026, 12, 31, 10));
     expect(session.cmdr?.fid, 'F1');
     expect(session.commander?.name, 'Jameson');
-    expect(session.missions.single.id, 7);
     expect(session.mining.totalRefined, 1);
     expect(session.currentGalaxySystem?.name, 'Leesti');
     expect(session.tracker.systemName, 'Leesti');
@@ -288,7 +237,6 @@ void main() {
     expect(restored?.online, isFalse);
     // Nobody but the pages hears of it.
     expect(session.jumpLog.current, isNull);
-    expect(session.missionTracker.missions, isEmpty);
     expect(session.hasActiveCommander, isFalse);
     expect(session.feed, hasLength(feed));
     expect(session.reported.changes, isEmpty);
@@ -304,14 +252,13 @@ void main() {
     expect(session.isRestored, isFalse);
     expect(session.asOf, isNull);
     expect(session.cmdr?.fid, 'F2');
-    expect(session.missions, isEmpty);
     expect(session.mining.isEmpty, isTrue);
     expect(session.cargo, isNull);
     expect(session.currentGalaxySystem, isNull);
     await recorder.save();
-    expect(await store.gameState('F2'), isNot(contains('missions')));
     expect(await store.gameState('F2'), isNot(contains('mining')));
-    expect((await store.gameState('F1'))['missions']!.json, hasLength(1));
+    expect(await store.gameState('F2'), isNot(contains('mining')));
+    expect(await store.gameState('F1'), contains('mining'));
   });
 
   test('a journal which tells of a commander is shown as it is', () async {
@@ -319,7 +266,7 @@ void main() {
     final source = await play(login);
     await Future<void>.delayed(const Duration(milliseconds: 100));
     expect(session.isRestored, isFalse);
-    expect(session.missions, isEmpty);
+    expect(session.mining.isEmpty, isTrue);
     expect(session.asOf, isNull);
     source.add('Shutdown');
     await pumpEventQueue();

@@ -41,9 +41,8 @@ import 'package:edna/player_journal/journal_event_catalogue.dart'
     show journalEventDefinition;
 import 'package:edna/player_journal/journal_log_file.dart';
 import 'package:edna/player_journal/telepresence.dart';
-import 'package:edna/player_state/player_state.dart'
-    show PlayerState, StateChanges;
 import 'package:edna/player_state/player_state_store.dart';
+import 'package:edna/player_state/player_state.dart';
 import 'package:edna/player_state/player_states.dart';
 import 'package:edna/status/game_state_store.dart';
 import 'package:edna/system_map/body_store.dart';
@@ -159,6 +158,32 @@ class VisitedSystems {
 
   /// The states of the commanders, as far as the journal is read.
   PlayerStates? _players;
+
+  /// Told what is known of the commander who played last, and which parts of
+  /// it changed: after they are saved, and first of all once they are loaded.
+  void Function(PlayerState state, Set<PlayerPart> parts)? get onPlayer =>
+      _onPlayer;
+  void Function(PlayerState state, Set<PlayerPart> parts)? _onPlayer;
+  set onPlayer(void Function(PlayerState, Set<PlayerPart>)? value) {
+    _onPlayer = value;
+    _shown = null;
+  }
+
+  /// The state [onPlayer] was told of last.
+  PlayerState? _shown;
+
+  void _tellPlayer(final Set<PlayerPart> changed) {
+    final state = _players?.state;
+    if (state == null || _onPlayer == null) return;
+    // Another commander, or read back from the database.
+    final parts = identical(state, _shown) ? changed : state.parts.keys.toSet();
+    _shown = state;
+    if (parts.isNotEmpty) _onPlayer!(state, parts);
+  }
+
+  /// Counts the imports which brought more than the state of the commander:
+  /// systems, bodies, stations, the fleet, the carrier, construction sites.
+  final ValueNotifier<int> imports = ValueNotifier(0);
 
   /// Counts the imports which kept Resource Extraction Sites, see
   /// [resSightings].
@@ -359,6 +384,7 @@ class VisitedSystems {
   /// With [live] the journals are read just as far as the session has: what it
   /// knows by then is saved in the transaction which moves the position there,
   /// so the state of the game and the position never tell of different events.
+  /// Nothing is read while it returns `null`.
   Future<int> importJournals(
     final Directory directory, {
     final JournalState? Function()? live,
@@ -366,7 +392,44 @@ class VisitedSystems {
     final void Function(JournalByteProgress progress)? onBytes,
   }) async {
     // Asked once it is its turn: the session went on meanwhile.
-    return _queued(() => _import(directory, live?.call(), progress, onBytes));
+    return _queued(() async {
+      final state = live?.call();
+      if (live != null && state == null) return 0;
+      return _import(directory, state, progress, onBytes);
+    });
+  }
+
+  /// Tells [onPlayer] what is saved, if there is no journal to import.
+  Future<void> showPlayer() => _queued(() async {
+    final db = await _database();
+    if (db == null) return 0;
+    final row = (await db.rawQuery(
+      'SELECT j.file, j.offset, c.fid FROM journal_read j '
+      'LEFT JOIN commander c ON c.id = j.commander_id WHERE j.id = 1',
+    )).firstOrNull;
+    if (row == null) return 0;
+    _players ??= await PlayerStateStore.load(
+      db,
+      current: row['fid'] as String?,
+      position: (row['file']! as String, row['offset']! as int),
+    );
+    _tellPlayer(const {});
+    return 0;
+  });
+
+  /// Without a database nothing is kept, but the session goes on.
+  void _takeOnly(final JournalState live) {
+    final players = _players ??= PlayerStates();
+    final changed = <PlayerPart>{};
+    for (final record in live.records) {
+      final json = record.rawJson;
+      if (_commanderOf(json) case final fid?) players.current = fid;
+      if (players.current case final fid?) {
+        changed.addAll(players.apply(fid, json, record.companion));
+      }
+    }
+    if (live.position case final position?) live.onRead?.call(position);
+    _tellPlayer(changed);
   }
 
   /// Reads every journal again from the first one, as Preferences > General
@@ -452,7 +515,10 @@ class VisitedSystems {
     final bool fromStart = false,
   }) async {
     final db = await _database();
-    if (db == null) return 0;
+    if (db == null) {
+      if (live != null) _takeOnly(live);
+      return 0;
+    }
     friendEvents.clear();
     var added = 0;
     StartupJournalWriter? startup;
@@ -487,6 +553,8 @@ class VisitedSystems {
 
     var resKept = false;
     var complete = false;
+    var more = false;
+    final changed = <PlayerPart>{};
     final companions = CompanionFiles(directory);
     try {
       final stored = (await db.rawQuery(
@@ -519,7 +587,6 @@ class VisitedSystems {
         position: reached,
       );
       players.since = fullReadStarted;
-      final announced = await _announcedFiles(companions);
       // The cursor covers the active commander. Restore anyone else lazily
       // on their first Location, then keep their position across sessions.
       final lastAddresses = <int, int>{
@@ -559,6 +626,17 @@ class VisitedSystems {
         companions,
         resetCarrier ? await FleetCarrierStore.observations(db) : {},
       );
+      // The session has the events since the cursor, all of them.
+      final buffered =
+          active != null &&
+              live?.recordsFrom != null &&
+              live!.recordsFrom! <=
+                  (cursor != null && active.compareTo(cursor) == 0 ? offset : 0)
+          ? live.records
+          : null;
+      final announced = buffered != null && journals.length == 1
+          ? const <CompanionFile, Map<String, dynamic>>{}
+          : await _announcedFiles(companions);
       // Not ahead of the session, which may not have gone on to a newer file.
       final files = journals
           .skipWhile((file) => cursor != null && file.compareTo(cursor) < 0)
@@ -633,9 +711,11 @@ class VisitedSystems {
           from: from,
           knownEnd: end,
           until: isActive ? position!.end : null,
+          records: isActive ? buffered : null,
           onBytes: pending ? report : null,
-          onPlayer: (fid, json) =>
-              players.apply(fid, json, _announced(json, announced)),
+          onPlayer: (fid, json, file) => changed.addAll(
+            players.apply(fid, json, file ?? _announced(json, announced)),
+          ),
           fid: sameSession ? fid : null,
           scanAddress: sameSession ? scanAddress : null,
           resDrop: sameSession ? resDrop : null,
@@ -648,7 +728,11 @@ class VisitedSystems {
           break;
         }
         friendEvents.addAll(read.friends);
-        if (!atCursor || read.end != offset) {
+        if (read.more) more = true;
+        // Music, chat and the like are no reason to write: the position goes on
+        // with the next event which is kept.
+        final keep = !isActive || read.any || !stateSaved || !atCursor;
+        if (keep && (!atCursor || read.end != offset)) {
           // The file is read outside the transaction. Only its changes and
           // the matching cursor are committed together.
           final states = <StateChanges>[];
@@ -769,6 +853,9 @@ class VisitedSystems {
             changes.saved();
           }
           players.position = (file.toString(), read.end);
+          if (isActive) {
+            live!.onRead?.call((path: position!.path, end: read.end));
+          }
           resetCarrier = false;
           for (final fid in read.carriers) {
             carriers[fid]!.clearWritten();
@@ -778,7 +865,7 @@ class VisitedSystems {
           cellChanges.publishScans(scans);
           if (read.res.isNotEmpty) resKept = true;
         }
-        _stationCursor = (file.toString(), read.end);
+        _stationCursor = (file.toString(), keep ? read.end : offset);
         previous = file;
         fid = read.fid;
         scanAddress = read.scanAddress;
@@ -845,12 +932,15 @@ class VisitedSystems {
     } on Object catch (error) {
       debugPrint('E.D.N.A. galaxy: the journal cannot be imported: $error');
     } finally {
+      // Shown even if it cannot be saved now.
+      _tellPlayer(changed);
       // Ahead of what is saved: read again from there.
       if (!complete) _players = null;
       companions.dispose();
       startup?.close();
     }
     if (resKept) resChanges.value++;
+    if (more) imports.value++;
     return added;
   }
 
@@ -2196,18 +2286,33 @@ const _resEvents = {
   'SupercruiseExit',
   'SupercruiseEntry',
 };
-final _journalEvents = _eventPattern({
-  ..._fleetEvents,
+final _moreEvents = {
+  'Commander',
+  ...FleetManifest.events,
   ..._arrivals,
   ...CarrierTracker.events,
   ...ColonisationTracker.events,
   ...storedScanEvents,
   ...storedStationEvents,
-  ...PlayerState.events,
+  ..._resEvents,
   'StartJump',
   'FSDTarget',
+};
+final _journalEvents = _eventPattern({
+  // Most signals are of no interest, see [_journalLine].
+  ..._moreEvents.difference(const {'FSSSignalDiscovered'}),
+  ...JournalTelepresence.events,
+  ...PlayerState.events,
   'Friends',
 });
+
+/// Who the event [json] says is playing.
+String? _commanderOf(final Map<String, dynamic> json) => switch (json) {
+  {'event': 'Commander' || 'LoadGame', 'FID': final String id}
+      when id.isNotEmpty =>
+    id,
+  _ => null,
+};
 final _journalLine = RegExp(
   '${_journalEvents.pattern}'
   r'|"SignalType"[ \t]*:[ \t]*"(?:'
@@ -2226,8 +2331,9 @@ final class _CarrierMarketReads {
   Future<void> read(
     FleetCarrierJournal journal,
     Map<String, dynamic> event,
-    int market,
-  ) async {
+    int market, [
+    Map<String, dynamic>? companion,
+  ]) async {
     final timestamp = DateTime.tryParse('${event['timestamp']}')?.toUtc();
     if (timestamp == null) return;
     final bartender = event['event'] == 'FCMaterials';
@@ -2238,8 +2344,10 @@ final class _CarrierMarketReads {
         CarrierOrderChange.fromCompanion(board, event['Items']);
     if (change == null) {
       final file = bartender ? CompanionFile.fcMaterials : CompanionFile.market;
-      if (!_latest.containsKey(file)) _latest[file] = await files.read(file);
-      var json = _latest[file];
+      if (companion == null && !_latest.containsKey(file)) {
+        _latest[file] = await files.read(file);
+      }
+      var json = companion ?? _latest[file];
       bool matches(Map<String, dynamic>? value) =>
           value?['MarketID'] == market &&
           DateTime.tryParse('${value?['timestamp']}')?.toUtc() == timestamp &&
@@ -2285,6 +2393,8 @@ Future<
     List<ResSighting> res,
     ResKind? resDrop,
     List<Map<String, dynamic>> friends,
+    bool any,
+    bool more,
   })?
 >
 _readJournal(
@@ -2296,7 +2406,13 @@ _readJournal(
   Map<String, FleetCarrierJournal>? carriers,
   Map<String, ColonisationTracker>? colonies,
   _CarrierMarketReads? marketReads,
-  void Function(String fid, Map<String, dynamic> json)? onPlayer,
+  void Function(
+    String fid,
+    Map<String, dynamic> json,
+    Map<String, dynamic>? file,
+  )?
+  onPlayer,
+  List<PlayerJournalEventRecord>? records,
   bool fleetOnly = false,
   bool stationContextOnly = false,
   int? scanAddress,
@@ -2320,30 +2436,27 @@ _readJournal(
   final colonyUpdates = <String>{};
   final claims = <(String, ColonyClaimChange)>[];
   final friends = <Map<String, dynamic>>[];
+  // Whether there was something to keep, and more than about the commander.
+  var any = false;
+  var more = false;
   final relevant = stationContextOnly
       ? _stationContextLine
       : fleetOnly
       ? _fleetLine
       : _journalLine;
   try {
-    final last = knownEnd ?? await file.length();
+    final last = records != null ? until! : knownEnd ?? await file.length();
     final limit = until == null ? last : math.min(last, until);
     var end = from;
     if (limit > from) {
       Future<void>? pendingMarket;
-      void readLine(String line) {
-        final Object? json;
-        try {
-          json = jsonDecode(line);
-        } on FormatException {
-          return;
-        }
-        if (json is! Map<String, dynamic>) return;
+      void fold(Map<String, dynamic> json, [Map<String, dynamic>? companion]) {
         final wasRemote = crew.active;
         final remote = crew.ignores(json);
         final event = json['event'];
         // A drop on another pilot's ship is no drop of this one's exit.
         if (crew.active != wasRemote) {
+          any = true;
           res.dropped = null;
           stations.clearDrop();
           stationTypes?.clear();
@@ -2362,7 +2475,7 @@ _readJournal(
         }
         if (remote) return;
         if (event == 'Commander' || event == 'LoadGame') {
-          if (json['FID'] case final String id when id.isNotEmpty) {
+          if (_commanderOf(json) case final id?) {
             if (id != fid) scanAddress = null;
             fid = id;
             final name = event == 'Commander'
@@ -2377,8 +2490,9 @@ _readJournal(
           }
         }
         final commander = fid;
-        if (commander != null && PlayerState.events.contains(event)) {
-          onPlayer?.call(commander, json);
+        if (commander != null &&
+            (event == 'Commander' || PlayerState.events.contains(event))) {
+          onPlayer?.call(commander, json, companion);
         }
         if (commander != null &&
             (event == 'Commander' || FleetManifest.events.contains(event))) {
@@ -2426,7 +2540,7 @@ _readJournal(
           if ((event == 'Market' || event == 'FCMaterials') &&
               market != null &&
               json['MarketID'] == market) {
-            pendingMarket = marketReads?.read(carrier, json, market);
+            pendingMarket = marketReads?.read(carrier, json, market, companion);
           }
         }
         // Older scans omitted SystemAddress. Only a confirmed arrival can
@@ -2489,11 +2603,55 @@ _readJournal(
         }
       }
 
+      // One event of an unexpected shape must not stop the import for good.
+      void take(Map<String, dynamic> json, [Map<String, dynamic>? companion]) {
+        final event = '${json['event']}';
+        if (_moreEvents.contains(event)) {
+          any = more = true;
+        } else if (PlayerState.events.contains(event)) {
+          any = true;
+        }
+        try {
+          fold(json, companion);
+        } on Object catch (error, stack) {
+          PlayerJournalEventRecord.warnOnce(
+            'import:$event',
+            'Journal event "$event" could not be imported: $error\n$stack',
+          );
+        }
+      }
+
+      void readLine(String line) {
+        final Object? json;
+        try {
+          json = jsonDecode(line);
+        } on FormatException {
+          return;
+        }
+        if (json is Map<String, dynamic>) take(json);
+      }
+
+      if (records != null) {
+        for (final record in records) {
+          final at = record.position!.end;
+          if (at <= from || at > limit) continue;
+          take(record.rawJson, record.companion);
+          if (pendingMarket case final Future<void> read) {
+            pendingMarket = null;
+            await read;
+          }
+        }
+        end = limit;
+      }
+
       // Only decode up to a newline. A trailing fragment can span blocks,
       // including a split UTF-8 character or the CR of a CRLF terminator.
       final partial = BytesBuilder(copy: false);
       const decoder = Utf8Decoder(allowMalformed: true);
-      await for (final block in file.openRead(from, limit)) {
+      await for (final block
+          in records != null
+              ? const Stream<List<int>>.empty()
+              : file.openRead(from, limit)) {
         // The last block is reported by the caller only after commit.
         final bytes = end - from + partial.length;
         if (bytes > 0) onBytes?.call(bytes);
@@ -2554,6 +2712,8 @@ _readJournal(
       res: seen.values.toList(),
       resDrop: res.dropped,
       friends: friends,
+      any: any,
+      more: more,
     );
   } on FileSystemException {
     return null;

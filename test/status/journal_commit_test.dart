@@ -79,6 +79,12 @@ void main() {
         row.values.single! as int,
     ],
   );
+  List<int> missions() => committed(
+    (db) => [
+      for (final row in db.select('SELECT mission_id FROM commander_mission'))
+        row.values.single! as int,
+    ],
+  );
   Object? block([final String name = 'missions']) => committed(
     (db) => db
         .select('SELECT json(json) FROM game_state WHERE block = ?', [name])
@@ -191,6 +197,114 @@ void main() {
     expect(await store.lastFullRead(), isNotNull);
   });
 
+  Future<void> until(final bool Function() done) async {
+    for (var i = 0; i < 200 && !done(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(done(), isTrue);
+  }
+
+  /// Follows the journal as the app does.
+  GameStateRecorder follow() {
+    final recorder = GameStateRecorder(
+      store: store,
+      status: () => null,
+      onStatus: (_) {},
+    )..start();
+    session.listenTo(
+      LocalPlayerJournalEventRecordSource(
+        journal,
+        pollInterval: const Duration(milliseconds: 10),
+        readCompanionFiles: false,
+      ),
+    );
+    addTearDown(recorder.stop);
+    return recorder;
+  }
+
+  List<int> shown() => [for (final m in session.missions) m.id];
+
+  test('a journal which does not mention it shows what was saved', () async {
+    log(10).writeAsStringSync(_login() + _missions + _mission(7));
+    follow();
+    await until(() => !session.isLoading);
+    expect(shown(), [7]);
+
+    // The game was started again, up to its main menu.
+    final next = log(11)..writeAsStringSync(_line('Fileheader', {'part': 1}));
+    await store.close();
+    follow();
+    await until(() => !session.isLoading);
+    expect(shown(), [7]);
+
+    next.writeAsStringSync(_login() + _mission(8), mode: FileMode.append);
+    await until(() => session.missions.length == 2);
+    expect(shown(), [7, 8]);
+
+    // Another commander has missions of their own; the first one keeps theirs.
+    next.writeAsStringSync(_login('F2'), mode: FileMode.append);
+    await until(() => session.missions.isEmpty);
+    next.writeAsStringSync(_login(), mode: FileMode.append);
+    await until(() => session.missions.isNotEmpty);
+    expect(shown(), [7, 8]);
+  });
+
+  test('no journal at all shows what was saved', () async {
+    final file = log(10)..writeAsStringSync(_login() + _mission(7));
+    await store.importJournals(journal);
+    await store.close();
+    file.deleteSync();
+    follow();
+    await until(() => session.missions.isNotEmpty || !session.isLoading);
+    expect(shown(), [7]);
+    expect(session.isGameRunning, isFalse);
+  });
+
+  test('what cannot be saved is shown, and saved later', () async {
+    final file = log(10)..writeAsStringSync(_login() + _mission(7));
+    follow();
+    await until(() => !session.isLoading);
+    committed(
+      (db) => db.execute(
+        'CREATE TRIGGER broken BEFORE INSERT ON commander_mission '
+        "BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+      ),
+    );
+    file.writeAsStringSync(_mission(8), mode: FileMode.append);
+    await until(() => session.missions.length == 2);
+    expect(missions(), [7]);
+    committed((db) => db.execute('DROP TRIGGER broken'));
+    file.writeAsStringSync(_mission(9), mode: FileMode.append);
+    await until(() => session.missions.length == 3);
+    expect(missions(), [7, 8, 9]);
+    expect(position()!.$2, file.lengthSync());
+  });
+
+  test('without a database the session goes on', () async {
+    Directory('${dir.path}/galaxy.db').createSync();
+    final file = log(10)..writeAsStringSync(_login() + _mission(7));
+    follow();
+    await until(() => !session.isLoading);
+    expect(shown(), [7]);
+    file.writeAsStringSync(_mission(8), mode: FileMode.append);
+    await until(() => session.missions.length == 2);
+    expect(shown(), [7, 8]);
+  });
+
+  test('a broken event is left out', () async {
+    final file = log(10)
+      ..writeAsStringSync(
+        _login() + _mission(7) + _line('MissionAccepted', {'MissionID': 'x'}),
+      );
+    file.writeAsStringSync(
+      _line('Materials', {'Raw': 5, 'Encoded': 'x'}) + _mission(8),
+      mode: FileMode.append,
+    );
+    await store.importJournals(journal);
+    expect(missions(), [7, 8]);
+    expect(position()!.$2, file.lengthSync());
+  });
+
   test('the recorder saves a followed journal with its position', () async {
     final file = log(10)
       ..writeAsStringSync(_login() + _jump(1) + _missions + _mission(7));
@@ -205,12 +319,6 @@ void main() {
       readCompanionFiles: false,
     );
     addTearDown(recorder.stop);
-    Future<void> until(final bool Function() done) async {
-      for (var i = 0; i < 200 && !done(); i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
-      expect(done(), isTrue);
-    }
 
     session.listenTo(source);
     recorder.start();
@@ -218,7 +326,8 @@ void main() {
     await recorder.save();
     expect(position()!.$2, file.lengthSync());
     expect(visits(), [1]);
-    expect(block(), contains('"id":7'));
+    expect(missions(), [7]);
+    expect(session.missions.map((m) => m.id), [7]);
     expect(session.reported.changes, isEmpty);
 
     // On another pilot's ship the position goes on, too. Half a line does not
@@ -232,10 +341,11 @@ void main() {
     final complete = file.lengthSync();
     file.writeAsStringSync('{"timestamp":', mode: FileMode.append);
     await until(() => session.journalState?.position?.end == complete);
-    await recorder.save();
+    await recorder.commit();
     expect(position()!.$2, complete);
     expect(visits(), [1]);
-    expect(block(), contains('"id":8'));
+    expect(missions(), [7, 8]);
+    expect(session.missions.map((m) => m.id), [7, 8]);
   });
 
   test('lines tell where they end', () async {

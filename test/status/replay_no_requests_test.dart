@@ -93,6 +93,7 @@ void main() {
       '{"timestamp":"2026-12-07T10:00:00Z","event":"FSSSignalDiscovered",'
       '"SystemAddress":555,"SignalType":"FleetCarrier","SignalName":"BOTANY BAY RZH-38L"}\n',
     );
+    await visited.importJournals(dir);
     final session = SessionStorage()..clear();
     final source = _Source();
     final systemMap = SystemMapService(api: api)..start(session);
@@ -153,6 +154,8 @@ void main() {
         'SignalName': 'RZH-38L',
       }),
     );
+    // This journal is none of files: nobody has it imported.
+    visited.imports.value++;
     await _until(
       () =>
           session.survey.systemSignals.firstOrNull?.carrierLabel.name ==
@@ -241,6 +244,7 @@ void main() {
         '${dir.path}/Journal.2026-12-08T120000.01.log',
       ).writeAsStringSync('${jsonEncode(target)}\n');
       source.controller.add(_event(target));
+      await visited.importJournals(dir);
       await _until(
         () => db
             .select('SELECT address FROM system WHERE address = 45')

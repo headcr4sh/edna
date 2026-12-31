@@ -11,6 +11,7 @@ import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:edna/player_journal/companion_file.dart';
 import 'package:edna/player_journal/json_file.dart';
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
+import 'package:edna/status/game_state_recorder.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:path/path.dart' as path;
 
@@ -27,10 +28,12 @@ class GalaxyService {
     VisitedSystems? visited,
     StarCatalogue? catalogue,
     Directory? Function()? journalDirectory,
+    GameStateRecorder? recorder,
   }) : _api = api ?? EdsmApi(),
        _visited = visited ?? VisitedSystems.instance,
        _catalogue = catalogue ?? StarCatalogue.instance,
-       _journalDirectory = journalDirectory ?? PlayerJournal.localJournalPath;
+       _journalDirectory = journalDirectory ?? PlayerJournal.localJournalPath,
+       _recorder = recorder ?? GameStateRecorder.instance;
 
   static final GalaxyService instance = GalaxyService();
 
@@ -41,6 +44,7 @@ class GalaxyService {
   final VisitedSystems _visited;
   final StarCatalogue _catalogue;
   final Directory? Function() _journalDirectory;
+  final GameStateRecorder _recorder;
   SessionStorage? _session;
   Object? _nearbyOf;
   List<GalaxySystem> _nearby = const [];
@@ -55,7 +59,8 @@ class GalaxyService {
     _session = session ?? SessionStorage();
     _session!.colonyStore = _visited.colonisation;
     _session!.jumpLogChanges.addListener(_update);
-    _session!.galaxyJournalChanges.addListener(_updateTargets);
+    _session!.fleetChanges.addListener(_updateTargets);
+    _visited.imports.addListener(_updateTargets);
     final directory = _journalDirectory();
     if (directory != null && directory.existsSync()) {
       _navRoute = JsonFile(
@@ -80,7 +85,8 @@ class GalaxyService {
   void stop() {
     _session?.colonyStore = null;
     _session?.jumpLogChanges.removeListener(_update);
-    _session?.galaxyJournalChanges.removeListener(_updateTargets);
+    _session?.fleetChanges.removeListener(_updateTargets);
+    _visited.imports.removeListener(_updateTargets);
     _navRoute?.close();
     _navRoute?.dispose();
     _navRoute = null;
@@ -88,8 +94,6 @@ class GalaxyService {
     _catalogue.state.removeListener(_onCatalogue);
     _catalogueCheck?.cancel();
     _catalogueCheck = null;
-    _journalTimer?.cancel();
-    _journalTimer = null;
     _session = null;
     _nearbyOf = null;
     _nearby = const [];
@@ -132,24 +136,16 @@ class GalaxyService {
     _update();
   }
 
-  /// Reads the journals now, as far as they are new to `galaxy.db`.
+  /// Shows what is in `galaxy.db` now.
   void importNow() => _update();
 
   void _update() => _scheduleUpdate(refreshMap: true);
 
-  Timer? _journalTimer;
+  void _updateTargets() => _scheduleUpdate(refreshMap: false);
 
-  // Several journal records commonly describe the same scan. Drain the
-  // file once per burst without delaying live telemetry or waiting for a jump.
-  void _updateTargets() {
-    _journalTimer ??= Timer(const Duration(milliseconds: 150), () {
-      _journalTimer = null;
-      _scheduleUpdate(refreshMap: false);
-    });
-  }
-
-  /// Target, scan and fleet events drain the journal. Arrival changes also
-  /// refresh the map. Changes during a run are coalesced into the next one.
+  /// What the journal brought - a target, a scan, a ship - is shown once it is
+  /// saved. Arrivals also refresh the map. Changes during a run are coalesced
+  /// into the next one.
   void _scheduleUpdate({required final bool refreshMap}) {
     if (_busy) {
       _pendingMapUpdate = refreshMap || (_pendingMapUpdate ?? false);
@@ -171,30 +167,24 @@ class GalaxyService {
     final session = _session;
     if (session == null) return;
     final before = session.jumpLog.current;
-    // What the journal got since it was last read - all of it, the first
-    // time - goes into the store of visited systems.
-    final directory = _journalDirectory();
-    if (directory != null) {
-      var shown = 0;
-      await _visited.importJournals(
-        directory,
-        live: () => _session == session ? session.journalState : null,
-        progress: (final p) {
-          // Told now and then while many files are read, not for each.
-          if (p.files < 20 || p.done - shown < 25 || p.done == p.files) return;
-          shown = p.done;
-          if (!refreshMap || _session != session || before == null) return;
-          session.setGalaxyMap(
-            _map(
-              session.jumpLog.jumps,
-              before,
-              session.galaxyMap?.visited ?? const [],
-              p,
-            ),
-          );
-        },
-      );
-    }
+    // The jump which is shown is among the visited systems, too.
+    var shown = 0;
+    await _recorder.commit(
+      progress: (final p) {
+        // Told now and then while many files are read, not for each.
+        if (p.files < 20 || p.done - shown < 25 || p.done == p.files) return;
+        shown = p.done;
+        if (!refreshMap || _session != session || before == null) return;
+        session.setGalaxyMap(
+          _map(
+            session.jumpLog.jumps,
+            before,
+            session.galaxyMap?.visited ?? const [],
+            p,
+          ),
+        );
+      },
+    );
     if (_session != session) return;
     if (!session.isLoading) {
       unawaited(session.resolveCarrierNames(_visited.carrierNames));
@@ -210,7 +200,7 @@ class GalaxyService {
       if (_session != session) return;
     }
     final fid = session.cmdr?.fid;
-    if (fid != null && directory != null) {
+    if (fid != null && _journalDirectory() != null) {
       final colonies = await _visited.colonisation(fid);
       if (_session != session || session.cmdr?.fid != fid) return;
       if (colonies != null) session.publishColonisation(colonies);
