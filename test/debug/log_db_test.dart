@@ -18,7 +18,6 @@ void main() {
     int perStream = 1000000,
   }) async => (await SqliteLogBackend.open(
     File('${dir.path}/logs.sqlite'),
-    factory: databaseFactoryFfi,
     maxBytes: maxBytes,
     softBytes: softBytes,
     perStream: perStream,
@@ -126,7 +125,6 @@ void main() {
     () async {
       final db = (await SqliteLogBackend.open(
         File('${dir.path}/logs.sqlite'),
-        factory: databaseFactoryFfi,
         maxBytes: 4 * 1000 * 1000,
       ))!;
       for (var round = 0; round < 30; round++) {

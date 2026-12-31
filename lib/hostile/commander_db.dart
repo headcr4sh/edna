@@ -1,17 +1,11 @@
-import 'dart:io' show File, Platform;
+import 'dart:io' show File;
 
 import 'package:edna/commander_match.dart' show commanderKey;
+import 'package:edna/data/edna_database.dart' show EdnaDatabase;
 import 'package:edna/hostile/hostile_model.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
-import 'package:sqflite/sqflite.dart' as mobile show databaseFactory;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
-    show
-        ConflictAlgorithm,
-        Database,
-        DatabaseFactory,
-        OpenDatabaseOptions,
-        databaseFactoryFfi,
-        sqfliteFfiInit;
+    show ConflictAlgorithm, Database, OpenDatabaseOptions;
 
 /// What the journal told about another commander, the last time the player
 /// met them.
@@ -85,26 +79,17 @@ class CommanderDb {
 
   /// Opens the database in [file]; `null` if it cannot be opened - then
   /// nothing is remembered between runs.
-  static Future<CommanderDb?> open(
-    final File file, {
-    DatabaseFactory? factory,
-  }) async {
-    final isMobile = Platform.isAndroid || Platform.isIOS;
-    if (factory == null && !isMobile) sqfliteFfiInit();
+  static Future<CommanderDb?> open(final File file) async {
     try {
-      await file.parent.create(recursive: true);
-      final db =
-          await (factory ??
-                  (isMobile ? mobile.databaseFactory : databaseFactoryFfi))
-              .openDatabase(
-                file.path,
-                options: OpenDatabaseOptions(
-                  version: 2,
-                  onUpgrade: (db, from, _) async {
-                    if (from < 2) await _createFriends(db);
-                  },
-                  onCreate: (db, _) async {
-                    await db.execute('''
+      final db = await EdnaDatabase.open(
+        file,
+        OpenDatabaseOptions(
+          version: 2,
+          onUpgrade: (db, from, _) async {
+            if (from < 2) await _createFriends(db);
+          },
+          onCreate: (db, _) async {
+            await db.execute('''
                       CREATE TABLE commander (
                         key TEXT PRIMARY KEY,
                         name TEXT NOT NULL,
@@ -115,7 +100,7 @@ class CommanderDb {
                         rank TEXT,
                         cleared_at INTEGER
                       )''');
-                    await db.execute('''
+            await db.execute('''
                       CREATE TABLE encounter (
                         key TEXT NOT NULL,
                         name TEXT NOT NULL,
@@ -125,10 +110,10 @@ class CommanderDb {
                         detail TEXT,
                         PRIMARY KEY (key, at, kind)
                       )''');
-                    await _createFriends(db);
-                  },
-                ),
-              );
+            await _createFriends(db);
+          },
+        ),
+      );
       final store = CommanderDb._(db);
       await store._prune();
       return store;

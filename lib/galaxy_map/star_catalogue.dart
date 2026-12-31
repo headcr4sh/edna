@@ -5,6 +5,7 @@ import 'dart:io' show File, HttpDate, HttpStatus, SocketException;
 import 'dart:isolate' show Isolate, ReceivePort, SendPort;
 import 'dart:typed_data' show Uint8List;
 
+import 'package:edna/data/edna_database_native.dart' show EdnaDatabaseNative;
 import 'package:edna/debug/log_store.dart' show LogLevel, LogStore, LogStream;
 import 'package:edna/galaxy_map/catalogue_client.dart' show CatalogueClient;
 import 'package:edna/galaxy_map/catalogue_gzip.dart';
@@ -22,7 +23,6 @@ import 'package:edna/version.dart' show ednaUserAgent;
 import 'package:flutter/foundation.dart'
     show ValueNotifier, debugPrint, visibleForTesting;
 import 'package:http/http.dart' as http;
-import 'package:sqlite3/sqlite3.dart' show OpenMode, sqlite3;
 
 export 'package:edna/galaxy_map/catalogue_stats.dart' show CatalogueStats;
 export 'package:edna/galaxy_map/star_catalogue_state.dart';
@@ -356,57 +356,50 @@ class StarCatalogue {
   bool legacy,
   CatalogueResume? resume,
 })
-_readDumpState(String path) {
-  final db = sqlite3.open(path, mode: OpenMode.readOnly);
-  try {
-    final row = db
-        .select(
-          'SELECT systems, dump_of, checked_at FROM spansh_catalogue WHERE id = 1',
-        )
-        .firstOrNull;
-    final saved = db
-        .select('SELECT * FROM spansh_resume WHERE id = 1')
-        .firstOrNull;
-    final legacy =
-        row == null &&
-        db
-            .select(
-              "SELECT 1 FROM sqlite_master WHERE type='table' AND name='edsm_catalogue'",
-            )
-            .isNotEmpty &&
-        db.select('SELECT 1 FROM edsm_catalogue WHERE id = 1').isNotEmpty;
-    return (
-      systems: row?['systems'] as int? ?? 0,
-      dumpOf: row == null ? null : DateTime.parse(row['dump_of'] as String),
-      checkedAt: row == null
-          ? null
-          : DateTime.parse(row['checked_at'] as String),
-      legacy: legacy,
-      // Earlier builds on zlib-ng saved no checksum (0) with a point: such a
-      // download would fail at its end, so it starts over.
-      resume: saved == null || saved['crc'] == 0 && saved['length'] != 0
-          ? null
-          : (
-              path: saved['path'] as String,
-              modified: DateTime.parse(saved['modified'] as String),
-              etag: saved['etag'] as String?,
-              total: saved['total'] as int,
-              processed: saved['processed'] as int,
-              added: saved['added'] as int,
-              point: (
-                offset: saved['offset'] as int,
-                bits: saved['bits'] as int,
-                value: saved['value'] as int,
-                crc: saved['crc'] as int,
-                length: saved['length'] as int,
-                window: saved['dictionary'] as Uint8List,
-              ),
+_readDumpState(String path) => EdnaDatabaseNative.read(path, (db) {
+  final row = db
+      .select(
+        'SELECT systems, dump_of, checked_at FROM spansh_catalogue WHERE id = 1',
+      )
+      .firstOrNull;
+  final saved = db
+      .select('SELECT * FROM spansh_resume WHERE id = 1')
+      .firstOrNull;
+  final legacy =
+      row == null &&
+      db
+          .select(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='edsm_catalogue'",
+          )
+          .isNotEmpty &&
+      db.select('SELECT 1 FROM edsm_catalogue WHERE id = 1').isNotEmpty;
+  return (
+    systems: row?['systems'] as int? ?? 0,
+    dumpOf: row == null ? null : DateTime.parse(row['dump_of'] as String),
+    checkedAt: row == null ? null : DateTime.parse(row['checked_at'] as String),
+    legacy: legacy,
+    // Earlier builds on zlib-ng saved no checksum (0) with a point: such a
+    // download would fail at its end, so it starts over.
+    resume: saved == null || saved['crc'] == 0 && saved['length'] != 0
+        ? null
+        : (
+            path: saved['path'] as String,
+            modified: DateTime.parse(saved['modified'] as String),
+            etag: saved['etag'] as String?,
+            total: saved['total'] as int,
+            processed: saved['processed'] as int,
+            added: saved['added'] as int,
+            point: (
+              offset: saved['offset'] as int,
+              bits: saved['bits'] as int,
+              value: saved['value'] as int,
+              crc: saved['crc'] as int,
+              length: saved['length'] as int,
+              window: saved['dictionary'] as Uint8List,
             ),
-    );
-  } finally {
-    db.close();
-  }
-}
+          ),
+  );
+});
 
 List<GalaxySystem> _around(
   final String path,
@@ -418,8 +411,7 @@ List<GalaxySystem> _around(
 ) {
   final cells = galaxyCellsAround(x, y, z, radius);
   if (cells.isEmpty) return const [];
-  final db = sqlite3.open(path, mode: OpenMode.readOnly);
-  try {
+  return EdnaDatabaseNative.read(path, (db) {
     final rows = db.select(
       'SELECT address, name, x, y, z, star_class, '
       '(x - ?1) * (x - ?1) + (y - ?2) * (y - ?2) + (z - ?3) * (z - ?3) AS d '
@@ -439,7 +431,5 @@ List<GalaxySystem> _around(
           starClass: row['star_class'] as String?,
         ),
     ];
-  } finally {
-    db.close();
-  }
+  });
 }

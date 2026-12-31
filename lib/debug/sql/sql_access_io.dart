@@ -5,17 +5,12 @@ import 'dart:io' show Directory, File;
 import 'dart:isolate' show Isolate, ReceivePort, SendPort;
 import 'dart:typed_data' show Uint8List;
 
+import 'package:edna/data/edna_database_native.dart' show EdnaDatabaseNative;
 import 'package:edna/debug/sql/sql_model.dart';
 import 'package:edna/network/response_cache.dart' show ednaDataFile;
 import 'package:path/path.dart' show basename;
 import 'package:sqlite3/sqlite3.dart'
-    show
-        Database,
-        OpenMode,
-        SqlError,
-        SqliteException,
-        StatementParameters,
-        sqlite3;
+    show Database, SqlError, SqliteException, StatementParameters, sqlite3;
 
 final SqlAccess sqlAccess = SqlFiles(() => ednaDataFile('edna.db').parent);
 
@@ -204,10 +199,10 @@ void _serve(final (SendPort, String) start) {
   final (answers, path) = start;
   final Database db;
   try {
-    db = sqlite3.open(path, mode: OpenMode.readOnly);
-    db
-      ..execute('PRAGMA busy_timeout = 3000')
-      ..execute('PRAGMA query_only = ON');
+    db = EdnaDatabaseNative.openReader(
+      path,
+      busyTimeout: const Duration(seconds: 3),
+    )..execute('PRAGMA query_only = ON');
   } on Object catch (error) {
     answers.send(
       SqlIssue(

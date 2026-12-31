@@ -1,5 +1,6 @@
 import 'dart:isolate' show Isolate;
 
+import 'package:edna/data/edna_database_native.dart' show EdnaDatabaseNative;
 import 'package:edna/exploration/survey_tracker.dart' show SurveyTracker;
 import 'package:edna/galaxy_map/catalogue_search.dart';
 import 'package:edna/galaxy_map/galaxy_cells.dart' show searchGalaxyCells;
@@ -12,7 +13,7 @@ import 'package:edna/network/protocol.dart' show Protocol;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/system_map/system_body.dart' show SystemScanContents;
 import 'package:flutter/foundation.dart' show Listenable;
-import 'package:sqlite3/sqlite3.dart' show Database, OpenMode, sqlite3;
+import 'package:sqlite3/sqlite3.dart' show Database;
 
 Future<List<int>>? _landmarks;
 
@@ -65,11 +66,11 @@ Future<Object?> readGalaxyStars(final Map<String, Object?> params) async {
     return cells ? const {'rows': []} : const [];
   }
   final path = await VisitedSystems.instance.openPath();
-  final rows = await Isolate.run(() {
-    final db = sqlite3.open(path, mode: OpenMode.readOnly);
-    try {
-      db.execute('PRAGMA busy_timeout = 3000');
-      return [
+  final rows = await Isolate.run(
+    () => EdnaDatabaseNative.read(
+      path,
+      busyTimeout: const Duration(seconds: 3),
+      (db) => [
         for (final row in _systems(db, params, landmarks))
           if (row.first case final int address)
             [
@@ -79,11 +80,9 @@ Future<Object?> readGalaxyStars(final Map<String, Object?> params) async {
             ]
           else
             row,
-      ];
-    } finally {
-      db.close();
-    }
-  });
+      ],
+    ),
+  );
   return cells ? {'rows': rows} : rows;
 }
 

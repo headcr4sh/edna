@@ -37,6 +37,9 @@ This rule comes first and overrides every other one.
   Italian keeps the game's English terms.
 - Only the server instance talks to external services (`ExternalAccess`);
   clients ask their server.
+- Only `EdnaDatabase` and `EdnaDatabaseNative` (`lib/data/`) open SQLite
+  databases. Stores get their connection from them, everything else goes
+  through a store.
 - What the player's own commander is and has comes from the journal and
   the Frontier Companion API. Ask no other site about it, unless it knows
   something neither of them tells (e.g. whose an API key is, or a profile

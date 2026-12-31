@@ -347,10 +347,8 @@ void main() {
     setUp(() => dir = Directory.systemTemp.createTempSync('edna_cmdrs_'));
     tearDown(() => dir.deleteSync(recursive: true));
 
-    Future<CommanderDb> open() async => (await CommanderDb.open(
-      File('${dir.path}/commanders.db'),
-      factory: databaseFactoryFfi,
-    ))!;
+    Future<CommanderDb> open() async =>
+        (await CommanderDb.open(File('${dir.path}/commanders.db')))!;
 
     test('remembers hostiles and clearing between runs', () async {
       final events = [

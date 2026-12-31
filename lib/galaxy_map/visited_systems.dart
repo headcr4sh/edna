@@ -13,6 +13,8 @@ import 'package:edna/colonisation/colony_plan.dart';
 import 'package:edna/colonisation/construction_materials.dart';
 import 'package:edna/colonisation/construction_store.dart';
 import 'package:edna/colonisation/plan_store.dart';
+import 'package:edna/data/edna_database.dart' show EdnaDatabase;
+import 'package:edna/data/edna_database_native.dart' show EdnaDatabaseNative;
 import 'package:edna/data/kept_json_file.dart';
 import 'package:edna/frontier/capi_model.dart' show CapiCarrier;
 import 'package:edna/fleet/fleet.dart' show OwnedShip;
@@ -43,16 +45,9 @@ import 'package:edna/system_map/system_body.dart'
     show SystemBody, SystemScanRows, resourceReserveLevels;
 import 'package:edna/system_map/system_station.dart';
 import 'package:flutter/foundation.dart' show ValueNotifier, debugPrint;
-import 'package:sqlite3/sqlite3.dart' show OpenMode, jsonb, sqlite3;
+import 'package:sqlite3/sqlite3.dart' show jsonb, sqlite3;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
-    show
-        Database,
-        OpenDatabaseOptions,
-        SqfliteDatabaseExecutorExt,
-        Transaction,
-        databaseFactoryFfi,
-        databaseFactoryFfiNoIsolate,
-        sqfliteFfiInit;
+    show Database, OpenDatabaseOptions, SqfliteDatabaseExecutorExt, Transaction;
 
 /// Where the file of [VisitedSystems] is looked for; variable for tests.
 File Function() visitedSystemsFile = () => ednaDataFile('galaxy.db');
@@ -224,14 +219,7 @@ class VisitedSystems {
         progress: const <Map<String, dynamic>>[],
       );
     }
-    final reader = await databaseFactoryFfi.openDatabase(
-      db.path,
-      options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
-    );
-    try {
-      // sqflite's transaction() on the writer starts with BEGIN IMMEDIATE.
-      // A deferred transaction on this connection only takes a read snapshot.
-      await reader.execute('BEGIN DEFERRED');
+    return EdnaDatabase.snapshot(db.path, (reader) async {
       int? commander;
       if (fid != null && fid.isNotEmpty) {
         final rows = await reader.rawQuery(
@@ -240,17 +228,13 @@ class VisitedSystems {
         );
         commander = rows.firstOrNull?['id'] as int?;
       }
-      final result = (
+      return (
         reserveLevel: await BodyStore.systemReserves(reader, address),
         bodies: await BodyStore.read(reader, address),
         stations: await StationStore.read(reader, address),
         progress: await ScanProgressStore.read(reader, address, commander),
       );
-      await reader.execute('COMMIT');
-      return result;
-    } finally {
-      await reader.close();
-    }
+    });
   }
 
   /// The shared file, also used by read-only connections in other isolates.
@@ -267,14 +251,12 @@ class VisitedSystems {
   static Future<void> checkSchemaAtStartup() async {
     final file = visitedSystemsFile();
     if (!await file.exists()) return;
-    final reader = sqlite3.open(file.path, mode: OpenMode.readOnly);
-    try {
-      final version =
-          reader.select('PRAGMA user_version').single['user_version'] as int;
-      _verifySchema(version);
-    } finally {
-      reader.close();
-    }
+    _verifySchema(
+      EdnaDatabaseNative.read(
+        file.path,
+        (db) => db.select('PRAGMA user_version').single['user_version'] as int,
+      ),
+    );
   }
 
   /// Runs before the live writer opens. Keep file I/O, parsing and SQLite
@@ -1454,7 +1436,7 @@ class VisitedSystems {
   // A passive checkpoint copies committed pages without waiting for readers.
   // Never run an INSERT through a second connection.
   static Future<void> _checkpoint(String path) => Isolate.run(() {
-    final connection = sqlite3.open(path, mode: OpenMode.readWrite);
+    final connection = EdnaDatabaseNative.openWriter(path);
     try {
       connection.execute('PRAGMA main.wal_checkpoint(PASSIVE)');
     } finally {
@@ -1471,19 +1453,18 @@ class VisitedSystems {
   ) async {
     final path = db.path;
     // Count millions of systems without occupying the write connection.
-    final count = await Isolate.run(() {
-      final reader = sqlite3.open(path, mode: OpenMode.readOnly);
-      try {
-        return reader
-                .select(
-                  'SELECT COUNT(*) AS systems FROM system WHERE cell IS NOT NULL',
-                )
-                .single['systems']
-            as int;
-      } finally {
-        reader.close();
-      }
-    });
+    final count = await Isolate.run(
+      () => EdnaDatabaseNative.read(
+        path,
+        (db) =>
+            db
+                    .select(
+                      'SELECT COUNT(*) AS systems FROM system WHERE cell IS NOT NULL',
+                    )
+                    .single['systems']
+                as int,
+      ),
+    );
     if (cancelled()) return;
     await db.transaction((txn) async {
       await txn.execute(
@@ -1687,16 +1668,11 @@ class VisitedSystems {
 
   Future<Database?> _open() async {
     try {
-      sqfliteFfiInit();
-      final file = _file();
-      await file.parent.create(recursive: true);
       var rebuilt = false;
-      final factory = _startup
-          ? databaseFactoryFfiNoIsolate
-          : databaseFactoryFfi;
-      return _db = await factory.openDatabase(
-        file.path,
-        options: OpenDatabaseOptions(
+      return _db = await EdnaDatabase.open(
+        _file(),
+        inWorker: _startup,
+        OpenDatabaseOptions(
           version: _schemaVersion,
           onConfigure: (db) async {
             _verifySchema(await db.getVersion());
@@ -1760,7 +1736,7 @@ class VisitedSystems {
               // Keep legacy choices until the replay identifies each site's
               // commander, including when the import is interrupted.
               final legacy = await KeptJsonFile(
-                File('${file.parent.path}/colonisation.json'),
+                File('${_file().parent.path}/colonisation.json'),
               ).read();
               if (legacy is Map) {
                 await db.execute(
