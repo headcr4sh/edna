@@ -142,7 +142,7 @@ class VisitedSystems {
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
   @visibleForTesting
-  static const schemaVersion = 32;
+  static const schemaVersion = 33;
 
   final File Function() _file;
   final bool _startup;
@@ -1958,8 +1958,8 @@ class VisitedSystems {
             }
             if (from < 20) await PlanStore.create(db);
             if (from < 19) await StationStore.createCarrierNames(db);
-            if (from < 32) {
-              // Had only the ship flown.
+            if (from < 33) {
+              // Had only the ship flown, and not all engineering changed.
               for (final table
                   in ShipTracker.tables.single.withKeys().toList().reversed) {
                 await db.execute('DROP TABLE IF EXISTS ${table.$1.name}');

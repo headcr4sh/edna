@@ -2,7 +2,8 @@ import 'package:edna/fleet/fleet_manifest.dart' show isNoShip;
 import 'package:edna/player_state/state_table.dart';
 import 'package:edna/ship/ship_hull.dart' show hullCapacity;
 import 'package:edna/ship/ship_model.dart';
-import 'package:edna/ship/shipyard_links.dart' show encodeShipBuild;
+import 'package:edna/ship/shipyard_links.dart'
+    show craftedEffect, encodeShipBuild, engineerShipBuild;
 
 typedef _Fitted = ({ShipLoadout ship, double? hullCapacity, String? at});
 
@@ -13,7 +14,9 @@ typedef _Fitted = ({ShipLoadout ship, double? hullCapacity, String? at});
 /// `SetUserShipName` change which ship it is and what it is called, until the
 /// next `Loadout` arrives. `HullDamage`, `RepairDrone`, `Repair`, `RepairAll` and
 /// `AfmuRepairs` change health. `ModuleInfo` (with `ModulesInfo.json` as the
-/// companion) adds the power draw per module. Jet-cone and reboot events can
+/// companion) adds the power draw per module. `EngineerCraft` changes a module:
+/// the game writes no `Loadout` after it, the figures of the whole ship - its
+/// jump range, its mass - stay those of the last one until the next. Jet-cone and reboot events can
 /// make the last FSD health report stale.
 class ShipTracker {
   static const tables = [
@@ -54,10 +57,23 @@ class ShipTracker {
             'grade': 'grade INTEGER',
             'quality': 'quality REAL',
             'experimental': 'experimental TEXT',
-            'maxFuelPerJump': 'max_fuel_per_jump REAL',
           },
           at: 'modules',
           index: 'position',
+          children: [
+            StateTable(
+              'commander_loadout_modifier',
+              {
+                'label': 'label TEXT',
+                'value': 'value REAL',
+                'text': 'text TEXT',
+                'original': 'original REAL',
+                'lessIsGood': 'less_is_good BOOLEAN',
+              },
+              at: 'modifiers',
+              index: 'modifier',
+            ),
+          ],
         ),
       ],
       index: 'ship_id',
@@ -82,6 +98,7 @@ class ShipTracker {
     'JetConeDamage',
     'RebootRepair',
     'ModuleInfo',
+    'EngineerCraft',
   };
 
   /// The ships by their ID, and what is needed to go on from them with
@@ -358,6 +375,17 @@ class ShipTracker {
         if (_matchesModule(targets, fsd)) {
           _ship = ship.copyWith(fsdHealthStale: true);
         }
+      case 'EngineerCraft':
+        final slot = _string(json['Slot']);
+        final code = ship?.buildCode;
+        if (ship == null || !ship.modules.any((m) => m.slot == slot)) return;
+        _ship = ship.copyWith(
+          modules: [
+            for (final m in ship.modules)
+              m.slot == slot ? _engineered(m, json) : m,
+          ],
+          buildCode: code == null ? null : engineerShipBuild(code, json),
+        );
       case 'ModuleInfo':
         if (ship == null ||
             companion is! Map ||
@@ -399,13 +427,6 @@ class ShipTracker {
     final item = _string(m['Item']);
     if (slot == null || item == null) return null;
     final eng = m['Engineering'];
-    final modifiers = eng is Map ? eng['Modifiers'] : null;
-    final maxFuel = modifiers is List
-        ? modifiers
-              .whereType<Map<Object?, Object?>>()
-              .where((entry) => entry['Label'] == 'MaxFuelPerJump')
-              .firstOrNull
-        : null;
     return ShipModule(
       slot: slot,
       item: item,
@@ -416,9 +437,46 @@ class ShipTracker {
       grade: eng is Map ? _int(eng['Level']) : null,
       quality: eng is Map ? _double(eng['Quality']) : null,
       experimental: eng is Map ? _string(eng['ExperimentalEffect']) : null,
-      maxFuelPerJump: _double(maxFuel?['Value']),
+      modifiers: eng is Map ? _modifiers(eng['Modifiers']) : const [],
     );
   }
+
+  /// [module] as an `EngineerCraft` leaves it. Another blueprint takes the
+  /// experimental effect away, the next grade does not.
+  static ShipModule _engineered(
+    final ShipModule module,
+    final Map<String, dynamic> json,
+  ) {
+    final blueprint = _string(json['BlueprintName']);
+    return ShipModule(
+      slot: module.slot,
+      item: _string(json['Module']) ?? module.item,
+      health: module.health,
+      on: module.on,
+      priority: module.priority,
+      power: module.power,
+      blueprint: blueprint,
+      grade: _int(json['Level']),
+      quality: _double(json['Quality']),
+      experimental:
+          craftedEffect(json) ??
+          (blueprint == module.blueprint ? module.experimental : null),
+      modifiers: _modifiers(json['Modifiers']),
+    );
+  }
+
+  static List<ModuleModifier> _modifiers(final Object? list) => [
+    if (list is List)
+      for (final m in list)
+        if (m case {'Label': final String label})
+          ModuleModifier(
+            label,
+            value: _double(m['Value']),
+            text: _string(m['ValueStr']),
+            original: _double(m['OriginalValue']),
+            lessIsGood: m['LessIsGood'] is num ? m['LessIsGood'] != 0 : null,
+          ),
+  ];
 
   static String? _string(final Object? v) =>
       v is String && v.isNotEmpty ? v : null;

@@ -54,6 +54,18 @@ class SlefShip {
                 'Level': m.grade,
                 'Quality': m.quality,
                 'ExperimentalEffect': ?m.experimental,
+                if (m.modifiers.isNotEmpty)
+                  'Modifiers': [
+                    for (final x in m.modifiers)
+                      {
+                        'Label': x.label,
+                        'Value': ?x.value,
+                        'ValueStr': ?x.text,
+                        'OriginalValue': ?x.original,
+                        if (x.lessIsGood case final less?)
+                          'LessIsGood': less ? 1 : 0,
+                      },
+                  ],
               },
           },
       ],

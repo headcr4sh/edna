@@ -1,4 +1,4 @@
-import 'dart:convert' show base64Url, jsonEncode, utf8;
+import 'dart:convert' show base64Url, jsonDecode, jsonEncode, utf8;
 import 'dart:io' show GZipCodec;
 
 /// The ship builders the loadout links to. Both read the game's own `Loadout`
@@ -32,3 +32,44 @@ enum Shipyard {
 String encodeShipBuild(final Map<String, dynamic> json) => base64Url
     .encode(GZipCodec().encode(utf8.encode(jsonEncode(json))))
     .replaceAll('=', '%3D');
+
+/// The experimental effect an `EngineerCraft` event tells of, if any.
+String? craftedEffect(final Map<String, dynamic> craft) =>
+    (craft['ExperimentalEffect'] ?? craft['ApplyExperimentalEffect'])
+        as String?;
+
+/// The build [code] with the module an `EngineerCraft` event changed as it is
+/// now.
+String engineerShipBuild(final String code, final Map<String, dynamic> craft) {
+  final build =
+      jsonDecode(
+            utf8.decode(
+              GZipCodec().decode(base64Url.decode(code.replaceAll('%3D', '='))),
+            ),
+          )
+          as Map<String, dynamic>;
+  for (final module in build['Modules'] as List? ?? const []) {
+    if (module is! Map || module['Slot'] != craft['Slot']) continue;
+    final before = module['Engineering'];
+    final effect =
+        craftedEffect(craft) ??
+        (before is Map && before['BlueprintName'] == craft['BlueprintName']
+            ? before['ExperimentalEffect']
+            : null);
+    module['Item'] = craft['Module'] ?? module['Item'];
+    module['Engineering'] = {
+      for (final key in const [
+        'Engineer',
+        'EngineerID',
+        'BlueprintID',
+        'BlueprintName',
+        'Level',
+        'Quality',
+        'Modifiers',
+      ])
+        key: ?craft[key],
+      'ExperimentalEffect': ?effect,
+    };
+  }
+  return encodeShipBuild(build);
+}
