@@ -1,9 +1,9 @@
 import 'dart:convert' show jsonEncode, utf8;
 import 'dart:io' show Directory, File, FileMode;
 
-import 'package:edna/data/reported_blocks.dart';
 import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:edna/player_journal/journal_log_file.dart' show journalLines;
+import 'package:edna/player_journal/journal_state.dart' show JournalState;
 import 'package:edna/player_journal/player_journal_event_record_source.dart';
 import 'package:edna/status/game_state_recorder.dart';
 import 'package:edna/status/session_storage.dart';
@@ -85,103 +85,67 @@ void main() {
         row.values.single! as int,
     ],
   );
-  Object? block([final String name = 'missions']) => committed(
-    (db) => db
-        .select('SELECT json(json) FROM game_state WHERE block = ?', [name])
-        .firstOrNull
-        ?.values
-        .single,
-  );
 
-  /// A session which knows the missions [text] and has read [file] to [end].
-  JournalState state(
-    final File file,
-    final int end,
-    final String text, [
-    final List<BlockChange>? saved,
-  ]) => JournalState(
-    position: (path: file.path, end: end),
-    fid: 'F1',
-    at: DateTime.utc(2026, 12, 31, 10),
-    changes: [(name: 'missions', text: text, revision: 1, epoch: 1)],
-    onSaved: saved?.add,
-  );
+  /// A session which has read [file] to [end].
+  JournalState state(final File file, final int end) =>
+      JournalState(position: (path: file.path, end: end));
 
-  test(
-    'the importer goes just as far as the session, and saves both',
-    () async {
-      final read = _login() + _jump(1);
-      final file = log(10)..writeAsStringSync(read + _jump(2));
-      final saved = <BlockChange>[];
-      await store.importJournals(
-        journal,
-        live: () => state(file, read.length, '[1]', saved),
-      );
-      expect(position(), (file.uri.pathSegments.last, read.length));
-      expect(visits(), [1]);
-      expect(block(), '[1]');
-      expect(saved, hasLength(1));
+  test('the importer goes just as far as the session', () async {
+    final read = _login() + _jump(1);
+    final file = log(10)..writeAsStringSync(read + _jump(2));
+    await store.importJournals(journal, live: () => state(file, read.length));
+    expect(position(), (file.uri.pathSegments.last, read.length));
+    expect(visits(), [1]);
 
-      await store.importJournals(
-        journal,
-        live: () => state(file, file.lengthSync(), '[1,2]'),
-      );
-      expect(position()!.$2, file.lengthSync());
-      expect(visits(), [1, 2]);
-      expect(block(), '[1,2]');
-    },
-  );
+    await store.importJournals(
+      journal,
+      live: () => state(file, file.lengthSync()),
+    );
+    expect(position()!.$2, file.lengthSync());
+    expect(visits(), [1, 2]);
+  });
 
   test('neither is saved if one of them cannot be', () async {
     final file = log(10)..writeAsStringSync(_login() + _jump(1));
     final first = file.lengthSync();
-    await store.importJournals(journal, live: () => state(file, first, '[1]'));
+    await store.importJournals(journal, live: () => state(file, first));
     file.writeAsStringSync(_jump(2), mode: FileMode.append);
     committed(
       (db) => db.execute(
-        'CREATE TRIGGER broken BEFORE UPDATE ON game_state '
+        'CREATE TRIGGER broken BEFORE INSERT ON journal_read '
         "BEGIN SELECT RAISE(ABORT, 'disk full'); END",
       ),
     );
-    final saved = <BlockChange>[];
-    JournalState next() => state(file, file.lengthSync(), '[1,2]', saved);
+    JournalState next() => state(file, file.lengthSync());
     await store.importJournals(journal, live: next);
     expect(position()!.$2, first);
     expect(visits(), [1]);
-    expect(block(), '[1]');
-    expect(saved, isEmpty);
 
     // Once it can be, nothing is missing.
     committed((db) => db.execute('DROP TRIGGER broken'));
     await store.importJournals(journal, live: next);
     expect(position()!.$2, file.lengthSync());
     expect(visits(), [1, 2]);
-    expect(block(), '[1,2]');
-    expect(saved, hasLength(1));
   });
 
-  test(
-    'a session behind the position saves its state and leaves that',
-    () async {
-      final file = log(10)..writeAsStringSync(_login() + _jump(1) + _jump(2));
-      await store.importJournals(journal);
-      final before = position();
-      await store.importJournals(
-        journal,
-        live: () => state(file, _login().length, '[1]'),
-      );
-      expect(position(), before);
-      expect(visits(), [1, 2]);
-      expect(block(), '[1]');
-    },
-  );
+  test('a session behind the position leaves it', () async {
+    final file = log(10)..writeAsStringSync(_login() + _jump(1) + _jump(2));
+    await store.importJournals(journal);
+    final before = position();
+    await store.importJournals(
+      journal,
+      live: () => state(file, _login().length),
+    );
+    expect(position(), before);
+    expect(visits(), [1, 2]);
+  });
 
   test('a newer file waits until the session gets to it', () async {
     final old = log(10)..writeAsStringSync(_login() + _jump(1));
     final next = log(11)..writeAsStringSync(_login() + _jump(2));
     await store.importJournals(
       journal,
-      live: () => state(old, old.lengthSync(), '[1]'),
+      live: () => state(old, old.lengthSync()),
     );
     expect(visits(), [1]);
     expect(await store.lastFullRead(), isNull);
@@ -189,11 +153,10 @@ void main() {
     old.writeAsStringSync(_jump(3), mode: FileMode.append);
     await store.importJournals(
       journal,
-      live: () => state(next, next.lengthSync(), '[2]'),
+      live: () => state(next, next.lengthSync()),
     );
     expect(position(), (next.uri.pathSegments.last, next.lengthSync()));
     expect(visits(), unorderedEquals([1, 2, 3]));
-    expect(block(), '[2]');
     expect(await store.lastFullRead(), isNotNull);
   });
 
@@ -333,12 +296,11 @@ void main() {
     session.listenTo(source);
     recorder.start();
     await until(() => !session.isLoading);
-    await recorder.save();
+    await recorder.commit();
     expect(position()!.$2, file.lengthSync());
     expect(visits(), [1]);
     expect(missions(), [7]);
     expect(session.missions.map((m) => m.id), [7]);
-    expect(session.reported.changes, isEmpty);
 
     // On another pilot's ship the position goes on, too. Half a line does not
     // count.

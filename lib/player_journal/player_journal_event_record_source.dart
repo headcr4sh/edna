@@ -352,6 +352,63 @@ class LocalPlayerJournalEventRecordSource
     }
   }
 
+  /// The events of the last session of the game before the current file in
+  /// which a commander played, from their login on; empty if there is none.
+  /// Like [commanderEvents], without those of another pilot's ship.
+  Future<List<PlayerJournalEventRecord>> lastSession() async {
+    // Not those of the source: nobody is to take the old files for news.
+    final companions = companionFiles == null
+        ? null
+        : CompanionFiles(_playerJournalPath);
+    final files = await journal_log_file.journalLogFiles(
+      playerJournalPath: _playerJournalPath,
+    );
+    var session = <PlayerJournalEventRecord>[];
+    for (final name in files.reversed) {
+      if (name.file.path == activeFile) continue;
+      final part = <PlayerJournalEventRecord>[];
+      try {
+        final lines = name.file.openRead().transform(journalLines());
+        await for (final (line, end) in lines) {
+          if (await _record(line, end, name.file, companions)
+              case final record?) {
+            part.add(record);
+          }
+        }
+      } on FileSystemException {
+        continue;
+      }
+      session = [...part, ...session];
+      final goesOn = part.any(
+        (r) => r.event == 'Fileheader' && r.rawJson['part'] != 1,
+      );
+      if (goesOn) continue;
+      final played = _ofLastCommander(session);
+      if (played.isNotEmpty) return played;
+      // Left in the main menu.
+      session = [];
+    }
+    return _ofLastCommander(session);
+  }
+
+  static List<PlayerJournalEventRecord> _ofLastCommander(
+    final List<PlayerJournalEventRecord> session,
+  ) {
+    final crew = JournalTelepresence();
+    final events = <PlayerJournalEventRecord>[];
+    String? commander;
+    for (final record in session) {
+      final ignored = crew.ignores(record.rawJson);
+      if (record.rawJson['FID'] case final String fid
+          when fid.isNotEmpty && fid != commander) {
+        commander = fid;
+        events.clear();
+      }
+      if (commander != null && !ignored) events.add(record);
+    }
+    return events;
+  }
+
   static bool _endsSession(final PlayerJournalEventRecord record) =>
       record.event == PlayerJournalContinuedEventRecord.type ||
       record.event == PlayerJournalShutdownEventRecord.type;
@@ -361,8 +418,9 @@ class LocalPlayerJournalEventRecordSource
   Future<PlayerJournalEventRecord?> _record(
     final String line,
     final int end,
-    final File journalFile,
-  ) async {
+    final File journalFile, [
+    final CompanionFiles? companions,
+  ]) async {
     final record = PlayerJournalEventRecord.tryParse(line);
     if (record == null) {
       // Cut short by a crash, or garbled: skipped, and told once a file.
@@ -380,7 +438,7 @@ class LocalPlayerJournalEventRecordSource
     // reported once when it was parsed.
     if (!record.isKnown) return null;
     record.position = (path: journalFile.path, end: end);
-    await companionFiles?.attach(record);
+    await (companions ?? companionFiles)?.attach(record);
     return record;
   }
 

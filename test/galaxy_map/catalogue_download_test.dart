@@ -150,7 +150,6 @@ void main() {
       final seed = sqlite3.open(db.databaseFile.path);
       expect(seed.userVersion, VisitedSystems.schemaVersion);
       const newer = [
-        'game_state',
         'carrier_name',
         'colony_blueprint',
         'planned_demolition',

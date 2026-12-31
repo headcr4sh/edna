@@ -7,8 +7,7 @@ import 'package:edna/app_mode.dart' show EdnaAppMode;
 import 'package:edna/carrier/fleet_carrier_snapshot.dart';
 import 'package:edna/debug/app_log.dart' as app;
 import 'package:edna/data/remote_data.dart' show RemoteData;
-import 'package:edna/data/reported_blocks.dart'
-    show JournalState, ReportedBlocks, SavedBlock;
+import 'package:edna/player_journal/journal_state.dart' show JournalState;
 import 'package:edna/data/state_block.dart' show StateBlock;
 import 'package:edna/network/protocol.dart'
     show
@@ -1510,7 +1509,6 @@ class SessionStorage with ChangeNotifier {
   static Duration processCheckInterval = const Duration(seconds: 15);
 
   SessionStorage._internal() {
-    _watchBlocks();
     StateSections.instance.register(
       StateSection(
         name: 'gameSession',
@@ -1911,7 +1909,6 @@ class SessionStorage with ChangeNotifier {
     _isLoading = true;
     _isGameRunning = true;
     _anyEvent = false;
-    reported.reset();
     _reportedAt = null;
     _position = null;
     _unsaved.clear();
@@ -2129,7 +2126,6 @@ class SessionStorage with ChangeNotifier {
             event.event == 'NewCommander')) {
       _dropRestored();
     }
-    reported.onEvent(event.event);
     _reportedAt = event.timestamp;
     final conversion = screenshots.onJournalEvent(event, loading: _isLoading);
     // Sources which do not mark the end of the replay: the state is known
@@ -2210,9 +2206,6 @@ class SessionStorage with ChangeNotifier {
           surveyTracker.clear();
           _publish(_setSurvey, () => _setSurvey(surveyTracker.survey));
           _clearBodyPrediction();
-          // What was reported until now is of the other commander.
-          _runDeferred();
-          reported.reset();
           _store(event);
         }
         _fid = fid;
@@ -2482,16 +2475,8 @@ class SessionStorage with ChangeNotifier {
     } else {
       return false;
     }
-    _records.putIfAbsent(event.event, () {
-      final block = StateBlock<Object?>(null, (v) => v);
-      reported.watch('journal/${event.event}', block);
-      return block;
-    }).value = event.rawJson;
     return true;
   }
-
-  /// The records of [_store] as blocks, by event.
-  final Map<String, StateBlock<Object?>> _records = {};
 
   /// Until when the game told of the state shown, if that is over: the game
   /// does not run, or no commander is in it yet. `null` while it is live.
@@ -2504,56 +2489,50 @@ class SessionStorage with ChangeNotifier {
             (_isGameRunning ? null : _reportedAt);
   DateTime? _serverAsOf;
 
-  /// Whether the state shown is the one saved when the game last ran, see
+  /// Whether the state shown is the one of the game's last session, see
   /// [restore].
   bool get isRestored => _restoredAt != null;
   DateTime? _restoredAt;
 
-  /// Shows the state [saved] by `GameStateRecorder`, if the journal does not
-  /// tell of any commander: there is none, or the game was started and left
-  /// in its main menu. Until a commander is in the game.
+  /// Shows what [records], the last session of the game, tell of where the
+  /// commander is and what is there, if the journal read now does not tell of
+  /// any: there is none, or the game was started and left in its main menu.
+  /// Until a commander is in the game.
   ///
-  /// It goes past the trackers, which know of the journal only: nothing is
-  /// reported to other services or in the feed because of it.
-  void restore(final Map<String, SavedBlock> saved) {
-    if (_isLoading || hasCommander || saved.isEmpty) return;
-    _restoredAt = saved.values
-        .map((final b) => b.at)
-        .reduce((final a, final b) => a.isAfter(b) ? a : b);
-    PlayerJournalEventRecord? place;
-    for (final MapEntry(:key, :value) in saved.entries) {
-      if (key.startsWith('journal/')) {
-        final record = PlayerJournalEventRecord.fromJson(
-          (value.json! as Map).cast<String, dynamic>(),
-        );
+  /// The records are not events of this session: nothing is reported to other
+  /// services or in the feed because of them.
+  void restore(final List<PlayerJournalEventRecord> records) {
+    if (_isLoading || hasCommander || records.isEmpty) return;
+    _restoredAt = records.last.timestamp;
+    final log = JumpLog();
+    for (final record in records) {
+      try {
         _store(record);
-        if ((record is PlayerJournalLocationEventRecord ||
-                record is PlayerJournalFSDJumpEventRecord) &&
-            (place == null || record.timestamp.isAfter(place.timestamp))) {
-          place = record;
-        }
+        log.apply(record);
+        tracker.apply(record);
+        surveyTracker.apply(record.rawJson);
+        stationTracker.apply(record.rawJson, companion: record.companion);
+        miningTracker.apply(record.rawJson);
+      } on Object catch (error, stack) {
+        PlayerJournalEventRecord.warnOnce(
+          'session:${record.event}',
+          'Journal event "${record.event}" could not be taken into the '
+              'session: $error\n$stack',
+        );
       }
     }
-    if (place != null) {
-      _serverGalaxyPosition = JumpLog.systemOf(place.rawJson);
-      // The map of the system is made from what is stored of it.
-      tracker.apply(place);
-      surveyTracker.apply(place.rawJson);
-    }
-    for (final name in _restoredSections) {
-      if (saved[name] case final block?) {
-        StateSections.instance.apply(name, block.json);
-      }
-    }
-    reported.ignoreCurrent();
+    _serverGalaxyPosition = log.current;
+    _showRestored();
     trackerChanges.value++;
     jumpLogChanges.value++;
     notifyListeners();
   }
 
-  /// The saved blocks which are sections of the same name. The route is not
-  /// among them: the game keeps it in a file.
-  static const _restoredSections = ['station', 'survey', 'mining'];
+  void _showRestored() {
+    _setSurvey(surveyTracker.survey);
+    _setStation(stationTracker.state);
+    _setMining(miningTracker.session);
+  }
 
   /// A commander is in the game: from here on the journal tells everything.
   void _dropRestored() {
@@ -2562,16 +2541,10 @@ class SessionStorage with ChangeNotifier {
     _serverGalaxyPosition = null;
     tracker.clear();
     surveyTracker.clear();
-    for (final name in _restoredSections) {
-      StateSections.instance.apply(name, null);
-    }
-    reported.ignoreCurrent();
+    stationTracker.clear();
+    miningTracker.clear();
+    _showRestored();
   }
-
-  /// The blocks of the state which `GameStateRecorder` saves. Not among them
-  /// is what is kept elsewhere - the fleet, the carrier, the construction
-  /// sites, the bookmarks - or over with the session, like the wing.
-  final ReportedBlocks reported = ReportedBlocks();
 
   /// When the last event was written.
   DateTime? _reportedAt;
@@ -2615,22 +2588,7 @@ class SessionStorage with ChangeNotifier {
           recordsFrom: _unsavedFrom,
           onRead: _onSaved,
           fid: _fid,
-          at: _reportedAt,
-          changes: reported.changes,
-          onSaved: reported.saved,
         );
-
-  void _watchBlocks() => reported
-    // The file tells of the route, too: known without any event.
-    ..watch(
-      'route',
-      NavRouteService.instance.block,
-      events: const {'NavRoute', 'NavRouteClear'},
-      gated: false,
-    )
-    ..watch('station', _stationBlock)
-    ..watch('survey', _surveyBlock)
-    ..watch('mining', _miningBlock);
 
   void _clearRecords() {
     commander = null;

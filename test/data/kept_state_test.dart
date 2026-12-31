@@ -29,57 +29,25 @@ void main() {
     }
   }
 
-  test('each owner keeps its own entries, and can forget them', () async {
-    final a = store.kept('a')
-      ..write('x', {'n': 1})
-      ..write('y', [1, 2])
-      ..write('x', {'n': 2});
-    final b = store.kept('b')..write('x', 'other');
-    await a.written;
-    await b.written;
-    a.write('y', null);
-    expect(await a.read(), {
-      'x': {'n': 2},
+  /// What waits for its commander, by owner; `null` without the table.
+  List<Object?>? waiting() {
+    List<Object?>? keys;
+    raw((db) {
+      if (db.select("SELECT 1 FROM sqlite_master WHERE name = 'kept_state'")
+          case final found when found.isNotEmpty) {
+        keys = [
+          for (final row in db.select('SELECT key FROM kept_state')) row['key'],
+        ];
+      }
     });
-    expect(await store.kept('b').read(), {'x': 'other'});
-  });
-
-  test('what cannot be written goes with the next change', () async {
-    final kept = store.kept('a')..write('x', 1);
-    await kept.written;
-    raw(
-      (db) => db.execute(
-        'CREATE TRIGGER broken BEFORE INSERT ON kept_state '
-        "BEGIN SELECT RAISE(ABORT, 'disk full'); END",
-      ),
-    );
-    kept.write('y', 2);
-    await kept.written;
-    expect(await kept.read(), {'x': 1});
-    raw((db) => db.execute('DROP TRIGGER broken'));
-    kept.write('z', 3);
-    expect(await kept.read(), {'x': 1, 'y': 2, 'z': 3});
-  });
-
-  test('what could not be read is not replaced', () async {
-    final kept = store.kept('a')..write('x', 'all');
-    await kept.written;
-    raw((db) => db.execute('ALTER TABLE kept_state RENAME TO away'));
-    expect(await kept.read(), isEmpty);
-    raw((db) => db.execute('ALTER TABLE away RENAME TO kept_state'));
-    kept.write('x', 'less');
-    await kept.written;
-    expect(await kept.read(), {'x': 'all'});
-    kept.write('x', 'more');
-    expect(await kept.read(), {'x': 'more'});
-  });
+    return keys;
+  }
 
   test('the files of version 21 are taken over, and left alone', () async {
     await store.openPath();
     await store.close();
     raw(
       (db) => db
-        ..execute('DROP TABLE kept_state')
         ..execute("INSERT INTO system (address, name) VALUES (5, 'Ross 23')")
         ..execute("INSERT INTO commander (fid, name) VALUES ('F1', 'Jameson')")
         ..execute(
@@ -138,8 +106,7 @@ void main() {
       },
     });
     // A commander nobody knows yet: their log waits.
-    expect(await store.kept('codex').read(), contains('commander:Later'));
-    expect(await store.kept('factions').read(), isEmpty);
+    expect(waiting(), ['commander:Later']);
     expect(factions.existsSync(), isTrue);
 
     // All journals read again: what is gone from them stays.
@@ -155,7 +122,7 @@ void main() {
     store = open();
     await store.showPlayer();
     expect(shown!.codex.log.finds[7]!.name, 'Geyser');
-    expect(await store.kept('codex').read(), isEmpty);
+    expect(waiting(), isNull);
     raw((db) {
       expect(db.select('SELECT name FROM commander_codex').rows, [
         ['Fumarole'],
@@ -167,7 +134,8 @@ void main() {
 
   test('a damaged file is no reason to fail', () async {
     File('${dir.path}/faction_states.json').writeAsStringSync('{nope');
-    expect(await store.kept('factions').read(), isEmpty);
-    await store.openPath();
+    expect(await store.openPath(), isNotNull);
+    await store.close();
+    expect(waiting(), isNull);
   });
 }

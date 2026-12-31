@@ -10,13 +10,13 @@ final class NavRouteService {
   static final instance = NavRouteService._();
 
   final _route = ValueNotifier(const NavRoute());
-  final block = StateBlock(const NavRoute(), (v) => v.toJson());
+  final _block = StateBlock(const NavRoute(), (v) => v.toJson());
 
   ValueListenable<NavRoute> get route => _route;
 
   /// Publishes a new plot or progress along it. Returns whether it changed.
   bool publish(final NavRoute route) {
-    if (!block.update(route)) return false;
+    if (!_block.update(route)) return false;
     _route.value = route;
     return true;
   }

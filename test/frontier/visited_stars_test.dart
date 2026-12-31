@@ -103,7 +103,7 @@ void main() {
       await first.start();
       expect(first.requestedAt, clock);
       expect(first.canImport, isFalse);
-      expect(await store.kept('frontier').read(), isNotEmpty);
+      expect((await store.frontierRequest())?.requested, clock);
 
       // A restart: the request is taken up again once due.
       clock = clock.add(const Duration(minutes: 3));
@@ -118,7 +118,7 @@ void main() {
       expect(again.last?.fid, 'F42');
       expect(again.last?.systems, 3);
       expect(again.requestedAt, isNull);
-      expect(await store.kept('frontier').read(), isEmpty);
+      expect(await store.frontierRequest(), isNull);
 
       // Systems with a known position show, without visits.
       expect(

@@ -3,6 +3,7 @@ import 'dart:convert' show jsonDecode;
 import 'package:edna/player_state/player_state.dart';
 import 'package:edna/player_state/player_states.dart';
 import 'package:edna/player_state/state_table.dart';
+import 'package:edna/data/kept_state_store.dart' show KeptStateStore;
 import 'package:edna/player_state/state_table_store.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show Database, DatabaseExecutor;
@@ -46,6 +47,7 @@ abstract final class PlayerStateStore {
     final Database db,
     final PlayerStates players,
   ) async {
+    if (!await KeptStateStore.exists(db)) return;
     final kept = await db.rawQuery(
       'SELECT owner, key, json(json) AS json FROM kept_state '
       "WHERE owner IN ('codex', 'factions')",
@@ -102,6 +104,7 @@ abstract final class PlayerStateStore {
     for (final change in changes) {
       change.saved();
     }
+    await KeptStateStore.dropIfEmpty(db);
   }
 
   static final List<(StateTable, List<String>)> tables = [

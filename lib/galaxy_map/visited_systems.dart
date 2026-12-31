@@ -15,9 +15,11 @@ import 'package:edna/colonisation/construction_store.dart';
 import 'package:edna/colonisation/plan_store.dart';
 import 'package:edna/data/edna_database.dart' show EdnaDatabase;
 import 'package:edna/data/edna_database_native.dart' show EdnaDatabaseNative;
-import 'package:edna/data/reported_blocks.dart' show JournalState, SavedBlock;
+import 'package:edna/player_journal/journal_state.dart' show JournalState;
+import 'package:edna/player_journal/status.dart' show Status;
+import 'package:edna/player_state/state_table_store.dart' show StateTableStore;
+import 'package:edna/status/status_store.dart' show StatusStore;
 import 'package:edna/hostile/commander_db.dart' show CommanderDb;
-import 'package:edna/data/kept_state.dart' show KeptState;
 import 'package:edna/data/kept_state_store.dart';
 import 'package:edna/earnings/session_history_store.dart';
 import 'package:edna/frontier/capi_model.dart' show CapiCarrier;
@@ -47,7 +49,6 @@ import 'package:edna/player_journal/telepresence.dart';
 import 'package:edna/player_state/player_state_store.dart';
 import 'package:edna/player_state/player_state.dart';
 import 'package:edna/player_state/player_states.dart';
-import 'package:edna/status/game_state_store.dart';
 import 'package:edna/system_map/body_store.dart';
 import 'package:edna/system_map/scan_events.dart';
 import 'package:edna/system_map/scan_progress_store.dart';
@@ -140,7 +141,7 @@ class VisitedSystems {
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
   @visibleForTesting
-  static const schemaVersion = 30;
+  static const schemaVersion = 31;
 
   final File Function() _file;
   final bool _startup;
@@ -376,10 +377,8 @@ class VisitedSystems {
   /// [onBytes] snapshots the pending byte ranges for the startup display.
   /// Live updates skip this preflight and only report [progress] per file.
   ///
-  /// With [live] the journals are read just as far as the session has: what it
-  /// knows by then is saved in the transaction which moves the position there,
-  /// so the state of the game and the position never tell of different events.
-  /// Nothing is read while it returns `null`.
+  /// With [live] the journals are read just as far as the session has. Nothing
+  /// is read while it returns `null`.
   Future<int> importJournals(
     final Directory directory, {
     final JournalState? Function()? live,
@@ -524,23 +523,9 @@ class VisitedSystems {
     friendEvents.clear();
     var added = 0;
     StartupJournalWriter? startup;
-    var stateSaved = live == null || live.isSaved;
-    Future<T> writeFile<T>(
-      Future<T> Function(JournalWriter) write, {
-      final bool withState = false,
-    }) async {
+    Future<T> writeFile<T>(Future<T> Function(JournalWriter) write) async {
       if (!_startup) {
-        final saves = withState && !stateSaved;
-        final result = await db.transaction((txn) async {
-          final result = await write(JournalWriter.live(txn));
-          if (saves) await _writeState(txn, live!);
-          return result;
-        });
-        if (saves) {
-          stateSaved = true;
-          live!.changes.forEach(live.onSaved ?? (_) {});
-        }
-        return result;
+        return db.transaction((txn) => write(JournalWriter.live(txn)));
       }
       // Use the ordinary schema and cursor handling. Switch connections
       // only if there is actually a file to write, never in a transaction.
@@ -730,7 +715,7 @@ class VisitedSystems {
         if (read.more) more = true;
         // Music, chat and the like are no reason to write: the position goes on
         // with the next event which is kept.
-        final keep = !isActive || read.any || !stateSaved || !atCursor;
+        final keep = !isActive || read.any || !atCursor;
         if (keep && (!atCursor || read.end != offset)) {
           // The file is read outside the transaction. Only its changes and
           // the matching cursor are committed together.
@@ -831,7 +816,7 @@ class VisitedSystems {
             await txn.flush();
             final count = results.fold<int>(0, (sum, count) => sum + count);
             return (count, changedCells, changedScans);
-          }, withState: isActive);
+          });
           for (final changes in states) {
             changes.saved();
           }
@@ -861,10 +846,6 @@ class VisitedSystems {
           report(end - from);
           processed += end - from;
         }
-      }
-      // Nothing new to read, but what the session made of it may be.
-      if (readAll && !stateSaved) {
-        await writeFile((_) async {}, withState: true);
       }
       if (readAll && reachesNewest && fullReadStarted != null) {
         final states = <StateChanges>[];
@@ -1175,42 +1156,26 @@ class VisitedSystems {
     return changed;
   }
 
-  /// Saves what the game reported about the commander [fid] apart from the
-  /// journal files, see [GameStateStore]; for those see [importJournals].
-  Future<void> saveGameState(
-    final String fid,
-    final List<GameStateChanges> changes,
-  ) async {
+  /// Keeps [status] as the latest of the commander [fid].
+  Future<void> saveStatus(final String fid, final Status status) async {
     final db = await _database();
     if (db == null) throw StateError('Galaxy database could not be opened');
     await db.transaction((txn) async {
       await _addCommander(txn, fid);
-      await GameStateStore.write(txn, fid, changes);
+      final batch = txn.batch();
+      StatusStore.write(batch.execute, fid, status);
+      await batch.commit(noResult: true);
     });
   }
 
-  static Future<void> _writeState(
-    final Transaction txn,
-    final JournalState state,
-  ) async {
-    await _addCommander(txn, state.fid!);
-    await GameStateStore.write(txn, state.fid!, [
-      (at: state.at!, blocks: state.changes),
-    ]);
+  /// The latest status kept of the commander [fid].
+  Future<Status?> lastStatus(final String fid) async {
+    final db = await _database();
+    return db == null ? null : StatusStore.read(db, fid);
   }
-
-  /// What [owner] keeps between runs. Ask once: it writes one after the other.
-  KeptState kept(final String owner) => KeptStateStore(_database, owner);
 
   /// The commanders the player met; `null` if the database cannot be opened.
   Future<CommanderDb?> commanders() => CommanderDb.open(_database);
-
-  /// The state of the game last saved for the commander [fid], by block;
-  /// without one, for the commander who played last.
-  Future<Map<String, SavedBlock>> gameState([final String? fid]) async {
-    final db = await _database();
-    return db == null ? const {} : GameStateStore.read(db, fid);
-  }
 
   static Future<void> _addCommander(Transaction txn, String fid) => txn.execute(
     'INSERT INTO commander (fid) VALUES (?) ON CONFLICT DO NOTHING',
@@ -1292,6 +1257,42 @@ class VisitedSystems {
       newSystems: row['new_systems'] as int,
     );
   }
+
+  /// The request for that list which is under way.
+  Future<FrontierVisitRequest?> frontierRequest() async {
+    final db = await _database();
+    final row = (await db?.query('frontier_visit_request'))?.firstOrNull;
+    if (row == null) return null;
+    return (
+      requested: DateTime.fromMillisecondsSinceEpoch(
+        row['requested_at']! as int,
+      ),
+      checked: switch (row['checked_at']) {
+        final int at => DateTime.fromMillisecondsSinceEpoch(at),
+        _ => null,
+      },
+    );
+  }
+
+  /// Keeps [request], so that it goes on after a restart; `null` forgets it.
+  Future<void> keepFrontierRequest(final FrontierVisitRequest? request) async {
+    if (await _database() case final db?) {
+      await _writeFrontierRequest(db, request);
+    }
+  }
+
+  static Future<void> _writeFrontierRequest(
+    final Database db,
+    final FrontierVisitRequest? request,
+  ) => request == null
+      ? db.execute('DELETE FROM frontier_visit_request')
+      : db.execute(
+          'INSERT OR REPLACE INTO frontier_visit_request VALUES (1, ?, ?)',
+          [
+            request.requested.millisecondsSinceEpoch,
+            request.checked?.millisecondsSinceEpoch,
+          ],
+        );
 
   static Future<Set<int>> _storeScans(
     final JournalWriter txn,
@@ -1947,7 +1948,6 @@ class VisitedSystems {
             }
             if (from < 20) await PlanStore.create(db);
             if (from < 19) await StationStore.createCarrierNames(db);
-            if (from < 21) await GameStateStore.create(db);
             if (from < 29) {
               await PlayerStateStore.create(db);
               await SessionHistoryStore.create(db);
@@ -1964,12 +1964,18 @@ class VisitedSystems {
               await ConstructionStore.takeSnapshots(db, identify: from < 20);
             }
             if (from < 22) {
-              await KeptStateStore.create(db);
               await KeptStateStore.takeFiles(db, _file().parent);
             }
             if (from < 29) {
               await CommanderDb.create(db);
               await CommanderDb.takeFile(db, _file().parent);
+            }
+            if (from < 31) {
+              await StateTableStore.create(db, StatusStore.table);
+              await StatusStore.takeGameState(db);
+              await _createFrontierRequest(db);
+              await _takeFrontierRequest(db);
+              await KeptStateStore.dropIfEmpty(db);
             }
           },
           onOpen: (db) async {
@@ -2012,8 +2018,6 @@ class VisitedSystems {
       'edsm_catalogue',
       'spansh_catalogue',
       'spansh_resume',
-      'game_state',
-      'kept_state',
       ...CommanderDb.tables,
       for (final (table, _) in PlayerStateStore.tables.reversed) table.name,
       'player_state',
@@ -2097,16 +2101,16 @@ class VisitedSystems {
     await StationStore.createCarrierNames(db);
     await ConstructionStore.create(db);
     await PlanStore.create(db);
-    await GameStateStore.create(db);
+    await StateTableStore.create(db, StatusStore.table);
     await PlayerStateStore.create(db);
     await SessionHistoryStore.create(db);
-    await KeptStateStore.create(db);
     await CommanderDb.create(db);
     await ScanProgressStore.create(db);
     await ResStore.create(db);
     await FleetCarrierStore.create(db);
     await _createSpanshTables(db);
     await _createFrontierVisitTables(db);
+    await _createFrontierRequest(db);
   }
 
   /// The systems the game's `VisitedStarsCache.dat` lists, as the Frontier
@@ -2125,6 +2129,31 @@ class VisitedSystems {
       'REFERENCES commander(fid), at INTEGER NOT NULL, systems INTEGER NOT NULL, '
       'new_systems INTEGER NOT NULL)',
     );
+  }
+
+  /// The list asked for at Frontier, while it has not been handed out.
+  static Future<void> _createFrontierRequest(final Database db) => db.execute(
+    'CREATE TABLE IF NOT EXISTS frontier_visit_request (id INTEGER PRIMARY '
+    'KEY CHECK (id = 1), requested_at INTEGER NOT NULL, checked_at INTEGER)',
+  );
+
+  static Future<void> _takeFrontierRequest(final Database db) async {
+    if (!await KeptStateStore.exists(db)) return;
+    final row = (await db.rawQuery(
+      "SELECT json(json) AS json FROM kept_state WHERE owner = 'frontier'",
+    )).firstOrNull;
+    if (row != null) {
+      final json = jsonDecode(row['json']! as String);
+      if (json case {'requestedAt': final String requested}) {
+        if (DateTime.tryParse(requested) case final at?) {
+          await _writeFrontierRequest(db, (
+            requested: at,
+            checked: DateTime.tryParse('${json['checkedAt']}'),
+          ));
+        }
+      }
+      await db.execute("DELETE FROM kept_state WHERE owner = 'frontier'");
+    }
   }
 
   // Some development builds already wrote Spansh state under v5. Keep it
@@ -2146,6 +2175,10 @@ class VisitedSystems {
 
 JournalLogFileName? _cursorFile(final Map<String, Object?>? row) =>
     row == null ? null : JournalLogFileName.of(File(row['file'] as String));
+
+/// When Frontier was asked for the list of visited systems, and when last
+/// whether it is ready.
+typedef FrontierVisitRequest = ({DateTime requested, DateTime? checked});
 
 /// An import of Frontier's list of visited systems: how many it listed and
 /// how many of them the journal had no arrival in.

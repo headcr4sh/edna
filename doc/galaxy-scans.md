@@ -19,7 +19,7 @@ The three personal tables refer to `commander.fid`: the Frontier ID the game's s
 
 ## Import and recovery
 
-`VisitedSystems.importJournals` processes complete lines in chronological file and part order. Each file's changes and byte offset commit in one transaction. Notifications carry the affected system addresses after the commit. During normal play, the importer reads just the tail of the file the session is following, and no further than the session has (`JournalState`): every event carries the byte offset where its line ends. What the session made of the journal up to there is saved in `game_state` in the transaction which moves the position, so after a crash or a failed write neither is ahead of the other. The import at the start, reading every journal again and the refresh of the fleet carrier read to the end of the newest file without a session; its state follows with the next change.
+`VisitedSystems.importJournals` processes complete lines in chronological file and part order. Each file's changes and byte offset commit in one transaction. Notifications carry the affected system addresses after the commit. During normal play, the importer reads just the tail of the file the session is following, and no further than the session has (`JournalState`): every event carries the byte offset where its line ends. What the events say about the commander is saved in the same transaction, and shown after it: neither the position nor the state is ever ahead of the other, also after a crash or a failed write. The import at the start, reading every journal again and the refresh of the fleet carrier read to the end of the newest file without a session.
 
 Upgrading from versions earlier than 5 drops the local catalogue and its EDSM import status, visits, journal cursors, commander and fleet snapshots, scans and survey progress. Keep the original journal files. The server rebuilds these records from the available journals on startup. History from missing files cannot be recovered this way. Subsequent starts resume at the saved offset.
 
@@ -39,9 +39,21 @@ Version 13 adds `station_edit` for local station corrections without resetting t
 
 Version 12 makes `market_id` the sole primary key of `station` and clears the journal cursor. The next startup replays the available journals.
 
-Version 21 adds `game_state`: what the game last said about each commander, a row for every block (`ship`, `cargo`, `missions`, `status`, `journal/Location`, ...) with its JSON in SQLite's binary form, the time the game wrote it and a revision which counts the changes. `GameStateRecorder` sees to it at most once a second, and every live import of the journal saves the blocks which come from it, see [Import and recovery](#import-and-recovery); `status` comes from `Status.json` and is written on its own. A block the current journal does not mention keeps what was saved, and so does the status while the game is in its main menu or has ended. After a start it is read back if the newest journal tells of no commander - the game was started and left in its main menu, or there is no journal - and shown until a commander is in the game (`SessionStorage.restore`); the header of the navigation says of when it is. Trackers, uploads and the feed never see it.
+## The commander's state
 
-Version 22 adds `kept_state`: what the journal alone cannot rebuild, as JSON entries by owner and key - the states of the factions of a system at the last visit (`factions`), the codex log of each commander and how far the journals are read for it (`codex`), and a request for the visited systems under way at Frontier (`frontier`). The upgrade takes over `faction_states.json` and `codex_log.json` and leaves the files alone. A store gets its entries from `VisitedSystems.kept`. Outside the databases stay the bookmarks (`bookmarks.json`, read and written by `BookmarkStore` only), the preferences, and `client-versions.json`, which has to say whether this version may run before any database is opened.
+Everything the game tells about a commander - credits, ranks, ship, cargo, materials, missions, fleet, vouchers, earnings - has tables of its own, keyed by the Frontier ID and written with the journal position, see [Import and recovery](#import-and-recovery). `PlayerState` lists its parts and their tables (`StateTable`), `PlayerStateStore` reads and writes them. Only the rows of parts which changed are written. Versions 23 to 29 added them step by step in place of JSON; an upgrade from before 29 reads all journals again once to fill them. What the journals no longer tell stays: older fleets, carriers, construction sites, codex logs and faction visits are taken over from their JSON first. `game_session` and `credit_transaction` keep the past sessions and their payments.
+
+Version 30 makes the Frontier ID the key of `commander`. Version 31 drops `game_state` and `kept_state`:
+
+- `commander_status` has the latest `Status.json` of each commander, written at most once a second and only if it says something else. The one of the main menu says nothing and is left out.
+- `frontier_visit_request` has the request for the visited systems under way at Frontier.
+- `kept_state` stays only while the codex log of a commander the journal has not told of yet waits in it.
+
+If the newest journal tells of no commander - the game was started and left in its main menu - the tables above show the one who played last. Where they were, the services of the station, the survey and the mining session are read from the log files of the last session with a commander (`LocalPlayerJournalEventRecordSource.lastSession`) and shown until a commander is in the game (`SessionStorage.restore`); the header of the navigation says of when that is. Uploads and the feed never see these events. Without the log files only the tables are shown.
+
+Outside the databases stay the bookmarks (`bookmarks.json`, read and written by `BookmarkStore` only), the preferences, and `client-versions.json`, which has to say whether this version may run before any database is opened.
+
+## Finding stations
 
 Docking events, docked locations and settlement approaches can identify a market directly. A `SupercruiseDestinationDrop` with a MarketID followed by a matching `SupercruiseExit` at a star or planet can also identify an orbital installation. An exit at a station body alone could be a mobile megaship. It can supply a body ID to a confirmed market. Construction depots are temporary.
 

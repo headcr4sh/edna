@@ -78,6 +78,11 @@ void main() {
         DELETE FROM planned_facility WHERE id = 9;
         -- Of nobody: nothing in the way of the upgrade.
         INSERT INTO colony_slots VALUES (99, 10, 1, 1, 1);
+        INSERT INTO game_state VALUES
+          (3, 'status', '{"Flags":8,"Pips":[4,4,4]}', 1767175200000, 2),
+          (3, 'mining', '{}', 1767175200000, 1);
+        INSERT INTO kept_state VALUES ('frontier', 'visitedStars',
+          '{"requestedAt":"2026-12-21T12:00:00.000","checkedAt":null}');
         PRAGMA user_version = 22;
       ''');
     old.close();
@@ -115,6 +120,17 @@ void main() {
       ],
     );
     expect(rows('SELECT * FROM colony_slots'), isEmpty);
+    expect(
+      rows(
+        'SELECT commander_id, at, flags, pips_weapons FROM commander_status',
+      ),
+      [
+        ['F30', '2025-12-31T10:00:00.000Z', 8, 4],
+      ],
+    );
+    expect(rows('SELECT * FROM frontier_visit_request'), [
+      [1, DateTime(2026, 12, 21, 12).millisecondsSinceEpoch, null],
+    ]);
     expect(rows('PRAGMA foreign_key_check'), isEmpty);
     // Still says that the catalogue came from EDSM.
     final now = schema(db)..remove('edsm_catalogue');

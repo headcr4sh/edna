@@ -12,7 +12,7 @@ import 'package:edna/app_mode.dart' show EdnaAppMode;
 import 'package:edna/cargo/cargo_service.dart' show CargoService;
 import 'package:edna/chat/commander_info.dart' show CommanderDirectory;
 import 'package:edna/data/remote_data.dart' show RemoteData;
-import 'package:edna/data/reported_blocks.dart' show JournalState;
+import 'package:edna/player_journal/journal_state.dart' show JournalState;
 import 'package:edna/edsm/edsm_api.dart' show EdsmApi, EdsmBodies, EdsmStation;
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
 import 'package:edna/galaxy_map/galaxy_service.dart' show GalaxyService;

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show jsonEncode;
 import 'dart:io';
 
 import 'package:edna/galaxy_map/visited_systems.dart';
@@ -8,7 +9,6 @@ import 'package:edna/player_journal/status.dart';
 import 'package:edna/status/game_state_recorder.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqlite3/sqlite3.dart' show sqlite3;
 
 class _Source extends PlayerJournalEventRecordSource {
   final events = StreamController<PlayerJournalEventRecord>();
@@ -74,66 +74,6 @@ void main() {
     ..add('Commander', {'FID': fid, 'Name': 'Jameson'})
     ..add('LoadGame', {'FID': fid, 'Commander': 'Jameson', 'Credits': 10});
 
-  test('saves what the journal says, once per change, as JSONB', () async {
-    final source = await play((s) {
-      login(s);
-      s.add('MiningRefined', _platinum);
-    });
-    await recorder.save();
-    var saved = await store.gameState('F1');
-    expect(saved['mining']!.at, DateTime.utc(2026, 12, 31, 10));
-    expect(saved['journal/Commander']!.json, containsPair('Name', 'Jameson'));
-    expect(saved.keys, isNot(contains('ship')), reason: 'no Loadout');
-
-    expect(saved['mining']!.revision, 1);
-
-    source.add('MiningRefined', _platinum);
-    await pumpEventQueue();
-    await recorder.save();
-    expect((await store.gameState('F1'))['mining']!.revision, 2);
-    // Nothing new is no change.
-    await recorder.save();
-    expect((await store.gameState('F1'))['mining']!.revision, 2);
-
-    if (sqlite3.version.versionNumber >= 3045000) {
-      await store.close();
-      final raw = sqlite3.open('${dir.path}/galaxy.db');
-      expect(
-        raw.select('SELECT DISTINCT typeof(json) AS t FROM game_state').rows,
-        [
-          ['blob'],
-        ],
-      );
-      raw.close();
-    }
-  });
-
-  test('does not save the state of one commander for another', () async {
-    final source = await play((s) {
-      login(s);
-      s.add('MiningRefined', _platinum);
-    });
-    await recorder.save();
-    login(source, 'F2');
-    await pumpEventQueue();
-    await recorder.save();
-    final other = await store.gameState('F2');
-    expect(other['journal/Commander']!.json, containsPair('FID', 'F2'));
-    expect('${other['mining']?.json}', isNot(contains('latinum')));
-    expect(await store.gameState('F1'), contains('mining'));
-  });
-
-  test('nor if both are in the journal read at the start', () async {
-    await play((s) {
-      login(s);
-      s.add('MiningRefined', _platinum);
-      login(s, 'F2');
-    });
-    await recorder.save();
-    final saved = await store.gameState('F2');
-    expect('${saved['mining']?.json}', isNot(contains('latinum')));
-  });
-
   test('saves the status, but not the one of the main menu', () async {
     Status at(final int second, final Map<String, Object?> fields) =>
         Status.fromJson({
@@ -147,9 +87,9 @@ void main() {
     });
     await play(login);
     await recorder.save();
-    var saved = (await store.gameState('F1'))['status']!;
-    expect(saved.at, DateTime.utc(2026, 12, 31, 10, 0, 1));
-    expect(Status.fromJson((saved.json! as Map).cast()).fuelMain, 8);
+    var saved = (await store.lastStatus('F1'))!;
+    expect(saved.timestamp, DateTime.utc(2026, 12, 31, 10, 0, 1));
+    expect(saved.fuelMain, 8);
 
     // Written again, saying the same.
     status = at(2, {
@@ -159,94 +99,155 @@ void main() {
     await recorder.save();
     status = at(3, {'Flags': 0});
     await recorder.save();
-    saved = (await store.gameState('F1'))['status']!;
-    expect(saved.revision, 1);
-    expect(saved.json, containsPair('Flags', 16777240));
+    saved = (await store.lastStatus('F1'))!;
+    expect(saved.timestamp.second, 1, reason: 'not written again');
+    expect(saved.flags, 16777240);
   });
 
-  const location = {
-    'StarSystem': 'Leesti',
-    'SystemAddress': 5,
-    'StarPos': [1.0, 2.0, 3.0],
-  };
+  test('every field of the status comes back', () async {
+    const json = {
+      'Flags': 3,
+      'Flags2': 4,
+      'GuiFocus': 5,
+      'Pips': [2, 8, 0],
+      'FireGroup': 1,
+      'Fuel': {'FuelMain': 8.5, 'FuelReservoir': 0.25},
+      'Cargo': 12.0,
+      'LegalState': 'Clean',
+      'Balance': 99000000000,
+      'Destination': {'System': 10477373803, 'Body': 3, 'Name': 'Earth'},
+      'Latitude': 1.5,
+      'Longitude': -2.5,
+      'Altitude': 300.0,
+      'Heading': 90.0,
+      'BodyName': 'Earth',
+      'PlanetRadius': 6371000.0,
+      'Oxygen': 1.0,
+      'Health': 0.5,
+      'Temperature': 290.0,
+      'SelectedWeapon': r'$humanoid_fists_name;',
+      'Gravity': 1.0,
+    };
+    // A field the game adds needs a column, too.
+    expect(json.keys, containsAll(Status.extraKeys));
+    await store.saveStatus('F1', Status.fromJson({...json}));
+    expect((await store.lastStatus('F1'))!.toJson(), json);
+    expect(await store.lastStatus('F2'), isNull);
+  });
 
-  /// A session of the game, saved, and E.D.N.A. closed after it.
-  Future<void> playedBefore() async {
-    status = Status.fromServer(
-      online: true,
-      flags: 0x04000000,
-      flags2: 0,
-      guiFocus: 0,
+  String line(
+    final String event, [
+    final Map<String, Object?> fields = const {},
+  ]) =>
+      '${jsonEncode({'timestamp': '2026-12-31T10:00:00Z', 'event': event, ...fields})}\n';
+  String commander(final String fid) =>
+      line('Commander', {'FID': fid, 'Name': 'Jameson'}) +
+      line('LoadGame', {'FID': fid, 'Commander': 'Jameson', 'Credits': 10});
+  String location(final String name, final int address) => line('Location', {
+    'StarSystem': name,
+    'SystemAddress': address,
+    'StarPos': [1.0, 2.0, 3.0],
+  });
+  final refined = line('MiningRefined', _platinum);
+  final menu =
+      line('Fileheader', {'part': 1}) +
+      line('Music', {'MusicTrack': 'MainMenu'});
+
+  File log(final int hour, [final int part = 1]) =>
+      File('${dir.path}/Journal.2026-12-31T${hour}0000.0$part.log');
+
+  /// Follows the journal files as the app does.
+  Future<LocalPlayerJournalEventRecordSource> follow() async {
+    final source = LocalPlayerJournalEventRecordSource(
+      dir,
+      pollInterval: const Duration(milliseconds: 10),
+      readCompanionFiles: false,
     );
-    await play((s) {
-      login(s);
-      s
-        ..add('Location', location)
-        ..add('MiningRefined', _platinum);
-    });
-    await recorder.save();
-    recorder.stop();
-    session.clear();
-    status = null;
-    expect(session.cmdr, isNull);
+    recorder.start();
+    session.listenTo(source);
+    return source;
   }
 
-  Future<void> untilRestored() async {
-    for (var i = 0; i < 50 && !session.isRestored; i++) {
+  Future<void> until(final bool Function() done) async {
+    for (var i = 0; i < 250 && !done(); i++) {
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
+    expect(done(), isTrue);
   }
 
-  test('a game left in its main menu shows the last state, until a commander '
+  test('a game left in its main menu shows its last session, until a commander '
       'is in it', () async {
-    await playedBefore();
-    final feed = session.feed.length;
-    final source = await play(
-      (s) => s.add('Music', {'MusicTrack': 'MainMenu'}),
+    await store.saveStatus(
+      'F1',
+      Status.fromServer(
+        online: true,
+        flags: 0x04000000,
+        flags2: 0,
+        guiFocus: 0,
+      ),
     );
-    await untilRestored();
-    expect(session.isRestored, isTrue);
+    log(10).writeAsStringSync(
+      line('Fileheader', {'part': 1}) +
+          commander('F2') +
+          location('Diso', 4) +
+          commander('F1') +
+          location('Lave', 6) +
+          refined,
+    );
+    // It went on in another file, from where the captain's ship was no news.
+    log(10, 2).writeAsStringSync(
+      line('Fileheader', {'part': 2}) +
+          location('Leesti', 5) +
+          line('JoinACrew', {'Captain': 'Other', 'Telepresence': true}) +
+          location('Sol', 7) +
+          line('QuitACrew', {'Captain': 'Other'}) +
+          line('Shutdown'),
+    );
+    // Since then the game was only looked at.
+    log(11).writeAsStringSync(menu + line('Shutdown'));
+    final file = log(12)..writeAsStringSync(menu);
+    final feed = session.feed.length;
+    await follow();
+    await until(() => session.isRestored && restored != null);
     expect(session.asOf, DateTime.utc(2026, 12, 31, 10));
     expect(session.commander?.name, 'Jameson');
+    expect(session.cmdr?.fid, 'F1');
     expect(session.mining.totalRefined, 1);
     expect(session.currentGalaxySystem?.name, 'Leesti');
     expect(session.tracker.systemName, 'Leesti');
     expect(restored?.flags, 0x04000000);
-    expect(restored?.online, isFalse);
     // Nobody but the pages hears of it.
     expect(session.jumpLog.current, isNull);
     expect(session.hasActiveCommander, isFalse);
     expect(session.feed, hasLength(feed));
-    expect(session.reported.changes, isEmpty);
 
-    // Another commander: nothing of the first one stays, or is saved as theirs.
-    login(source, 'F2');
-    await pumpEventQueue();
+    // Another commander: nothing of the first one stays.
+    file.writeAsStringSync(commander('F2'), mode: FileMode.append);
+    await until(() => session.cmdr?.fid == 'F2');
     expect(session.isRestored, isFalse);
     expect(session.asOf, isNull);
-    expect(session.cmdr?.fid, 'F2');
     expect(session.mining.isEmpty, isTrue);
     expect(session.currentGalaxySystem, isNull);
-    await recorder.save();
-    expect(await store.gameState('F2'), isNot(contains('mining')));
-    expect(await store.gameState('F2'), isNot(contains('mining')));
-    expect(await store.gameState('F1'), contains('mining'));
   });
 
   test('a journal which tells of a commander is shown as it is', () async {
-    await playedBefore();
-    final source = await play(login);
+    log(10).writeAsStringSync(commander('F1') + refined);
+    final file = log(11)..writeAsStringSync(commander('F1'));
+    await follow();
+    await until(() => !session.isLoading);
     await Future<void>.delayed(const Duration(milliseconds: 100));
     expect(session.isRestored, isFalse);
     expect(session.mining.isEmpty, isTrue);
     expect(session.asOf, isNull);
-    source.add('Shutdown');
-    await pumpEventQueue();
+    file.writeAsStringSync(line('Shutdown'), mode: FileMode.append);
+    await until(() => !session.isGameRunning);
     expect(session.asOf, DateTime.utc(2026, 12, 31, 10));
   });
 
-  test('nothing saved yet, nothing shown', () async {
-    await play((s) => s.add('Music', {'MusicTrack': 'MainMenu'}));
+  test('no session before, nothing shown', () async {
+    log(10).writeAsStringSync(menu);
+    await follow();
+    await until(() => !session.isLoading);
     await Future<void>.delayed(const Duration(milliseconds: 100));
     expect(session.isRestored, isFalse);
     expect(restored, isNull);

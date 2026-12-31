@@ -2,7 +2,6 @@ import 'dart:async' show Timer, unawaited;
 import 'dart:typed_data' show ByteData, Endian, Uint8List;
 
 import 'package:archive/archive.dart' show ZipDecoder;
-import 'package:edna/data/kept_state.dart' show KeptState;
 import 'package:edna/frontier/capi.dart';
 import 'package:edna/frontier/capi_service.dart' show CapiService;
 import 'package:edna/galaxy_map/galaxy_service.dart' show GalaxyService;
@@ -98,10 +97,6 @@ class FrontierVisitedStars with ChangeNotifier {
   final CompanionApi api;
   final VisitedSystems store;
 
-  /// When the list was asked for, as [_request]: a request under way is taken
-  /// up again after a restart.
-  late final KeptState _kept = store.kept('frontier');
-  static const _request = 'visitedStars';
   final DateTime Function() now;
 
   /// The newest import, `null` before the first one.
@@ -133,10 +128,9 @@ class FrontierVisitedStars with ChangeNotifier {
     if (_loaded) return;
     _loaded = true;
     last = await store.lastFrontierVisits();
-    if ((await _kept.read())[_request] case final Map<Object?, Object?> json) {
-      requestedAt = DateTime.tryParse('${json['requestedAt']}');
-      checkedAt = DateTime.tryParse('${json['checkedAt']}');
-    }
+    final request = await store.frontierRequest();
+    requestedAt = request?.requested;
+    checkedAt = request?.checked;
     notifyListeners();
     if (requestedAt != null) _schedule();
   }
@@ -209,16 +203,7 @@ class FrontierVisitedStars with ChangeNotifier {
     await _save();
   }
 
-  Future<void> _save() {
-    _kept.write(
-      _request,
-      requestedAt == null
-          ? null
-          : {
-              'requestedAt': requestedAt!.toIso8601String(),
-              'checkedAt': checkedAt?.toIso8601String(),
-            },
-    );
-    return _kept.written;
-  }
+  Future<void> _save() => store.keepFrontierRequest(
+    requestedAt == null ? null : (requested: requestedAt!, checked: checkedAt),
+  );
 }
