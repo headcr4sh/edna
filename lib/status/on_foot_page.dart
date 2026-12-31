@@ -1,3 +1,4 @@
+import 'package:edna/commander/equipment_view.dart' show SuitsView;
 import 'package:material_ui/material_ui.dart';
 import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/player_journal/player_journal.dart';
@@ -18,7 +19,7 @@ class OnFootPage extends StatelessWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: SessionBuilder(
-        shows: (s) => [s.isLoading, s.commanderName, s.place],
+        shows: (s) => [s.isLoading, s.commanderName, s.place, s.equipment],
         also: journal,
         builder: (final context, session) {
           if (session.isLoading) {
@@ -185,6 +186,8 @@ class OnFootPage extends StatelessWidget {
                   ),
                 ],
               ),
+              const SizedBox(height: 16),
+              SuitsView(session.equipment),
             ],
           );
         },

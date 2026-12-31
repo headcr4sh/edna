@@ -183,6 +183,40 @@ List<Map<String, dynamic>> playerJournal([final String fid = 'F1']) {
         },
       ],
     }),
+    event('BuySuit', {
+      'Name': 'UtilitySuit_Class1',
+      'Name_Localised': r'$UtilitySuit_Class1_Name;',
+      'SuitID': 1700000000000001,
+      'SuitMods': ['suit_nightvision', 'suit_quieterfootsteps'],
+    }),
+    event('SuitLoadout', {
+      'SuitID': 1700000000000002,
+      'SuitName': 'tacticalsuit_class3',
+      'SuitMods': <Object?>[],
+      'LoadoutID': 4293000003,
+      'LoadoutName': 'Fight',
+      'Modules': [
+        {
+          'SlotName': 'PrimaryWeapon1',
+          'SuitModuleID': 1700000000000003,
+          'ModuleName': 'wpn_m_sniper_plasma_charged',
+          'ModuleName_Localised': 'Manticore Executioner',
+          'Class': 2,
+          'WeaponMods': ['weapon_scope'],
+        },
+      ],
+    }),
+    event('CrewHire', {
+      'Name': 'Ada Byron',
+      'CrewID': 257533440,
+      'Faction': 'Mother Gaia',
+      'CombatRank': 3,
+    }),
+    event('CrewAssign', {
+      'Name': 'Ada Byron',
+      'CrewID': 257533440,
+      'Role': 'Active',
+    }),
     event('MissionAccepted', {
       'MissionID': 6,
       'Name': 'Mission_Delivery',

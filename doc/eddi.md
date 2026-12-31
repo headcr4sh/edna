@@ -1,4 +1,4 @@
-# EDDI (landing pad layout)
+# EDDI (landing pad layout, suit and weapon modifications)
 
 [EDDI](https://github.com/EDCD/EDDI), the voice companion of the EDCD
 organization EDDI development team, tells commanders where their landing
@@ -30,6 +30,14 @@ number is shown.
   a field retain their size ratio within the available space. In the diagram,
   pads 7 and 22 are in the middle ring. EDDI's spoken guidance places both in
   the far band.
+
+## Modifications of suits and weapons
+
+The journal names them by symbols such as `suit_improvedradar`. Their names in
+`lib/commander/equipment_view.dart`, and the German ones, are those of EDDI's
+`DataDefinitions/SuitMod.cs`, `HandWeaponMod.cs` and `Properties/*.resx`, read
+on 2026-12-31. They are shown in the pilot dossier and on the page for being on
+foot. A symbol missing there is shown as it is.
 
 ## Licence and credit
 

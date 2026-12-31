@@ -87,6 +87,7 @@ import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/cargo/cargo_model.dart'
     show CargoHold, CargoItem, OpenedMarket;
 import 'package:edna/frontier/capi_model.dart' show CapiState;
+import 'package:edna/commander/equipment.dart';
 import 'package:edna/commander/statistics_tracker.dart';
 import 'package:edna/commander/commander.dart' show Commander;
 import 'package:edna/galaxy_map/galaxy_model.dart'
@@ -200,6 +201,15 @@ class SessionStorage with ChangeNotifier {
     trackerChanges.value++;
   }
 
+  /// The suits, weapons and hired pilots; from the server on clients.
+  Equipment get equipment => _equipmentBlock.value;
+  final _equipmentBlock = StateBlock<Equipment>(
+    const Equipment(),
+    (v) => v.toJson(),
+  );
+
+  void _setEquipment(final Equipment value) => _equipmentBlock.update(value);
+
   /// The career statistics of the commander; from the server on clients.
   CareerStatistics? get careerStatistics => _statisticsBlock.value;
   final _statisticsBlock = StateBlock<CareerStatistics?>(null, (v) => v);
@@ -267,6 +277,8 @@ class SessionStorage with ChangeNotifier {
           );
         case PlayerPart.locker:
           _publish(_setLocker, () => _setLocker(_player.locker.state));
+        case PlayerPart.equipment:
+          _publish(_setEquipment, () => _setEquipment(_player.equipment.state));
         case PlayerPart.missions:
           _publish(_setMissions, () {
             _setMissions(_player.missions.missions);
@@ -318,6 +330,7 @@ class SessionStorage with ChangeNotifier {
     _setShip(null);
     _setShipMaterials(const []);
     _setLocker(const LockerState());
+    _setEquipment(const Equipment());
     _setMissions(const []);
     _setExploration(const ExplorationState());
     _setCrime(const CrimeSheet());
@@ -1616,6 +1629,13 @@ class SessionStorage with ChangeNotifier {
         name: 'place',
         produce: () => _placeBlock.json,
         apply: (json) => _setPlace(Place.tryFromJson(json)),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
+        name: 'equipment',
+        produce: () => equipment.isEmpty ? null : _equipmentBlock.json,
+        apply: (json) => _setEquipment(Equipment.tryFromJson(json)),
       ),
     );
     StateSections.instance.register(

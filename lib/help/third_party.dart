@@ -340,7 +340,8 @@ const List<ThirdPartyCredit> bundledAssets = [
     url: 'https://elite-dangerous.fandom.com/wiki/Docking',
   ),
   ThirdPartyCredit(
-    name: 'EDDI (where the landing pads of a station are)',
+    name:
+        'EDDI (where the landing pads of a station are, names of suit and weapon modifications)',
     author: 'The EDCD organization EDDI development team',
     license: 'Apache-2.0',
     url: 'https://github.com/EDCD/EDDI',

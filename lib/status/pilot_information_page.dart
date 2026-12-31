@@ -1,6 +1,8 @@
 import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/chat/commander_info.dart' show CommanderDirectory;
 import 'package:edna/commander/commander.dart';
+import 'package:edna/commander/equipment.dart' show Equipment;
+import 'package:edna/commander/equipment_view.dart';
 import 'package:edna/commander/statistics.dart';
 import 'package:edna/crime/crime_view.dart';
 import 'package:edna/earnings/earnings_view.dart';
@@ -26,6 +28,7 @@ class PilotInformationPage extends StatelessWidget {
           s.isGameRunning,
           s.cmdr,
           s.careerStatistics,
+          s.equipment,
           s.capi,
           s.earnings,
           s.exploration,
@@ -58,6 +61,7 @@ class PilotInformationPage extends StatelessWidget {
               ],
             ),
             legal: CrimeView(sheet: session.crime),
+            equipment: session.equipment,
             directory: CommanderDirectory(),
           );
         },
@@ -75,6 +79,7 @@ class PilotDossierView extends StatelessWidget {
     this.statistics,
     this.earnings,
     this.legal,
+    this.equipment = const Equipment(),
     this.frontierSquadron,
     this.directory,
   });
@@ -91,6 +96,8 @@ class PilotDossierView extends StatelessWidget {
 
   /// What the commander has to redeem and owes, see [CrimeView].
   final Widget? legal;
+
+  final Equipment equipment;
 
   /// Where the profile picture of the commander is looked up; `null` shows
   /// none.
@@ -219,6 +226,9 @@ class PilotDossierView extends StatelessWidget {
           ),
 
         if (cmdr.engineers.isNotEmpty) _EngineersPanel(commander: cmdr),
+
+        SuitsView(equipment),
+        CrewView(equipment),
 
         if (stats != null) _PassengersPanel(statistics: stats),
 

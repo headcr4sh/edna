@@ -253,6 +253,10 @@
   source: https://github.com/EDCD/EDDI, the "Landing pad report" script of SpeechResponder/eddi.json (commit 1b927c6, 2026-12-17)
   author: the EDCD organization EDDI development team
   license: Apache-2.0 (see licenses/EDDI-Apache-2.0.txt)
+- filename: lib/commander/equipment_view.dart (the names of the modifications of suits and weapons, with their German translation, see doc/eddi.md)
+  source: https://github.com/EDCD/EDDI, DataDefinitions/SuitMod.cs, HandWeaponMod.cs and their Properties/*.resx (read 2026-12-31)
+  author: the EDCD organization EDDI development team
+  license: Apache-2.0 (see licenses/EDDI-Apache-2.0.txt)
 - filename: assets/fleet-carrier-docking.svg (fleet carrier docking diagram, see doc/landingpad.md)
   source: CMDR Kayahr's deck diagram; pad numbering referenced from https://github.com/bgol/LandingPad/blob/master/lpads/fleetcarrier.py
   author: CMDR Kayahr (diagram), Bernd Gollesch (LandingPad)

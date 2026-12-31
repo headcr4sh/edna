@@ -1,6 +1,7 @@
 import 'package:edna/cargo/cargo_model.dart' show CargoTracker;
 import 'package:edna/codex/codex_log.dart' show CodexTracker;
 import 'package:edna/commander/commander.dart' show CommanderTracker;
+import 'package:edna/commander/equipment.dart' show EquipmentTracker;
 import 'package:edna/commander/statistics_tracker.dart' show StatisticsTracker;
 import 'package:edna/community/community_goals.dart' show CommunityGoalTracker;
 import 'package:edna/crime/crime_tracker.dart' show CrimeTracker;
@@ -30,6 +31,7 @@ enum PlayerPart {
   fleet,
   materials,
   locker,
+  equipment,
   missions,
   exploration,
   crime,
@@ -87,6 +89,7 @@ class PlayerState {
   FleetManifest fleet = FleetManifest();
   final MaterialTracker materials = MaterialTracker();
   final LockerTracker locker = LockerTracker();
+  final EquipmentTracker equipment = EquipmentTracker();
   final MissionTracker missions = MissionTracker();
   final ExplorationTracker exploration = ExplorationTracker();
   final CrimeTracker crime = CrimeTracker();
@@ -166,6 +169,14 @@ class PlayerState {
       toJson: () => locker.state.toJson(),
       restore: locker.restore,
       clear: locker.clear,
+    ),
+    PlayerPart.equipment: StatePart(
+      tables: EquipmentTracker.tables,
+      events: EquipmentTracker.events,
+      apply: (json, _) => equipment.apply(json),
+      toJson: equipment.toJson,
+      restore: equipment.restore,
+      clear: equipment.clear,
     ),
     PlayerPart.missions: StatePart(
       tables: MissionTracker.tables,
