@@ -53,7 +53,7 @@ IconData bookmarkKindIcon(final BookmarkKind kind) => switch (kind) {
 };
 
 Bookmark? _existing(BookmarkTarget target, List<Bookmark> bookmarks) {
-  final destination = SessionStorage().bookmarkDestination(
+  final destination = SessionStorage().bookmarksPart.destination(
     target.kind,
     target.params,
   );

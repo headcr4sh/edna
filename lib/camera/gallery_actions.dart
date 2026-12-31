@@ -50,7 +50,7 @@ class GalleryActions {
   Future<void> describe(GalleryEntry entry, String text) async {
     final change = {..._selection(entry), 'description': text};
     final saved = _local
-        ? await SessionStorage().describePhoto(change)
+        ? await SessionStorage().galleryPart.describe(change)
         : await RemoteData.instance.get(DataKind.describeScreenshot, change);
     if (saved != true) throw StateError('The selected photo has changed');
   }
@@ -58,7 +58,7 @@ class GalleryActions {
   Future<void> delete(GalleryEntry entry) async {
     final selection = _selection(entry);
     final removed = _local
-        ? await SessionStorage().deletePhoto(selection)
+        ? await SessionStorage().galleryPart.delete(selection)
         : await RemoteData.instance.get(DataKind.deleteScreenshot, selection);
     if (removed != true) throw StateError('The selected photo has changed');
   }

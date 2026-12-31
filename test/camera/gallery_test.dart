@@ -560,11 +560,11 @@ void main() {
       system: 'System $address',
       systemAddress: address,
     );
-    addTearDown(() => session.gallery = const []);
+    addTearDown(() => session.galleryPart.gallery = const []);
     await tester.pumpWidget(const MaterialApp(home: GalleryPage()));
     // The page has looked for photos, of which there are none here.
     await tester.pump();
-    session.gallery = [shot(9, '1'), shot(6, '2'), shot(3, '2')];
+    session.galleryPart.gallery = [shot(9, '1'), shot(6, '2'), shot(3, '2')];
     galleryFocus.value = '2';
     await tester.pump();
     Finder photo(int day) => find.byKey(ValueKey('photo-$day.png'));
@@ -586,7 +586,7 @@ void main() {
       tester.widget<PhotoViewer>(find.byType(PhotoViewer)).entry.file,
       '9.png',
     );
-    session.gallery = [shot(6, '2')];
+    session.galleryPart.gallery = [shot(6, '2')];
     session.notifyListeners();
     await tester.pump();
     await tester.pumpAndSettle();

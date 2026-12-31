@@ -1,21 +1,14 @@
 import 'package:edna/colonisation/market_cache.dart';
 import 'package:edna/network/service_health.dart' show ServiceHealth;
 import 'dart:async';
-import 'dart:io' show File, FileSystemException;
 
-import 'package:edna/app_mode.dart' show EdnaAppMode;
 import 'package:edna/carrier/fleet_carrier_snapshot.dart';
 import 'package:edna/debug/app_log.dart' as app;
 import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/player_journal/journal_state.dart' show JournalState;
 import 'package:edna/data/state_block.dart' show StateBlock;
 import 'package:edna/network/protocol.dart'
-    show
-        BookmarkRequestMessage,
-        ColonisationRequestMessage,
-        DataKind,
-        HostileRequestMessage,
-        PlannerRequestMessage;
+    show ColonisationRequestMessage, HostileRequestMessage;
 import 'package:edna/hostile/commander_db.dart' show CommanderDb;
 import 'package:edna/galaxy_map/galaxy_stars_stub.dart'
     if (dart.library.io) 'package:edna/galaxy_map/galaxy_stars_io.dart'
@@ -24,15 +17,18 @@ import 'package:edna/mining/res_sightings.dart'
     show ResSighting, ResSightingTracker;
 import 'package:edna/hostile/hostile_model.dart';
 import 'package:edna/hostile/hostile_tracker.dart' show HostileTracker;
-import 'package:flutter/services.dart'
-    show Clipboard, ClipboardData, rootBundle;
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:flutter/foundation.dart';
 import 'package:edna/ed_server_status/ed_server_status.dart' show ServerStatus;
 import 'package:edna/network/protocol.dart' show GameStateMessage;
 import 'package:edna/network/shared_block.dart' show SharedBlock;
 import 'package:edna/network/state_sections.dart';
+import 'package:edna/status/session/bookmarks_part.dart';
+import 'package:edna/status/session/gallery_part.dart';
+import 'package:edna/status/session/planner_part.dart';
 import 'package:edna/status/session/player_blocks.dart' show PlayerBlocks;
+import 'package:edna/status/session/session_part.dart';
 import 'package:edna/missions/mission_model.dart' show Mission;
 import 'package:edna/feed/feed_model.dart' show FeedEntry;
 import 'package:edna/feed/feed_tracker.dart' show FeedTracker;
@@ -70,10 +66,8 @@ import 'package:edna/galaxy_map/fleet_locations.dart';
 import 'package:edna/codex/codex_log.dart' show CodexLog, CodexTracker;
 import 'package:edna/galaxy_map/planned_route.dart';
 import 'package:edna/galaxy_map/system_address.dart' show parseSystemAddress;
-import 'package:edna/camera/gallery.dart'
-    show GalleryEntry, GalleryWatcher, picturesDirectory, scanGallery;
+import 'package:edna/camera/gallery.dart' show GalleryEntry;
 import 'package:edna/camera/screenshot_converter.dart';
-import 'package:edna/camera/screenshot_metadata.dart' show describeScreenshot;
 import 'package:edna/news/local_news.dart'
     show LocalNewsState, LocalNewsTracker;
 import 'package:edna/materials/locker_tracker.dart' show LockerState;
@@ -113,7 +107,7 @@ typedef CarrierViewState = ({
 /// Where the instance runs the game - or reads its journal - the state is
 /// folded from the journal events, see [listenTo]. Client instances do not read
 /// events: they take over the state of their server, see [applyServerState].
-class SessionStorage with ChangeNotifier {
+class SessionStorage with ChangeNotifier implements SessionHost {
   static final SessionStorage _instance = SessionStorage._internal();
 
   factory SessionStorage() => _instance;
@@ -247,32 +241,32 @@ class SessionStorage with ChangeNotifier {
     for (final part in parts) {
       switch (part) {
         case PlayerPart.commander:
-          _publish(_setCmdr, () {
+          publish(_setCmdr, () {
             final fid = cmdr?.fid;
             _setCmdr(_player.commander.commander);
             // The map of the system shows what this one scanned.
             if (cmdr?.fid != fid && !_isLoading) trackerChanges.value++;
           });
         case PlayerPart.place:
-          _publish(_showPlace, _showPlace);
+          publish(_showPlace, _showPlace);
         case PlayerPart.ship:
-          _publish(part, () => _shown.show(part, _player));
-          _publish(_combineFleet, _combineFleet);
+          publish(part, () => _shown.show(part, _player));
+          publish(_combineFleet, _combineFleet);
         case PlayerPart.cargo:
           if (!_isLoading) cargoChanges.value++;
         case PlayerPart.fleet:
-          _publish(_combineFleet, _combineFleet);
+          publish(_combineFleet, _combineFleet);
         case PlayerPart.missions:
-          _publish(part, () {
+          publish(part, () {
             _shown.show(part, _player);
             _watchMissions();
           });
         case PlayerPart.factions:
-          _publish(_tellFactions, _tellFactions);
+          publish(_tellFactions, _tellFactions);
         case PlayerPart.station:
-          _publish(_showStation, _showStation);
+          publish(_showStation, _showStation);
         case _:
-          _publish(part, () => _shown.show(part, _player));
+          publish(part, () => _shown.show(part, _player));
       }
     }
     notifyListeners();
@@ -325,7 +319,7 @@ class SessionStorage with ChangeNotifier {
       modules: modules,
       ships: ships,
     );
-    _publish(_showStation, _showStation);
+    publish(_showStation, _showStation);
     notifyListeners();
   }
 
@@ -557,7 +551,7 @@ class SessionStorage with ChangeNotifier {
   }
 
   void _publishBodyPrediction() {
-    _publish(
+    publish(
       _setBodyPrediction,
       () => _setBodyPrediction(_honkTracker.predict(_honkModel)),
     );
@@ -673,99 +667,10 @@ class SessionStorage with ChangeNotifier {
       : _edastroOnServer;
   bool _edastroOnServer = false;
 
-  late final screenshots = ScreenshotConverter(refresh: refreshGallery);
-  GalleryWatcher? _galleryWatcher;
-  int _galleryScan = 0;
-
-  void _stopGallery() {
-    _galleryScan++;
-    _galleryWatcher?.dispose();
-    _galleryWatcher = null;
-  }
-
-  /// The photos of the game, the newest first: found in the pictures directory
-  /// of this machine, and from the server on clients - the `gallery` block of
-  /// the game state.
-  List<GalleryEntry> get gallery => _galleryBlock.value;
-  @visibleForTesting
-  set gallery(final List<GalleryEntry> value) => _galleryBlock.value = value;
-  final _galleryBlock = StateBlock<List<GalleryEntry>>(
-    const [],
-    (v) => [for (final e in v) e.toJson()],
-  );
-
-  void _setGallery(final List<GalleryEntry> value) =>
-      _galleryBlock.update(value);
-
-  /// Looks into the pictures directory again. Clients have none of their own:
-  /// the server tells.
-  Future<void> refreshGallery() async {
-    if (EdnaAppSettings().mode == EdnaAppMode.client) return;
-    final scan = ++_galleryScan;
-    try {
-      final found = await scanGallery(picturesDirectory(), previous: gallery);
-      if (scan != _galleryScan ||
-          EdnaAppSettings().mode == EdnaAppMode.client) {
-        return;
-      }
-      // Local file identities can change even if the public metadata is
-      // identical. scanGallery reuses the entries of unchanged files.
-      if (listEquals(gallery, found)) return;
-      _galleryBlock.value = found;
-    } on FileSystemException catch (error) {
-      app.log(
-        'Could not refresh the gallery',
-        name: 'Camera',
-        level: 900,
-        error: error,
-      );
-      return;
-    }
-    notifyListeners();
-  }
-
-  /// Resolve the selected gallery entry again on the game PC. A delayed
-  /// confirmation must never change a different photo using the same name.
-  (GalleryEntry, File)? _selectedPhoto(final Map<String, Object?> selection) {
-    if (EdnaAppSettings().mode != EdnaAppMode.server) return null;
-    final selected = gallery
-        .where(
-          (entry) =>
-              entry.file == selection['file'] &&
-              entry.modified?.microsecondsSinceEpoch == selection['version'] &&
-              entry.bytes == selection['bytes'],
-        )
-        .firstOrNull;
-    final file = selected?.currentFile(picturesDirectory());
-    return file == null ? null : (selected!, file);
-  }
-
-  Future<bool> deletePhoto(Map<String, Object?> selection) async {
-    final file = _selectedPhoto(selection)?.$2;
-    if (file == null) return false;
-    file.deleteSync();
-    await refreshGallery();
-    return true;
-  }
-
-  /// Writes `change['description']` into the photo selected.
-  Future<bool> describePhoto(final Map<String, Object?> change) async {
-    final text = change['description'];
-    if (text is! String) return false;
-    if (_selectedPhoto(change) case (final photo, final file)?
-        when photo.describable) {
-      await compute(describeScreenshot, (
-        file: file.path,
-        before: file.statSync(),
-        text: text.trim(),
-        width: photo.width ?? 0,
-        height: photo.height ?? 0,
-      ));
-      await refreshGallery();
-      return true;
-    }
-    return false;
-  }
+  /// The photos of the game.
+  late final galleryPart = GalleryPart(this);
+  List<GalleryEntry> get gallery => galleryPart.gallery;
+  ScreenshotConverter get screenshots => galleryPart.screenshots;
 
   /// The fleet carrier of the player, see [CarrierTracker]. Only filled where
   /// the journal is read.
@@ -813,239 +718,13 @@ class SessionStorage with ChangeNotifier {
 
   void _setCarrier(final CarrierState value) => _carrierBlock.update(value);
 
-  /// The bookmarks of the player. Kept in a file where the journal is read
-  /// (see [BookmarkStore]); from the server on clients - the `bookmarks`
-  /// block of the game state.
-  List<Bookmark> get bookmarks => _bookmarksBlock.value.bookmarks;
-  @visibleForTesting
-  set bookmarks(final List<Bookmark> value) => _bookmarksBlock.value = (
-    bookmarks: value,
-    categories: bookmarkCategories,
+  /// The bookmarks of the player and the names of their categories.
+  late final bookmarksPart = BookmarksPart(
+    this,
+    here: () => (system: currentGalaxySystem, map: systemMap, place: place),
   );
-
-  /// The names of the bookmark categories, see `bookmarkCategoriesFromJson`.
-  List<String?> get bookmarkCategories => _bookmarksBlock.value.categories;
-  final _bookmarksBlock =
-      StateBlock<({List<Bookmark> bookmarks, List<String?> categories})>(
-        (bookmarks: const [], categories: bookmarkCategoriesFromJson(null)),
-        (v) => {
-          'bookmarks': [for (final b in v.bookmarks) b.toJson()],
-          'categories': v.categories,
-        },
-      );
-
-  /// Used instead of [BookmarkStore.instance] by tests.
-  @visibleForTesting
-  BookmarkStore? bookmarkStore;
-
-  bool _setBookmarks(
-    final List<Bookmark> value,
-    final List<String?> categories,
-  ) => _bookmarksBlock.update((bookmarks: value, categories: categories));
-
-  /// Reads the bookmark file; clients have none, the server tells.
-  Future<void> loadBookmarks() {
-    if (EdnaAppSettings().mode == EdnaAppMode.client) return Future.value();
-    return _changeBookmarks((store) => store.load());
-  }
-
-  Future<void> _changeBookmarks(
-    final Future<void> Function(BookmarkStore store) change,
-  ) async {
-    final store = bookmarkStore ?? BookmarkStore.instance;
-    await change(store);
-    if (_setBookmarks(store.bookmarks, store.categories)) notifyListeners();
-  }
-
-  /// Does what a request about the bookmarks asks, see `BookmarkCommands`.
-  Future<void> handleBookmark(final BookmarkRequestMessage request) =>
-      _changeBookmarks((store) async {
-        final p = request.params;
-        final name = p['customName'];
-        if (name != null && (name is! String || name.trim().isEmpty)) return;
-        switch (request.op) {
-          case BookmarkOp.remove:
-            await store.remove('${p['id']}');
-          case BookmarkOp.categories:
-            if (p['names'] case final List<Object?> names) {
-              await store.renameCategories(names);
-            }
-          case BookmarkOp.update:
-            final comment = '${p['comment'] ?? ''}'.trim();
-            await store.update(
-              '${p['id']}',
-              (old) => old.copyWith(
-                customName: name as String?,
-                comment: comment,
-                clearComment: comment.isEmpty,
-                category: _bookmarkCategory(p['category']),
-              ),
-            );
-          case BookmarkOp.add:
-            final kind = BookmarkKind.values.asNameMap()['${p['kind']}'];
-            if (p['kind'] != null && kind == null) return;
-            final made = bookmarkDestination(kind, p);
-            if (made == null) return;
-            final title =
-                (name as String?) ??
-                made.detail ??
-                made.station ??
-                made.body ??
-                made.system;
-            if (title == null || title.trim().isEmpty) return;
-            final comment = '${p['comment'] ?? ''}'.trim();
-            await store.add(
-              made.copyWith(
-                customName: title,
-                comment: comment,
-                clearComment: comment.isEmpty,
-                category: _bookmarkCategory(p['category']),
-              ),
-            );
-        }
-      });
-
-  /// Resolve the same destination for the button and the add command.
-  Bookmark? bookmarkDestination(
-    BookmarkKind? kind,
-    Map<String, Object?> params,
-  ) => params['here'] == true
-      ? _bookmarkHere(kind, params)
-      : _bookmarkOf(kind ?? BookmarkKind.system, params);
-
-  /// A bookmark of where the player is, as [kind] asks: the system, the
-  /// body they are near, the spot on its surface, a species there, or what
-  /// they are docked at - station, settlement or construction
-  /// site, as the journal tells. Without [kind], the spot if on a
-  /// surface, else what they are docked at, else the system.
-  Bookmark? _bookmarkHere(BookmarkKind? kind, final Map<String, Object?> p) {
-    final address = currentGalaxySystem?.addressKey;
-    if (address == null || !bookmarkAddressPattern.hasMatch(address)) {
-      return null;
-    }
-    final status = PlayerJournal().status;
-    final approached = systemMap?.approachedBody;
-    final body = status.bodyName ?? approached?.name;
-    final bodyId = approached?.name == body ? approached?.id : null;
-    final onSurface =
-        status.hasLatLong &&
-        status.latitude != null &&
-        status.longitude != null;
-    final (String?, String?, int?)? dockedAt = switch (place) {
-      final place? when status.docked && place.docked => (
-        place.station,
-        place.stationType,
-        place.marketId,
-      ),
-      _ => null,
-    };
-    kind ??= onSurface
-        ? BookmarkKind.surface
-        : dockedAt != null
-        ? BookmarkKind.station
-        : BookmarkKind.system;
-    if (kind.isStation) {
-      if (dockedAt == null) return null;
-      kind = stationBookmarkKind(dockedAt.$2, dockedAt.$1);
-      if (kind == null) return null;
-    }
-    final detail = '${p['detail'] ?? ''}'.trim();
-    final spot = kind == BookmarkKind.surface || kind == BookmarkKind.organic;
-    if ((kind == BookmarkKind.body && body == null) ||
-        (spot && !onSurface) ||
-        (kind == BookmarkKind.organic && detail.isEmpty) ||
-        kind == BookmarkKind.ring ||
-        kind == BookmarkKind.codex) {
-      return null;
-    }
-    final placeOnly = kind == BookmarkKind.system || kind.isStation;
-    return Bookmark(
-      id: spot
-          ? DateTime.now().microsecondsSinceEpoch.toString()
-          : _bookmarkId(kind, address, dockedAt?.$3, bodyId, body, null),
-      type: kind,
-      systemAddress: address,
-      system: currentGalaxySystem?.name,
-      station: kind.isStation ? dockedAt?.$1 : null,
-      marketId: kind.isStation ? dockedAt?.$3 : null,
-      body: placeOnly ? null : body,
-      bodyId: placeOnly ? null : bodyId,
-      latitude: spot ? status.latitude : null,
-      longitude: spot ? status.longitude : null,
-      planetRadius: spot ? status.planetRadius : null,
-      detail: kind == BookmarkKind.organic ? detail : null,
-    );
-  }
-
-  /// A bookmark of what a page shows: params `systemAddress`, `systemName`,
-  /// and as the kind needs `station`, `marketId`, `body`, `bodyId`,
-  /// `detail`, `lat`, `lon`, `radius`.
-  static Bookmark? _bookmarkOf(
-    final BookmarkKind kind,
-    final Map<String, Object?> p,
-  ) {
-    final address = p['systemAddress'];
-    if (address is! String || !bookmarkAddressPattern.hasMatch(address)) {
-      return null;
-    }
-    String? text(final String key) {
-      final value = p[key] is String ? (p[key] as String).trim() : '';
-      return value.isEmpty ? null : value;
-    }
-
-    int? integer(final String key) =>
-        p[key] is num ? (p[key] as num).toInt() : null;
-    double? decimal(final String key) =>
-        p[key] is num ? (p[key] as num).toDouble() : null;
-    final marketId = integer('marketId');
-    final body = text('body');
-    final bodyId = integer('bodyId');
-    final detail = text('detail');
-    final latitude = decimal('lat');
-    final longitude = decimal('lon');
-    if ((kind.isStation && marketId == null) ||
-        ((kind == BookmarkKind.body || kind == BookmarkKind.ring) &&
-            body == null) ||
-        (kind == BookmarkKind.organic && (body == null || detail == null)) ||
-        (kind == BookmarkKind.codex && detail == null) ||
-        (kind == BookmarkKind.surface &&
-            (body == null || latitude == null || longitude == null))) {
-      return null;
-    }
-    return Bookmark(
-      id: kind == BookmarkKind.surface
-          ? DateTime.now().microsecondsSinceEpoch.toString()
-          : _bookmarkId(kind, address, marketId, bodyId, body, detail),
-      type: kind,
-      systemAddress: address,
-      system: text('systemName'),
-      station: kind.isStation ? text('station') : null,
-      marketId: kind.isStation ? marketId : null,
-      body: kind.isStation ? null : body,
-      bodyId: kind.isStation ? null : bodyId,
-      detail: detail,
-      latitude: latitude,
-      longitude: longitude,
-      planetRadius: decimal('radius'),
-    );
-  }
-
-  /// One bookmark per thing: bookmarking it again replaces it.
-  static String _bookmarkId(
-    final BookmarkKind kind,
-    final String address,
-    final int? marketId,
-    final int? bodyId,
-    final String? body,
-    final String? detail,
-  ) => switch (kind) {
-    BookmarkKind.system => 'system:$address',
-    _ when kind.isStation => 'market:$marketId',
-    _ => [kind.name, address, bodyId ?? body, ?detail].join(':'),
-  };
-
-  static int _bookmarkCategory(final Object? value) =>
-      value is int && value >= 0 && value < bookmarkCategoryCount ? value : 0;
+  List<Bookmark> get bookmarks => bookmarksPart.bookmarks;
+  List<String?> get bookmarkCategories => bookmarksPart.categories;
 
   /// Other commanders the player met, and which of them are hostile, see
   /// [HostileTracker]. Only filled where the journal is read, which keeps
@@ -1129,91 +808,15 @@ class SessionStorage with ChangeNotifier {
     notifyListeners();
   }
 
-  /// The route plotted at Spansh, advanced by the jumps of the player, see
-  /// [PlannedRouteTracker]. Kept where the journal is read; from the server on
-  /// clients - the `plannedRoute` block of the game state.
-  final PlannedRouteTracker plannedTracker = PlannedRouteTracker();
-  PlannedRoute get plannedRoute => _plannedBlock.value.route;
-
-  /// Whether a route is being plotted, and why the last plot failed.
-  bool get plannerBusy => _plannedBlock.value.busy;
-  String? get plannerError => _plannedBlock.value.error;
-  final _plannedBlock =
-      StateBlock<({PlannedRoute route, bool busy, String? error})>((
-        route: const PlannedRoute(),
-        busy: false,
-        error: null,
-      ), (v) => [v.route.toJson(), v.busy, v.error]);
-
-  void _setPlanned(
-    final PlannedRoute route, {
-    final bool busy = false,
-    final String? error,
-  }) => _plannedBlock.update((route: route, busy: busy, error: error));
-
-  /// Does what a request about the planned route asks, see `PlannerCommands`.
-  Future<void> handlePlanner(final PlannerRequestMessage request) async {
-    final p = request.params;
-    switch (request.op) {
-      case PlannerOp.clear:
-        plannedTracker.clear();
-        _setPlanned(const PlannedRoute());
-      case PlannerOp.copyNext:
-        final next = plannedTracker.route.next?.system;
-        if (next != null) await Clipboard.setData(ClipboardData(text: next));
-        return;
-      case PlannerOp.plot:
-        final to = '${p['to'] ?? ''}'.trim();
-        final from =
-            '${p['from'] ?? fsdJump?.starsystem ?? location?.starsystem ?? ''}'
-                .trim();
-        final range = (p['range'] as num?)?.toDouble() ?? ship?.maxJumpRange;
-        final efficiency = ((p['efficiency'] as num?)?.toInt() ?? 60).clamp(
-          1,
-          100,
-        );
-        final old = plannedTracker.route;
-        if (to.isEmpty || from.isEmpty || range == null || range <= 0) {
-          _setPlanned(
-            old,
-            error: to.isEmpty
-                ? 'No destination.'
-                : from.isEmpty
-                ? 'The current system is not known.'
-                : 'The jump range is not known.',
-          );
-          notifyListeners();
-          return;
-        }
-        _setPlanned(old, busy: true);
-        notifyListeners();
-        try {
-          final result = await RemoteData.instance.get(DataKind.spanshRoute, {
-            'route': 'neutron',
-            'form': {
-              'from': from,
-              'to': to,
-              'range': range,
-              'efficiency': efficiency,
-            },
-          });
-          final route = PlannedRoute.fromSpansh(
-            result,
-            range: range,
-            efficiency: efficiency,
-          );
-          if (route == null || route.isEmpty) {
-            _setPlanned(old, error: 'Spansh found no route.');
-          } else {
-            plannedTracker.set(route);
-            _setPlanned(route);
-          }
-        } on Object catch (error) {
-          _setPlanned(old, error: '$error');
-        }
-    }
-    notifyListeners();
-  }
+  /// The route plotted at Spansh, advanced by the jumps of the player.
+  late final plannerPart = PlannerPart(
+    this,
+    here: () => currentGalaxySystem?.name,
+    jumpRange: () => ship?.maxJumpRange,
+  );
+  PlannedRoute get plannedRoute => plannerPart.route;
+  bool get plannerBusy => plannerPart.busy;
+  String? get plannerError => plannerPart.error;
 
   /// Vouchers to redeem and fines and bounties to pay, see [CrimeTracker];
   /// from the server on clients - the `crime` block of the game state.
@@ -1405,6 +1008,7 @@ class SessionStorage with ChangeNotifier {
   /// showing the state of the game wait for it - shown earlier they would
   /// show a game which ended long ago.
   bool _isLoading = true;
+  @override
   bool get isLoading => _isLoading;
 
   /// Ends [_isLoading] once the journal stopped coming in a burst: the replay
@@ -1466,7 +1070,17 @@ class SessionStorage with ChangeNotifier {
   @visibleForTesting
   static Duration processCheckInterval = const Duration(seconds: 15);
 
+  /// The subjects which look after themselves.
+  late final List<SessionPart> _parts = [
+    bookmarksPart,
+    galleryPart,
+    plannerPart,
+  ];
+
   SessionStorage._internal() {
+    for (final part in _parts) {
+      part.sections.forEach(StateSections.instance.register);
+    }
     for (final block in [
       ..._shown.all,
       _place,
@@ -1567,54 +1181,11 @@ class SessionStorage with ChangeNotifier {
     );
     StateSections.instance.register(
       StateSection(
-        name: 'gallery',
-        produce: () => gallery.isEmpty
-            ? null
-            : [for (final e in gallery.take(100)) e.toJson()],
-        apply: (json) => _setGallery(GalleryEntry.listFromJson(json)),
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
         name: 'carrier',
         produce: () =>
             fleetCarrier?.toJson() ??
             (carrier.isKnown ? _carrierBlock.json : null),
         apply: _applyFleetCarrier,
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'bookmarks',
-        produce: () =>
-            bookmarks.isEmpty && bookmarkCategories.every((n) => n == null)
-            ? null
-            : _bookmarksBlock.json,
-        apply: (json) => _setBookmarks(
-          Bookmark.listFromJson(json is Map ? json['bookmarks'] : json),
-          bookmarkCategoriesFromJson(json is Map ? json['categories'] : null),
-        ),
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'plannedRoute',
-        produce: () =>
-            plannedRoute.isEmpty && !plannerBusy && plannerError == null
-            ? null
-            : {
-                'route': plannedRoute.toJson(),
-                if (plannerBusy) 'busy': true,
-                'error': ?plannerError,
-              },
-        apply: (json) {
-          final m = json is Map ? json : const {};
-          _setPlanned(
-            PlannedRoute.tryFromJson(m['route']) ?? const PlannedRoute(),
-            busy: m['busy'] == true,
-            error: m['error'] is String ? m['error'] as String : null,
-          );
-        },
       ),
     );
     StateSections.instance.register(
@@ -1724,16 +1295,13 @@ class SessionStorage with ChangeNotifier {
     surveyTracker.clear();
     _setSurvey(const SystemSurvey());
     _clearBodyPrediction();
-    screenshots.clearContext();
-    _stopGallery();
-    _setGallery(const []);
-    plannedTracker.clear();
-    _setPlanned(const PlannedRoute());
+    galleryPart.clear();
+    plannerPart.clear();
     carrierTracker.clear();
     _applyFleetCarrier(null);
     _setCarrier(const CarrierState());
     // The bookmarks are not in the journal: they are read from their file.
-    unawaited(loadBookmarks());
+    unawaited(bookmarksPart.load());
     feedTracker.clear();
     _setFeed(const []);
     hostileTracker.resetSession();
@@ -1762,14 +1330,7 @@ class SessionStorage with ChangeNotifier {
     _replayRead = false;
     _replayMarked = source is LocalPlayerJournalEventRecordSource;
     _deferred.clear();
-    // Paired clients need the gallery even if the current log has no photos.
-    if (_replayMarked) {
-      final directory = picturesDirectory();
-      if (directory != null) {
-        _galleryWatcher = GalleryWatcher(directory, refreshGallery);
-      }
-      _publish(_setGallery, () => unawaited(refreshGallery()));
-    }
+    if (_replayMarked) galleryPart.watch();
     _settleTimer?.cancel();
     _processCheck?.cancel();
     _processCheck = null;
@@ -1815,7 +1376,7 @@ class SessionStorage with ChangeNotifier {
           return;
         }
         _applyPendingNavRouteFile();
-        if (_replayMarked) unawaited(refreshGallery());
+        if (_replayMarked) unawaited(galleryPart.refresh());
         _isLoading = false;
         _isGameRunning = false;
         notifyListeners();
@@ -2049,7 +1610,7 @@ class SessionStorage with ChangeNotifier {
           tracker.clear();
           carrierTracker.clear();
           surveyTracker.clear();
-          _publish(_setSurvey, () => _setSurvey(surveyTracker.survey));
+          publish(_setSurvey, () => _setSurvey(surveyTracker.survey));
           _clearBodyPrediction();
           _store(event);
         }
@@ -2072,7 +1633,7 @@ class SessionStorage with ChangeNotifier {
     }
     if (carrierTracker.apply(event.rawJson) &&
         _journalSource is! LocalPlayerJournalEventRecordSource) {
-      _publish(_setCarrier, () => _setCarrier(carrierTracker.state));
+      publish(_setCarrier, () => _setCarrier(carrierTracker.state));
       updated = true;
     }
     if (carrierTracker.rideStarted case final plan?
@@ -2098,16 +1659,10 @@ class SessionStorage with ChangeNotifier {
       );
       mapChanged = updated = true;
     }
-    if (plannedTracker.apply(event.rawJson)) {
-      _publish(
-        _setPlanned,
-        () => _setPlanned(plannedTracker.route, error: plannerError),
-      );
-      updated = true;
-    }
+    if (plannerPart.apply(event.rawJson)) updated = true;
     final surveyChanged = surveyTracker.apply(event.rawJson);
     if (surveyChanged) {
-      _publish(_setSurvey, () => _setSurvey(surveyTracker.survey));
+      publish(_setSurvey, () => _setSurvey(surveyTracker.survey));
       updated = true;
     }
     final currentSurvey = surveyTracker.survey;
@@ -2127,7 +1682,7 @@ class SessionStorage with ChangeNotifier {
     if (mapChanged && !_isLoading) trackerChanges.value++;
     if (_journalSource is! LocalPlayerJournalEventRecordSource &&
         colonisationTracker.apply(event.rawJson)) {
-      _publish(
+      publish(
         _setColonisation,
         () => _setColonisation(colonisationTracker.state),
       );
@@ -2136,20 +1691,20 @@ class SessionStorage with ChangeNotifier {
     if (_frontierStation case final frontier?
         when StationServicesTracker.leaves(event.rawJson, frontier.station)) {
       _frontierStation = null;
-      _publish(_showStation, _showStation);
+      publish(_showStation, _showStation);
       updated = true;
     }
     if (hostileTracker.apply(event.rawJson)) {
-      _publish(_setHostiles, () => _setHostiles(hostileTracker.report));
+      publish(_setHostiles, () => _setHostiles(hostileTracker.report));
       updated = true;
     }
     if (navRouteTracker.apply(event.rawJson, companion: event.companion)) {
-      _publish(_setNavRoute, () => _setNavRoute(navRouteTracker.route));
+      publish(_setNavRoute, () => _setNavRoute(navRouteTracker.route));
       updated = true;
     }
     if (resSightingTracker.apply(event.rawJson) case final seen
         when seen.isNotEmpty) {
-      _publish(
+      publish(
         _setResSightings,
         () => _setResSightings(resSightingTracker.sightings),
       );
@@ -2160,7 +1715,7 @@ class SessionStorage with ChangeNotifier {
       replayed: _isLoading || event.replayed || event.endsReplay,
       convertingScreenshot: conversion != null,
     )) {
-      _publish(_setFeed, () => _setFeed(feedTracker.entries));
+      publish(_setFeed, () => _setFeed(feedTracker.entries));
       if (conversion != null) {
         final id = feedTracker.entries.last.id;
         unawaited(
@@ -2175,7 +1730,7 @@ class SessionStorage with ChangeNotifier {
     }
     final said = chatLog.apply(event);
     if (said != null) {
-      _publish(_setChat, () => _setChat(chatLog.messages));
+      publish(_setChat, () => _setChat(chatLog.messages));
       updated = true;
       // A commander who writes right now is worth knowing: ask EDSM (servers
       // only, and the answer is kept for an hour) so that the chat shows
@@ -2191,7 +1746,7 @@ class SessionStorage with ChangeNotifier {
       }
     }
     if (wingTracker.apply(event)) {
-      _publish(_setWing, () => _setWing(wingTracker.wing));
+      publish(_setWing, () => _setWing(wingTracker.wing));
       updated = true;
     }
     if (dockingTracker.apply(event.rawJson)) updated = true;
@@ -2203,7 +1758,7 @@ class SessionStorage with ChangeNotifier {
   }
 
   /// The journal written before E.D.N.A. started has been read: what was put
-  /// off while catching up on it ([_publish], the change notifications) is
+  /// off while catching up on it ([publish], the change notifications) is
   /// done now, once.
   void _finishLoading() {
     _settleTimer?.cancel();
@@ -2255,7 +1810,8 @@ class SessionStorage with ChangeNotifier {
   /// once at the end while the journal is caught up on: the state shown is
   /// the one at its end, and working out each one in between only cost time.
   /// [key] names what is set; only its last [set] counts.
-  void _publish(final Object key, final VoidCallback set) {
+  @override
+  void publish(final Object key, final VoidCallback set) {
     if (_isLoading) {
       _deferred[key] = set;
     } else {
@@ -2412,9 +1968,8 @@ class SessionStorage with ChangeNotifier {
     surveyTracker.clear();
     _setSurvey(const SystemSurvey());
     _clearBodyPrediction();
-    screenshots.clearContext();
-    _stopGallery();
-    plannedTracker.clear();
+    galleryPart.clear();
+    plannerPart.clear();
     carrierTracker.clear();
     StateSections.instance.applyAll(null);
     wingTracker.clear();
@@ -2435,7 +1990,7 @@ class SessionStorage with ChangeNotifier {
 
   @override
   void dispose() {
-    _stopGallery();
+    galleryPart.dispose();
     _carrierView.dispose();
     _missionCheck?.cancel();
     _settleTimer?.cancel();

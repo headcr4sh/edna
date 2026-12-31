@@ -46,7 +46,7 @@ class _GalleryPageState extends State<GalleryPage> {
   void initState() {
     super.initState();
     if (_restoreMenu) BrowserContextMenu.disableContextMenu();
-    SessionStorage().refreshGallery();
+    SessionStorage().galleryPart.refresh();
     galleryFocus.addListener(_onFocus);
     WidgetsBinding.instance.addPostFrameCallback((_) => _onFocus());
   }

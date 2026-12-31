@@ -260,8 +260,8 @@ void main() {
       final p = planet(1);
       final session = SessionStorage();
       final old = session.bookmarks;
-      addTearDown(() => session.bookmarks = old);
-      session.bookmarks = const [
+      addTearDown(() => session.bookmarksPart.bookmarks = old);
+      session.bookmarksPart.bookmarks = const [
         Bookmark(
           id: 'a',
           systemAddress: '123',

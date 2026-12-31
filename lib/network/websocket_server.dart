@@ -949,8 +949,8 @@ class WebsocketServer {
     final planner = PlannerRequestMessage.tryDecode(message);
     if (planner != null) {
       unawaited(
-        SessionStorage()
-            .handlePlanner(planner)
+        SessionStorage().plannerPart
+            .handle(planner)
             .catchError(
               (final Object error) =>
                   debugPrint('E.D.N.A. WS: planner request failed: $error'),
@@ -961,8 +961,8 @@ class WebsocketServer {
     final bookmark = BookmarkRequestMessage.tryDecode(message);
     if (bookmark != null) {
       unawaited(
-        SessionStorage()
-            .handleBookmark(bookmark)
+        SessionStorage().bookmarksPart
+            .handle(bookmark)
             .catchError(
               (final Object error) =>
                   debugPrint('E.D.N.A. WS: bookmark request failed: $error'),
@@ -1027,12 +1027,10 @@ class WebsocketServer {
         request.id,
         data: switch (request.kind) {
           DataKind.logs => await LogStore.instance.answer(request.params),
-          DataKind.deleteScreenshot => await SessionStorage().deletePhoto(
-            request.params,
-          ),
-          DataKind.describeScreenshot => await SessionStorage().describePhoto(
-            request.params,
-          ),
+          DataKind.deleteScreenshot =>
+            await SessionStorage().galleryPart.delete(request.params),
+          DataKind.describeScreenshot =>
+            await SessionStorage().galleryPart.describe(request.params),
           _ => await RemoteData.instance.get(request.kind, request.params),
         },
       );

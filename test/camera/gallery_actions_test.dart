@@ -110,12 +110,12 @@ void main() {
   test('a reused name in another folder requires a fresh selection', () async {
     final old = File('${photos.path}/Photo.bmp')..writeAsBytesSync(bmp());
     final session = SessionStorage();
-    await session.refreshGallery();
+    await session.galleryPart.refresh();
     final selected = session.gallery.single;
     final folder = Directory('${photos.path}/ED_Pictures')..createSync();
     final moved = old.renameSync('${folder.path}/Photo.bmp');
     await expectLater(actions.drag(selected), throwsStateError);
-    await session.refreshGallery();
+    await session.galleryPart.refresh();
     final refreshed = session.gallery.single;
     expect(refreshed.toJson(), selected.toJson());
     expect(refreshed.currentFile(photos)?.path, moved.path);
@@ -129,20 +129,20 @@ void main() {
         ..writeAsBytesSync(bmp());
       final photo = File('${photos.path}/Photo.bmp')..writeAsBytesSync(bmp());
       final session = SessionStorage();
-      await session.refreshGallery();
+      await session.galleryPart.refresh();
       final old = session.gallery.single;
       photo.setLastModifiedSync(DateTime.utc(2019, 2, 1));
       await expectLater(actions.delete(old), throwsStateError);
       expect(photo.existsSync(), isTrue);
       expect(
-        await session.deletePhoto({
+        await session.galleryPart.delete({
           'file': 'originals/Photo.bmp',
           'bytes': old.bytes,
           'version': old.modified!.microsecondsSinceEpoch,
         }),
         isFalse,
       );
-      await session.refreshGallery();
+      await session.galleryPart.refresh();
       final current = session.gallery.single;
       await actions.delete(current);
       expect(photo.existsSync(), isFalse);
@@ -195,7 +195,7 @@ void main() {
         file.setLastModifiedSync(taken);
         final original = file.readAsBytesSync();
         final pixels = img.decodeImage(original)!.toUint8List();
-        await session.refreshGallery();
+        await session.galleryPart.refresh();
         final before = photo(name);
         expect(before.description, isNull);
 
@@ -237,7 +237,7 @@ void main() {
       File(
         '${photos.path}/a.png',
       ).writeAsBytesSync(img.encodePng(img.Image(width: 8, height: 4)));
-      await session.refreshGallery();
+      await session.galleryPart.refresh();
     });
     await tester.pumpWidget(
       MaterialApp(
@@ -278,7 +278,7 @@ void main() {
     final broken = File('${photos.path}/b.png')
       ..writeAsBytesSync(List.filled(64, 7));
     final session = SessionStorage();
-    await session.refreshGallery();
+    await session.galleryPart.refresh();
     for (final entry in session.gallery) {
       await expectLater(actions.describe(entry, 'text'), throwsA(anything));
     }

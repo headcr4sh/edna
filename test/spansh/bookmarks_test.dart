@@ -188,7 +188,7 @@ void main() {
     ]);
   });
 
-  test('only the store knows the file, and only the session the store', () {
+  test('only the store knows the file, and only the session part the store', () {
     List<String> naming(final String text) => [
       for (final f in Directory('lib').listSync(recursive: true))
         if (f is File &&
@@ -201,7 +201,7 @@ void main() {
     // main.dart tells it where the names of the systems are.
     expect(
       naming('BookmarkStore.instance'),
-      unorderedEquals(['main.dart', 'session_storage.dart']),
+      unorderedEquals(['main.dart', 'bookmarks_part.dart']),
     );
   });
 
@@ -258,8 +258,8 @@ void main() {
     'the server adds and removes on request; the section round trips',
     () async {
       final storage = SessionStorage()
-        ..bookmarkStore = BookmarkStore(File('${dir.path}/b.json'));
-      await storage.handleBookmark(
+        ..bookmarksPart.store = BookmarkStore(File('${dir.path}/b.json'));
+      await storage.bookmarksPart.handle(
         const BookmarkRequestMessage(BookmarkOp.add, {
           'systemName': 'Colonia',
           'systemAddress': '3',
@@ -269,7 +269,7 @@ void main() {
           'category': 4,
         }),
       );
-      await storage.handleBookmark(
+      await storage.bookmarksPart.handle(
         const BookmarkRequestMessage(BookmarkOp.add, {
           'systemName': 'Nowhere',
           'systemAddress': 'x',
@@ -285,14 +285,14 @@ void main() {
         (storage.bookmarks.single.comment, storage.bookmarks.single.category),
         ('Home', 4),
       );
-      await storage.handleBookmark(
+      await storage.bookmarksPart.handle(
         BookmarkRequestMessage(BookmarkOp.update, {
           'id': id,
           'customName': '   ',
         }),
       );
       expect(storage.bookmarks.single.customName, 'My base');
-      await storage.handleBookmark(
+      await storage.bookmarksPart.handle(
         BookmarkRequestMessage(BookmarkOp.update, {
           'id': id,
           'customName': 'Main base',
@@ -306,7 +306,7 @@ void main() {
         (storage.bookmarks.single.comment, storage.bookmarks.single.category),
         (null, 7),
       );
-      await storage.handleBookmark(
+      await storage.bookmarksPart.handle(
         const BookmarkRequestMessage(BookmarkOp.categories, {
           'names': ['Stations', ''],
         }),
@@ -335,12 +335,12 @@ void main() {
         journal: const {},
         sections: StateSections.instance.produceAll(),
       );
-      storage.bookmarks = const [];
+      storage.bookmarksPart.bookmarks = const [];
       StateSections.instance.applyAll(
         GameStateMessage.tryDecode(message.encode())!.sections,
       );
       expect(storage.bookmarks.single.id, id);
-      await storage.handleBookmark(
+      await storage.bookmarksPart.handle(
         BookmarkRequestMessage(BookmarkOp.remove, {'id': id}),
       );
       expect(storage.bookmarks, isEmpty);
@@ -359,9 +359,9 @@ void main() {
 
   test('the server bookmarks what pages show, one per thing', () async {
     final storage = SessionStorage()
-      ..bookmarkStore = BookmarkStore(File('${dir.path}/kinds.json'));
+      ..bookmarksPart.store = BookmarkStore(File('${dir.path}/kinds.json'));
     Future<void> add(final Map<String, Object?> p) =>
-        storage.handleBookmark(BookmarkRequestMessage(BookmarkOp.add, p));
+        storage.bookmarksPart.handle(BookmarkRequestMessage(BookmarkOp.add, p));
     const system = {'systemAddress': '10', 'systemName': 'Sol'};
     await add({...system, 'kind': 'body', 'body': 'Earth', 'bodyId': 3});
     await add({...system, 'kind': 'ring', 'body': 'Saturn A Ring'});
@@ -459,7 +459,7 @@ void main() {
   testWidgets('renamed site toggles by market ID as a finished station', (
     tester,
   ) async {
-    final session = SessionStorage()..bookmarkStore = BookmarkStore(null);
+    final session = SessionStorage()..bookmarksPart.store = BookmarkStore(null);
     const target = (
       kind: BookmarkKind.station,
       label: 'New Port',
@@ -474,7 +474,7 @@ void main() {
         home: Scaffold(body: BookmarkButton(targets: [target])),
       ),
     );
-    await session.handleBookmark(
+    await session.bookmarksPart.handle(
       BookmarkRequestMessage(BookmarkOp.add, {
         'kind': 'constructionSite',
         'systemAddress': '10',

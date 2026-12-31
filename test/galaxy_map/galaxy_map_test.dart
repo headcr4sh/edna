@@ -241,10 +241,10 @@ void main() {
   testWidgets('System Map opens the system and body asked for', (tester) async {
     final session = SessionStorage()..clear();
     addTearDown(session.clear);
-    session.bookmarks = const [
+    session.bookmarksPart.bookmarks = const [
       Bookmark(id: '1', systemAddress: '2', customName: 'Home'),
     ];
-    addTearDown(() => session.bookmarks = const []);
+    addTearDown(() => session.bookmarksPart.bookmarks = const []);
     const earth = SystemBody(id: 3, name: 'Earth', kind: BodyKind.planet);
     const next = SystemBody(id: 1, name: 'Next 1', kind: BodyKind.planet);
     final here = SystemMap(
@@ -1180,10 +1180,10 @@ void main() {
       addressKey: '19919648686512641',
     );
     const next = GalaxySystem(name: 'Next', x: 29000, y: 0, z: 0, address: 53);
-    final storage = SessionStorage()..bookmarkStore = BookmarkStore();
+    final storage = SessionStorage()..bookmarksPart.store = BookmarkStore();
     addTearDown(() {
-      storage.bookmarkStore = null;
-      storage.bookmarks = const [];
+      storage.bookmarksPart.store = null;
+      storage.bookmarksPart.bookmarks = const [];
     });
     final changes = GalaxyCellChanges();
     var x = 0.0;
@@ -1254,7 +1254,7 @@ void main() {
     expect(map.systemAt(point)?.addressKey, star.addressKey);
     final oldPin = map.bookmarks.single;
     expect(oldPin.color, bookmarkCategoryColor(0));
-    await storage.handleBookmark(
+    await storage.bookmarksPart.handle(
       BookmarkRequestMessage(BookmarkOp.update, {
         'id': storage.bookmarks.single.id,
         'category': 1,
