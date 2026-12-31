@@ -255,6 +255,7 @@ class SessionStorage with ChangeNotifier {
           );
         case PlayerPart.ship:
           _publish(_setShip, () => _setShip(_player.ship.ship));
+          _publish(_combineFleet, _combineFleet);
         case PlayerPart.cargo:
           if (!_isLoading) cargoChanges.value++;
         case PlayerPart.fleet:
@@ -692,6 +693,7 @@ class SessionStorage with ChangeNotifier {
     return _setFleet(
       Fleet.combine(
         journal: _player.fleet,
+        fitted: _player.ship.fitted,
         frontier: same ? capi?.ships ?? const [] : const [],
         frontierAt: capi?.updated,
       ),

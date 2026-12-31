@@ -181,6 +181,39 @@ void main() {
       expect(tracker.ship!.modules, isEmpty);
     });
 
+    test('a ship is as it was left until the game tells more', () {
+      final swap = {'StoreOldShip': 'cobramkv', 'StoreShipID': 7};
+      tracker
+        ..apply(ev('HullDamage', {'Health': 0.4, 'PlayerPilot': true}))
+        ..apply(
+          ev('ShipyardSwap', {'ShipType': 'python', 'ShipID': 9, ...swap}),
+        );
+      expect(tracker.fitted, {7}, reason: 'nothing told about the Python');
+      expect(tracker.loadoutOf(9), isNull);
+      final left = tracker.loadoutOf(7)!;
+      expect(left.ship.modules, hasLength(4));
+      expect(left.ship.hullHealth, 0.4);
+      expect(left.at, DateTime.utc(2026, 12, 8, 12));
+
+      final after = ShipTracker()..restore(jsonDecode(jsonEncode(tracker)));
+      expect(after.toJson(), tracker.toJson());
+      expect(after.ship!.ship, 'python');
+      after.apply(ev('ShipyardSwap', {'ShipType': 'CobraMkV', 'ShipID': 7}));
+      expect(after.ship!.name, 'Nimbus');
+      expect(after.ship!.modules, hasLength(4));
+
+      tracker.apply(ev('ShipyardSell', {'SellShipID': 7}));
+      expect(tracker.fitted, isEmpty);
+    });
+
+    test('on foot the ship stays the one left behind', () {
+      tracker.apply(
+        ev('LoadGame', {'Ship': 'TacticalSuit_Class3', 'ShipID': 4293000003}),
+      );
+      expect(tracker.ship!.shipId, 7);
+      expect(tracker.ship!.modules, hasLength(4));
+    });
+
     test('three repair limpets restore an engineered Caspian in stages', () {
       tracker.apply({
         ...loadout,

@@ -1,9 +1,13 @@
+import 'package:edna/fleet/fleet_manifest.dart' show isNoShip;
 import 'package:edna/player_state/state_table.dart';
 import 'package:edna/ship/ship_hull.dart' show hullCapacity;
 import 'package:edna/ship/ship_model.dart';
 import 'package:edna/ship/shipyard_links.dart' show encodeShipBuild;
 
-/// What the journal says about the ship the commander flies.
+typedef _Fitted = ({ShipLoadout ship, double? hullCapacity, String? at});
+
+/// What the journal says about the ship the commander flies, and how the others
+/// were fitted when they flew them last.
 ///
 /// `Loadout` tells the ship and every module; `LoadGame`, `ShipyardSwap` and
 /// `SetUserShipName` change which ship it is and what it is called, until the
@@ -16,8 +20,9 @@ class ShipTracker {
     StateTable(
       'commander_loadout',
       {
+        'current': 'current BOOLEAN',
+        'at': 'at TEXT',
         'ship': 'type TEXT',
-        'shipId': 'ship_id INTEGER',
         'name': 'name TEXT',
         'ident': 'ident TEXT',
         'hullValue': 'hull_value INTEGER',
@@ -55,6 +60,8 @@ class ShipTracker {
           index: 'position',
         ),
       ],
+      index: 'ship_id',
+      keyed: true,
     ),
   ];
 
@@ -62,6 +69,9 @@ class ShipTracker {
     'Loadout',
     'LoadGame',
     'ShipyardSwap',
+    'ShipyardBuy',
+    'ShipyardSell',
+    'SellShipOnRebuy',
     'SetUserShipName',
     'HullDamage',
     'RepairDrone',
@@ -74,25 +84,125 @@ class ShipTracker {
     'ModuleInfo',
   };
 
-  /// The [ship] and what is needed to go on from it with [restore].
-  Map<String, Object?>? toJson() => switch (_ship) {
-    final ship? => {...ship.toJson(), 'hullCapacity': ?_hullCapacity},
-    null => null,
+  /// The ships by their ID, and what is needed to go on from them with
+  /// [restore].
+  Map<String, Object?> toJson() => {
+    for (final MapEntry(key: id, value: entry) in _others.entries)
+      '$id': _entry(entry),
+    if (_ship case final ship?)
+      '${ship.shipId ?? _unknownId}': {
+        ..._entry((ship: ship, hullCapacity: _hullCapacity, at: _at)),
+        'current': true,
+      },
+  };
+
+  static Map<String, Object?> _entry(final _Fitted entry) => {
+    ...entry.ship.toJson(),
+    'hullCapacity': ?entry.hullCapacity,
+    'at': ?entry.at,
   };
 
   void restore(final Object? json) {
-    _ship = ShipLoadout.tryFromJson(json);
-    _hullCapacity = json is Map ? _double(json['hullCapacity']) : null;
+    clear();
+    if (json is! Map) return;
+    for (final MapEntry(:key, :value) in json.entries) {
+      final id = int.parse('$key');
+      final ship = ShipLoadout.tryFromJson({
+        ...value as Map,
+        if (id != _unknownId) 'shipId': id,
+      });
+      if (ship == null) continue;
+      final entry = (
+        ship: ship,
+        hullCapacity: _double(value['hullCapacity']),
+        at: _string(value['at']),
+      );
+      if (value['current'] == true) {
+        _fly(entry);
+      } else {
+        _others[id] = entry;
+      }
+    }
   }
+
+  static const _unknownId = -1;
+
+  /// The ships not flown now, as they were left.
+  final Map<int, _Fitted> _others = {};
 
   ShipLoadout? _ship;
   double? _hullCapacity;
 
+  /// When the game told how [_ship] is fitted.
+  String? _at;
+
   ShipLoadout? get ship => _ship;
 
+  /// The IDs of all ships whose modules are known.
+  Set<int> get fitted => {
+    ..._others.keys,
+    if (_ship case ShipLoadout(
+      :final shipId?,
+      :final modules,
+    ) when modules.isNotEmpty)
+      shipId,
+  };
+
+  /// How the ship [id] was fitted when the commander flew it last, and when
+  /// the game told so; `null` if the journal did not tell.
+  ({ShipLoadout ship, DateTime? at})? loadoutOf(final int id) {
+    final entry = _ship?.shipId == id
+        ? (ship: _ship!, hullCapacity: _hullCapacity, at: _at)
+        : _others[id];
+    return entry == null || entry.ship.modules.isEmpty
+        ? null
+        : (ship: entry.ship, at: DateTime.tryParse(entry.at ?? ''));
+  }
+
   void clear() {
+    _others.clear();
     _ship = null;
     _hullCapacity = null;
+    _at = null;
+  }
+
+  void _fly(final _Fitted? entry) {
+    _ship = entry?.ship;
+    _hullCapacity = entry?.hullCapacity;
+    _at = entry?.at;
+  }
+
+  /// Puts the ship flown now to the [_others], unless it is the one with the
+  /// new [id].
+  void _leave(final int? id) {
+    final ship = _ship;
+    if (ship?.shipId case final old? when old != id) {
+      if (ship!.modules.isNotEmpty) {
+        _others[old] = (ship: ship, hullCapacity: _hullCapacity, at: _at);
+      }
+    }
+  }
+
+  /// The commander boards the ship [id] of this [type]: it is as they left
+  /// it, until `Loadout` tells more.
+  void _board(final String type, final int? id, {final double? fuelMain}) {
+    _leave(id);
+    final known = _others.remove(id);
+    _fly(
+      known != null && known.ship.ship.toLowerCase() == type.toLowerCase()
+          ? known
+          : (
+              ship: ShipLoadout(ship: type, shipId: id, fuelMain: fuelMain),
+              hullCapacity: null,
+              at: null,
+            ),
+    );
+  }
+
+  void _sell(final Object? id) {
+    if (id is! int) return;
+    _others.remove(id);
+    if (_ship?.shipId == id) _fly(null);
   }
 
   /// Takes the journal event [json] into account, returns whether the ship
@@ -111,6 +221,9 @@ class ShipTracker {
         final type = _string(json['Ship']);
         if (type == null) return;
         final fuel = json['FuelCapacity'];
+        _leave(_int(json['ShipID']));
+        _others.remove(_int(json['ShipID']));
+        _at = _string(json['timestamp']);
         _hullCapacity = hullCapacity(type, json['Modules']);
         _ship = ShipLoadout(
           ship: type,
@@ -134,27 +247,23 @@ class ShipTracker {
         );
       case 'LoadGame':
         final type = _string(json['Ship']);
-        if (type == null) return;
-        if (ship != null && ship.shipId == _int(json['ShipID'])) {
-          _ship = ship.copyWith(
-            name: _string(json['ShipName']),
-            ident: _string(json['ShipIdent']),
-          );
-        } else {
-          _hullCapacity = null;
-          _ship = ShipLoadout(
-            ship: type,
-            shipId: _int(json['ShipID']),
-            name: _string(json['ShipName']),
-            ident: _string(json['ShipIdent']),
-            fuelMain: _double(json['FuelCapacity']),
-          );
+        // On foot the ship is the one left behind.
+        if (type == null || isNoShip(type)) return;
+        final id = _int(json['ShipID']);
+        if (ship == null || ship.shipId != id) {
+          _board(type, id, fuelMain: _double(json['FuelCapacity']));
         }
+        _ship = _ship!.copyWith(
+          name: _string(json['ShipName']),
+          ident: _string(json['ShipIdent']),
+        );
       case 'ShipyardSwap':
         final type = _string(json['ShipType']);
         if (type == null) return;
-        _hullCapacity = null;
-        _ship = ShipLoadout(ship: type, shipId: _int(json['ShipID']));
+        _board(type, _int(json['ShipID']));
+        _sell(json['SellShipID']);
+      case 'ShipyardBuy' || 'ShipyardSell' || 'SellShipOnRebuy':
+        _sell(json['SellShipID'] ?? json['SellShipId']);
       case 'SetUserShipName':
         if (ship == null) return;
         _ship = ship.copyWith(

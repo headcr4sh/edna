@@ -64,6 +64,7 @@ Duration dataTtl(
   DataKind.editCarrierCargo ||
   DataKind.carrierHistory ||
   DataKind.sessionHistory ||
+  DataKind.shipLoadout ||
   DataKind.logs ||
   DataKind.galaxyStars ||
   DataKind.colonyPlan ||
@@ -143,7 +144,8 @@ class RemoteData {
         kind == DataKind.carrierRefreshStatus ||
         kind == DataKind.editCarrierCargo ||
         kind == DataKind.carrierHistory ||
-        kind == DataKind.sessionHistory) {
+        kind == DataKind.sessionHistory ||
+        kind == DataKind.shipLoadout) {
       return _fetch(kind, params);
     }
     final key = _key(kind, params);

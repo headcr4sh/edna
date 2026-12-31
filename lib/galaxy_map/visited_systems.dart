@@ -17,6 +17,7 @@ import 'package:edna/data/edna_database.dart' show EdnaDatabase;
 import 'package:edna/data/edna_database_native.dart' show EdnaDatabaseNative;
 import 'package:edna/player_journal/journal_state.dart' show JournalState;
 import 'package:edna/player_journal/status.dart' show Status;
+import 'package:edna/ship/ship_tracker.dart' show ShipTracker;
 import 'package:edna/player_state/state_table_store.dart' show StateTableStore;
 import 'package:edna/status/status_store.dart' show StatusStore;
 import 'package:edna/hostile/commander_db.dart' show CommanderDb;
@@ -1952,6 +1953,11 @@ class VisitedSystems {
             if (from < 20) await PlanStore.create(db);
             if (from < 19) await StationStore.createCarrierNames(db);
             if (from < 32) {
+              // Had only the ship flown.
+              for (final table
+                  in ShipTracker.tables.single.withKeys().toList().reversed) {
+                await db.execute('DROP TABLE IF EXISTS ${table.$1.name}');
+              }
               await PlayerStateStore.create(db);
               await SessionHistoryStore.create(db);
               // New tables of the state are made from all journals.

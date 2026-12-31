@@ -250,7 +250,8 @@ class DirectFetchers {
       DataKind.systemScans ||
       DataKind.editCarrierCargo ||
       DataKind.carrierHistory ||
-      DataKind.sessionHistory => 'the galaxy database',
+      DataKind.sessionHistory ||
+      DataKind.shipLoadout => 'the galaxy database',
       DataKind.carrierRefreshStatus => 'the Carrier refresh status',
       DataKind.edcasTick => 'EDCAS',
       DataKind.edastroSystem => 'EDAstro',
@@ -463,6 +464,17 @@ class DirectFetchers {
         return readCarrierHistory(params);
       case DataKind.sessionHistory:
         return readSessionHistory(params);
+      case DataKind.shipLoadout:
+        final id = params['ship'];
+        final loadout = id is int
+            ? SessionStorage().player.ship.loadoutOf(id)
+            : null;
+        return loadout == null
+            ? null
+            : {
+                'ship': loadout.ship.toJson(),
+                'at': ?loadout.at?.toUtc().toIso8601String(),
+              };
     }
   }
 

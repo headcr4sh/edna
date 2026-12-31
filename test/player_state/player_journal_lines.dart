@@ -424,6 +424,20 @@ List<Map<String, dynamic>> playerJournal([final String fid = 'F1']) {
         {'id': 1, 'ShipType': 'anaconda', 'ShipPrice': 9000},
       ],
     }),
+    event('ShipyardSwap', {
+      'MarketID': 5,
+      'ShipType': 'adder',
+      'ShipID': 4,
+      'StoreOldShip': 'Krait_MkII',
+      'StoreShipID': 7,
+    }),
+    event('Loadout', {
+      'Ship': 'adder',
+      'ShipID': 4,
+      'Modules': [
+        {'Slot': 'Armour', 'Item': 'adder_armour_grade1', 'On': true},
+      ],
+    }),
     event('Market', {
       'MarketID': 5,
       'StationName': 'Lave Station',

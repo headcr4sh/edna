@@ -367,6 +367,35 @@ void main() {
     expect(find.textContaining('Journal'), findsNothing);
   });
 
+  testWidgets('the modules of a stored ship are asked for', (tester) async {
+    final session = SessionStorage()..clear();
+    addTearDown(session.clear);
+    session.player.ship
+      ..apply(const {
+        'timestamp': '2026-12-08T12:00:00Z',
+        'event': 'Loadout',
+        'Ship': 'python',
+        'ShipID': 5,
+        'Modules': [
+          {'Slot': 'Armour', 'Item': 'python_armour_grade1'},
+        ],
+      })
+      ..apply(const {
+        'event': 'ShipyardSwap',
+        'ShipType': 'adder',
+        'ShipID': 1,
+      });
+    await show(
+      tester,
+      Fleet.combine(journal: journal(), fitted: session.player.ship.fitted),
+    );
+    expect(find.byKey(const ValueKey('ship-loadout-1')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('ship-loadout-5')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ship-loadout-at')), findsOneWidget);
+    expect(find.byKey(const ValueKey('copy-slef')), findsOneWidget);
+  });
+
   testWidgets('a contradiction is told below what is shown', (tester) async {
     await show(tester, combined([_current, python('Lave')], 60));
     expect(find.text('Abraham Lincoln · Lave'), findsOneWidget);

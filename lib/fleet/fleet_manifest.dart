@@ -10,6 +10,15 @@ int? _int(final Object? value) => value is num ? value.toInt() : null;
 List<Object?> _list(final Object? value) => value is List ? value : const [];
 DateTime? _time(final Object? value) => DateTime.tryParse('$value');
 
+final _noShip = RegExp(
+  'suit|testbuggy|_srv|_fighter|_taxi|_dropship',
+  caseSensitive: false,
+);
+
+/// Whether [type] is what `LoadGame` names as the ship on foot, in an SRV or
+/// a taxi.
+bool isNoShip(final String type) => _noShip.hasMatch(type);
+
 /// A ship of the commander as the journal told of it last, at [at].
 final class JournalShip {
   const JournalShip({
@@ -326,7 +335,7 @@ final class FleetManifest {
     switch (event['event']) {
       case 'LoadGame' || 'Loadout' || 'SetUserShipName':
         final type = _text(event['Ship']);
-        if (shipId is! int || (type != null && _noShip.hasMatch(type))) return;
+        if (shipId is! int || (type != null && isNoShip(type))) return;
         final known = _active?.id == shipId ? _active : _ships[shipId];
         final hull = event['HullValue'];
         final modules = event['ModulesValue'];
@@ -493,12 +502,6 @@ final class FleetManifest {
         );
     }
   }
-
-  /// What `LoadGame` names as the ship on foot, in an SRV or a taxi.
-  static final _noShip = RegExp(
-    'suit|testbuggy|_srv|_fighter|_taxi|_dropship',
-    caseSensitive: false,
-  );
 
   void _sell(final Object? id, final DateTime? at) {
     if (id is! int) return;

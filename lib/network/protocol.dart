@@ -802,6 +802,10 @@ enum DataKind {
   /// see `SessionHistoryStore.read`.
   sessionHistory,
 
+  /// How the ship `ship` of the active commander was fitted when they flew it
+  /// last, see `ShipTracker.loadoutOf`.
+  shipLoadout,
+
   /// Correct one commodity in the active commander's local carrier stock.
   editCarrierCargo,
 
