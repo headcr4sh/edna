@@ -105,7 +105,7 @@ class GalaxyService {
   void _onNavRoute() {
     final stops = _navRoute?.model ?? const [];
     // Both the route page and the map use this same published route.
-    _session?.setNavRouteFile(stops);
+    _session?.routePart.setFile(stops);
     for (final stop in stops) {
       final address = stop.address;
       if (address != null && stop.hasPosition) {
@@ -187,7 +187,7 @@ class GalaxyService {
     );
     if (_session != session) return;
     if (!session.isLoading) {
-      unawaited(session.resolveCarrierNames(_visited.carrierNames));
+      unawaited(session.surveyPart.resolveCarrierNames(_visited.carrierNames));
     }
     // DockingGranted itself can provide the first market ID for an FSS signal.
     if (!session.isLoading && session.dockingTracker.granted != null) {

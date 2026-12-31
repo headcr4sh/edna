@@ -152,7 +152,7 @@ class SystemMapService {
         edsmBodies: edsm?.bodies ?? const [],
         edsm: edsm?.status ?? EdsmStatus.unknown,
       ),
-      restored: restored ? session.surveyTracker.survey : null,
+      restored: restored ? session.surveyPart.tracker.survey : null,
     );
   }
 
@@ -167,7 +167,7 @@ class SystemMapService {
       if (rows.isEmpty && !_loadingScans && _stored == null) return;
       _stored = rows.isEmpty
           ? null
-          : _session!.surveyTracker.restore(name, address, rows);
+          : _session!.surveyPart.tracker.restore(name, address, rows);
       _loadingScans = false;
       _publish(restored: !rows.isEmpty);
     } on Object catch (error, stack) {

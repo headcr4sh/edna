@@ -9,7 +9,6 @@ import 'package:edna/player_journal/journal_state.dart' show JournalState;
 import 'package:edna/data/state_block.dart' show StateBlock;
 import 'package:edna/mining/res_sightings.dart' show ResSighting;
 import 'package:edna/hostile/hostile_model.dart';
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:flutter/foundation.dart';
 import 'package:edna/ed_server_status/ed_server_status.dart' show ServerStatus;
@@ -19,24 +18,24 @@ import 'package:edna/network/state_sections.dart';
 import 'package:edna/status/session/bookmarks_part.dart';
 import 'package:edna/status/session/carrier_part.dart';
 import 'package:edna/status/session/colonisation_part.dart';
+import 'package:edna/status/session/feed_part.dart';
 import 'package:edna/status/session/gallery_part.dart';
 import 'package:edna/status/session/hostile_part.dart';
 import 'package:edna/status/session/res_part.dart';
+import 'package:edna/status/session/route_part.dart';
+import 'package:edna/status/session/survey_part.dart';
 import 'package:edna/status/session/planner_part.dart';
 import 'package:edna/status/session/player_blocks.dart' show PlayerBlocks;
 import 'package:edna/status/session/session_part.dart';
 import 'package:edna/missions/mission_model.dart' show Mission;
 import 'package:edna/feed/feed_model.dart' show FeedEntry;
-import 'package:edna/feed/feed_tracker.dart' show FeedTracker;
 import 'package:edna/edsm/edsm_journal_upload.dart';
 import 'package:edna/eddn/eddn_upload.dart'
     show EddnUpload, EddnUploadStatus, serverEddnUploadStatus;
 import 'package:edna/crime/crime_tracker.dart' show CrimeSheet, CrimeTracker;
 import 'package:edna/community/community_goals.dart'
     show CommunityGoal, CommunityGoalTracker;
-import 'package:edna/galaxy_map/nav_route.dart'
-    show NavRoute, NavRouteTracker, RouteStop;
-import 'package:edna/galaxy_map/nav_route_service.dart' show NavRouteService;
+import 'package:edna/galaxy_map/nav_route.dart' show NavRoute;
 import 'package:edna/mining/mining_tracker.dart'
     show MiningSession, MiningTracker;
 import 'package:edna/carrier/carrier_tracker.dart';
@@ -48,7 +47,6 @@ import 'package:edna/powerplay/powerplay_tracker.dart';
 import 'package:edna/powerplay/faction_watch.dart';
 import 'package:edna/exploration/exploration_tracker.dart';
 import 'package:edna/exploration/honk_model.dart';
-import 'package:edna/exploration/honk_tracker.dart';
 import 'package:edna/exploration/hyperspace_leg.dart';
 import 'package:edna/exploration/hyperspace_tracker.dart';
 import 'package:edna/exploration/jump_exploration.dart';
@@ -182,8 +180,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
     if (!_atLastPlace) return;
     _atLastPlace = false;
     tracker.clear();
-    surveyTracker.clear();
-    _setSurvey(surveyTracker.survey);
+    surveyPart.clear();
     trackerChanges.value++;
   }
 
@@ -247,7 +244,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
         case PlayerPart.missions:
           publish(part, () {
             _shown.show(part, _player);
-            _watchMissions();
+            feedPart.watchMissions();
           });
         case PlayerPart.factions:
           publish(_tellFactions, _tellFactions);
@@ -407,90 +404,20 @@ class SessionStorage with ChangeNotifier implements SessionHost {
   /// Tells in the feed what changed about factions since the player was last
   /// in their system, see [FactionWatch]: in this session of the game.
   void _tellFactions() {
-    final since = _player.powerplay.state.sessionStarted;
-    var any = false;
-    for (final change in _player.factions.takeChanges()) {
-      if (since != null && change.at.isBefore(since)) continue;
-      any = feedTracker.factionStateChanged(change) || any;
-    }
-    if (any) _setFeed(feedTracker.entries);
+    feedPart.tellFactions(
+      _player.factions.takeChanges(),
+      since: _player.powerplay.state.sessionStarted,
+    );
   }
 
   /// The Powerplay state and factions of the current system and the merits of
   /// the session, see [PowerplayTracker]; from the server on clients.
   PowerplayState get powerplay => _shown.powerplay.value;
 
-  /// The survey of the current system (honk, FSS, mapping, organics), see
-  /// [SurveyTracker]. Only filled where the journal is read.
-  final SurveyTracker surveyTracker = SurveyTracker();
-
-  /// The state of [surveyTracker], from the server on clients.
-  SystemSurvey get survey => _surveyBlock.value;
-  final _surveyBlock = StateBlock<SystemSurvey>(
-    const SystemSurvey(),
-    (v) => v.toJson(),
-  );
-
-  void _setSurvey(final SystemSurvey value) => _surveyBlock.update(value);
-
-  Future<void> resolveCarrierNames(
-    Future<Map<String, String>> Function(List<String>) lookup,
-  ) async {
-    try {
-      if (await surveyTracker.resolveCarrierNames(lookup)) {
-        _setSurvey(surveyTracker.survey);
-        notifyListeners();
-      }
-    } catch (error) {
-      app.log(
-        'Could not read fleet carrier names',
-        name: 'Survey',
-        level: 900,
-        error: error,
-      );
-    }
-  }
-
-  final _honkTracker = HonkTracker();
-  Future<void>? _honkModelLoad;
-  HonkModel? _honkModel;
-
-  /// The current visit's estimates, also available to paired clients.
-  HonkPrediction? bodyPrediction;
-
-  void _setBodyPrediction(HonkPrediction? value) => bodyPrediction = value;
-
-  void _clearBodyPrediction() {
-    _honkTracker.clear();
-    _setBodyPrediction(null);
-  }
-
-  void _publishBodyPrediction() {
-    publish(
-      _setBodyPrediction,
-      () => _setBodyPrediction(_honkTracker.predict(_honkModel)),
-    );
-  }
-
-  Future<void> _loadHonkModel() async {
-    try {
-      final asset = await rootBundle.loadString('assets/honk-model.json');
-      _honkModel = await compute(HonkModel.fromJson, asset);
-    } on Object catch (error, stack) {
-      app.log(
-        'Could not load the body prediction model',
-        name: 'Explore',
-        level: 900,
-        error: error,
-        stackTrace: stack,
-      );
-      return;
-    }
-    // The visit or commander may already have changed while loading.
-    if (!_honkTracker.ready) return;
-    _publishBodyPrediction();
-    if (!_isLoading) notifyListeners();
-  }
+  /// The survey of the current system, and what may still be found there.
+  late final surveyPart = SurveyPart(this);
+  SystemSurvey get survey => surveyPart.survey;
+  HonkPrediction? get bodyPrediction => surveyPart.prediction;
 
   /// What the commander logged in the codex of the game, see [CodexTracker];
   /// from the server on clients.
@@ -622,40 +549,9 @@ class SessionStorage with ChangeNotifier implements SessionHost {
   /// from the server on clients - the `crime` block of the game state.
   CrimeSheet get crime => _shown.crime.value;
 
-  /// The route the player plotted, see [NavRouteTracker]; from the server on
-  /// clients - the `route` block of the game state.
-  final NavRouteTracker navRouteTracker = NavRouteTracker();
-  NavRoute get navRoute => NavRouteService.instance.route.value;
-  List<RouteStop>? _pendingNavRouteFile;
-
-  /// Publishes a fresh NavRoute.json snapshot, including file removal.
-  void setNavRouteFile(final List<RouteStop> stops) {
-    if (_isLoading) {
-      _pendingNavRouteFile = stops;
-      return;
-    }
-    if (_applyNavRouteFile(stops)) notifyListeners();
-  }
-
-  bool _applyNavRouteFile(final List<RouteStop> stops) {
-    final current = jumpLog.current;
-    navRouteTracker.setStops(
-      stops,
-      address: current?.address,
-      name: current?.name,
-    );
-    return _setNavRoute(navRouteTracker.route);
-  }
-
-  void _applyPendingNavRouteFile() {
-    if (_pendingNavRouteFile case final stops?) {
-      _pendingNavRouteFile = null;
-      _applyNavRouteFile(stops);
-    }
-  }
-
-  bool _setNavRoute(final NavRoute value) =>
-      NavRouteService.instance.publish(value);
+  /// The route the player plotted in the game.
+  late final routePart = RoutePart(this, position: () => jumpLog.current);
+  NavRoute get navRoute => routePart.route;
 
   /// What the player mined, see [MiningTracker]; from the server on clients -
   /// the `mining` block of the game state.
@@ -665,58 +561,9 @@ class SessionStorage with ChangeNotifier implements SessionHost {
   /// the server on clients - the `communityGoals` block of the game state.
   List<CommunityGoal> get communityGoals => _shown.goals.value;
 
-  /// The notable events of the session, see [FeedTracker]. Only filled where
-  /// the journal is read.
-  final FeedTracker feedTracker = FeedTracker();
-
-  /// The feed, oldest first: from [feedTracker], and from the server on
-  /// clients - the `feed` block of the game state.
-  List<FeedEntry> feed = const [];
-  int _feedLastId = 0;
-
-  /// How many entries of the feed reach clients: the newest.
-  static const int feedSent = 100;
-
-  void _setFeed(final List<FeedEntry> value) {
-    final last = value.isEmpty ? 0 : value.last.id;
-    if (last == _feedLastId &&
-        value.length == feed.length &&
-        value.indexed.every(
-          (item) =>
-              item.$2.isConvertingScreenshot ==
-              feed[item.$1].isConvertingScreenshot,
-        )) {
-      return;
-    }
-    _feedLastId = last;
-    feed = value;
-  }
-
-  /// Looks once a minute for missions running out, see
-  /// [FeedTracker.checkMissions].
-  Timer? _missionCheck;
-
-  /// Runs [_checkMissions] once a minute while there are missions - and only
-  /// then, so that no timer runs for nothing.
-  void _watchMissions() {
-    if (missions.isEmpty) {
-      _missionCheck?.cancel();
-      _missionCheck = null;
-    } else {
-      _missionCheck ??= Timer.periodic(
-        const Duration(minutes: 1),
-        (_) => _checkMissions(),
-      );
-    }
-  }
-
-  void _checkMissions() {
-    if (_isLoading) return;
-    if (feedTracker.checkMissions(missions, DateTime.now())) {
-      _setFeed(feedTracker.entries);
-      notifyListeners();
-    }
-  }
+  /// The notable events of the session.
+  late final feedPart = FeedPart(this, missions: () => missions);
+  List<FeedEntry> get feed => feedPart.entries;
 
   /// What the journal says about the wing of the player, see [WingTracker].
   /// Only filled where the journal is read.
@@ -799,7 +646,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
 
   /// Publish a restored survey with its map in a single game state change.
   void setSystemMap(final SystemMap? map, {SystemSurvey? restored}) {
-    final surveyed = restored != null && _surveyBlock.update(restored);
+    final surveyed = restored != null && surveyPart.restore(restored);
     if (_systemMapBlock.update(map) || surveyed) notifyListeners();
   }
 
@@ -879,6 +726,9 @@ class SessionStorage with ChangeNotifier implements SessionHost {
     colonisationPart,
     hostilePart,
     resPart,
+    surveyPart,
+    routePart,
+    feedPart,
   ];
 
   SessionStorage._internal() {
@@ -930,20 +780,6 @@ class SessionStorage with ChangeNotifier implements SessionHost {
             );
           }
         },
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'survey',
-        produce: () => survey.isEmpty ? null : _surveyBlock.json,
-        apply: (json) => _setSurvey(SystemSurvey.tryFromJson(json)),
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'bodyPrediction',
-        produce: () => bodyPrediction?.toJson(),
-        apply: (json) => _setBodyPrediction(HonkPrediction.tryFromJson(json)),
       ),
     );
     StateSections.instance.register(
@@ -1010,26 +846,6 @@ class SessionStorage with ChangeNotifier implements SessionHost {
         apply: (json) => _serverGalaxyPosition = GalaxySystem.tryFromJson(json),
       ),
     );
-    StateSections.instance.register(
-      StateSection(
-        name: 'route',
-        produce: () => navRoute.isEmpty ? null : navRoute.toJson(),
-        apply: NavRouteService.instance.applySnapshot,
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'feed',
-        produce: () => [
-          for (final e
-              in feed.length > feedSent
-                  ? feed.sublist(feed.length - feedSent)
-                  : feed)
-            e.toJson(),
-        ],
-        apply: (json) => _setFeed(FeedEntry.listFromJson(json)),
-      ),
-    );
   }
 
   /// The records which make up the state of the session, i.e. what
@@ -1060,27 +876,20 @@ class SessionStorage with ChangeNotifier implements SessionHost {
     _combineFleet();
     _fleetLocations.clear();
     colonisationPart.clear();
-    surveyTracker.clear();
-    _setSurvey(const SystemSurvey());
-    _clearBodyPrediction();
+    surveyPart.clear();
     galleryPart.clear();
     plannerPart.clear();
     carrierPart.clear();
     // The bookmarks are not in the journal: they are read from their file.
     unawaited(bookmarksPart.load());
-    feedTracker.clear();
-    _setFeed(const []);
+    feedPart.clear();
     hostilePart.clear();
     // Only the instance which reads the journal remembers commanders.
     if (!kIsWeb && source is LocalPlayerJournalEventRecordSource) {
       unawaited(hostilePart.open());
       unawaited(resPart.open());
     }
-    navRouteTracker.clear();
-    _pendingNavRouteFile = null;
-    _setNavRoute(const NavRoute());
-    _missionCheck?.cancel();
-    _missionCheck = null;
+    routePart.clear();
     wingTracker.clear();
     dockingTracker.clear();
     chatLog.clear();
@@ -1124,7 +933,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
         _isLoading = false;
         _isGameRunning = false;
         _hyperspace.clear();
-        _clearBodyPrediction();
+        surveyPart.endPrediction();
         gameVersion.value = null;
         fileheader = null;
         loadGame = null;
@@ -1140,7 +949,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
           _finishLoading();
           return;
         }
-        _applyPendingNavRouteFile();
+        routePart.applyPendingFile();
         if (_replayMarked) unawaited(galleryPart.refresh());
         _isLoading = false;
         _isGameRunning = false;
@@ -1158,7 +967,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
     _hyperspace.clear();
     _commanderActive = false;
     _musicTrack = null;
-    _clearBodyPrediction();
+    surveyPart.endPrediction();
     gameVersion.value = null;
     fileheader = null;
     loadGame = null;
@@ -1220,14 +1029,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
       _setWing(wingTracker.wing);
       changed = true;
     }
-    if (feedTracker.applyStatus(
-      inDanger: status.inDanger,
-      beingInterdicted: status.beingInterdicted,
-      lowFuel: status.lowFuel,
-    )) {
-      _setFeed(feedTracker.entries);
-      changed = true;
-    }
+    if (feedPart.applyStatus(status)) changed = true;
     if (changed) notifyListeners();
   }
 
@@ -1235,11 +1037,11 @@ class SessionStorage with ChangeNotifier implements SessionHost {
   /// replacing whatever was known before; `null` while the server cannot be
   /// reached, which leaves no session known at all.
   void applyServerState(GameStateMessage? state) {
-    _honkTracker.clear();
+    surveyPart.endPrediction();
     PlayerJournal().removeListener(_onStatus);
     _deferred.clear();
     _anyEvent = false;
-    _missionCheck?.cancel();
+    feedPart.dispose();
     _settleTimer?.cancel();
     _processCheck?.cancel();
     _processCheck = null;
@@ -1374,9 +1176,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
           _hyperspace.clear();
           tracker.clear();
           carrierPart.tracker.clear();
-          surveyTracker.clear();
-          publish(_setSurvey, () => _setSurvey(surveyTracker.survey));
-          _clearBodyPrediction();
+          surveyPart.clear();
           _store(event);
         }
         _fid = fid;
@@ -1414,7 +1214,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
             null,
             inventory: fleetCarrier,
           ),
-          route: navRouteTracker.route,
+          route: routePart.tracked,
           current: currentGalaxySystem,
           origin: tracker.systemName,
         ),
@@ -1426,25 +1226,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
       mapChanged = updated = true;
     }
     if (plannerPart.apply(event.rawJson)) updated = true;
-    final surveyChanged = surveyTracker.apply(event.rawJson);
-    if (surveyChanged) {
-      publish(_setSurvey, () => _setSurvey(surveyTracker.survey));
-      updated = true;
-    }
-    final currentSurvey = surveyTracker.survey;
-    if ((surveyChanged ||
-            event.event == 'Scan' ||
-            event.event == 'ScanBaryCentre' ||
-            event.event == 'FSSDiscoveryScan') &&
-        _honkTracker.apply(
-          event.rawJson,
-          address: currentSurvey.address,
-          complete: currentSurvey.fssDone,
-        )) {
-      if (_honkTracker.ready) _honkModelLoad ??= _loadHonkModel();
-      _publishBodyPrediction();
-      updated = true;
-    }
+    if (surveyPart.apply(event.rawJson)) updated = true;
     if (mapChanged && !_isLoading) trackerChanges.value++;
     if (_journalSource is! LocalPlayerJournalEventRecordSource &&
         colonisationPart.apply(event.rawJson)) {
@@ -1457,27 +1239,15 @@ class SessionStorage with ChangeNotifier implements SessionHost {
       updated = true;
     }
     if (hostilePart.apply(event.rawJson)) updated = true;
-    if (navRouteTracker.apply(event.rawJson, companion: event.companion)) {
-      publish(_setNavRoute, () => _setNavRoute(navRouteTracker.route));
+    if (routePart.apply(event.rawJson, companion: event.companion)) {
       updated = true;
     }
     if (resPart.apply(event.rawJson)) updated = true;
-    if (feedTracker.apply(
+    if (feedPart.apply(
       event.rawJson,
       replayed: _isLoading || event.replayed || event.endsReplay,
-      convertingScreenshot: conversion != null,
+      conversion: conversion,
     )) {
-      publish(_setFeed, () => _setFeed(feedTracker.entries));
-      if (conversion != null) {
-        final id = feedTracker.entries.last.id;
-        unawaited(
-          conversion.whenComplete(() {
-            if (!feedTracker.finishScreenshot(id)) return;
-            _setFeed(feedTracker.entries);
-            notifyListeners();
-          }),
-        );
-      }
       updated = true;
     }
     final said = chatLog.apply(event);
@@ -1542,11 +1312,11 @@ class SessionStorage with ChangeNotifier implements SessionHost {
   void _endLoading() {
     _settleTimer?.cancel();
     _runDeferred();
-    _applyPendingNavRouteFile();
+    routePart.applyPendingFile();
     _isLoading = false;
-    _watchMissions();
+    feedPart.watchMissions();
     _onStatus();
-    _checkMissions();
+    feedPart.checkMissions();
     // What waited for the replay to end - the EDSM look-ups of the system,
     // galaxy and cargo services - goes now.
     trackerChanges.value++;
@@ -1586,7 +1356,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
   ) => HyperspaceLeg.fromJournal(
     jump,
     origin: tracker.systemName,
-    route: navRouteTracker.route,
+    route: routePart.tracked,
     current: jumpLog.current,
     galaxy: galaxyMap,
   );
@@ -1697,10 +1467,8 @@ class SessionStorage with ChangeNotifier implements SessionHost {
     _journalSource = null;
     PlayerJournal().removeListener(_onStatus);
     _deferred.clear();
-    _missionCheck?.cancel();
-    feedTracker.clear();
-    navRouteTracker.clear();
-    _pendingNavRouteFile = null;
+    feedPart.clear();
+    routePart.clear();
     _settleTimer?.cancel();
     _processCheck?.cancel();
     _processCheck = null;
@@ -1712,9 +1480,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
     _fleet.clear();
     _fleetLocations.clear();
     colonisationPart.clear();
-    surveyTracker.clear();
-    _setSurvey(const SystemSurvey());
-    _clearBodyPrediction();
+    surveyPart.clear();
     galleryPart.clear();
     plannerPart.clear();
     carrierPart.clear();
@@ -1740,7 +1506,6 @@ class SessionStorage with ChangeNotifier implements SessionHost {
     for (final part in _parts) {
       part.dispose();
     }
-    _missionCheck?.cancel();
     _settleTimer?.cancel();
     _processCheck?.cancel();
     _subscription?.cancel();

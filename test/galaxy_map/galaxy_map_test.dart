@@ -88,7 +88,7 @@ void main() {
       RouteStop(system: 'Next', address: 2, x: 4, y: 0, z: 0),
     ];
     final session = SessionStorage()..clear();
-    session.setNavRouteFile(stops);
+    session.routePart.setFile(stops);
     await tester.pumpWidget(
       MaterialApp(
         home: GalaxyMapView(
