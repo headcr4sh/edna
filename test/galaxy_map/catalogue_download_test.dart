@@ -182,10 +182,10 @@ void main() {
         'CREATE TABLE edsm_catalogue(id INTEGER PRIMARY KEY, systems INTEGER, dump_of TEXT)',
       );
       seed.execute("INSERT INTO edsm_catalogue VALUES(1,1,'2026-10-01')");
-      seed.execute("INSERT INTO commander(id,fid) VALUES(7,'F1')");
-      seed.execute('INSERT INTO visit VALUES(7,1,123)');
+      seed.execute("INSERT INTO commander(fid) VALUES('F1')");
+      seed.execute("INSERT INTO visit VALUES('F1',1,123)");
       seed.execute(
-        "INSERT INTO journal_read(id,file,offset,commander_id) VALUES(1,'Journal.210103125647.01.log',456,7)",
+        "INSERT INTO journal_read(id,file,offset,commander_id) VALUES(1,'Journal.210103125647.01.log',456,'F1')",
       );
       seed.execute(
         'ALTER TABLE commander_system ADD COLUMN non_body_count INTEGER',

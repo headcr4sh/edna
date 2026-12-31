@@ -18,18 +18,18 @@ abstract final class SessionHistoryStore {
   static Future<void> create(final DatabaseExecutor db) async {
     for (final sql in const [
       'CREATE TABLE IF NOT EXISTS game_session ('
-          'commander_id INTEGER NOT NULL REFERENCES commander(id), '
+          'commander_id TEXT NOT NULL REFERENCES commander(fid), '
           'started_at INTEGER NOT NULL, ended_at INTEGER NOT NULL, mode TEXT, '
           'private_group TEXT, credits INTEGER, '
           'PRIMARY KEY (commander_id, started_at)) WITHOUT ROWID',
       'CREATE TABLE IF NOT EXISTS credit_transaction ('
-          'commander_id INTEGER NOT NULL REFERENCES commander(id), '
+          'commander_id TEXT NOT NULL REFERENCES commander(fid), '
           'session INTEGER NOT NULL, number INTEGER NOT NULL, '
           'at INTEGER NOT NULL, event TEXT, kind TEXT NOT NULL, '
           'amount INTEGER NOT NULL, note TEXT, '
           'PRIMARY KEY (commander_id, session, number)) WITHOUT ROWID',
       'CREATE TABLE IF NOT EXISTS credit_transaction_item ('
-          'commander_id INTEGER NOT NULL REFERENCES commander(id), '
+          'commander_id TEXT NOT NULL REFERENCES commander(fid), '
           'session INTEGER NOT NULL, number INTEGER NOT NULL, '
           'position INTEGER NOT NULL, symbol TEXT NOT NULL, '
           'name TEXT NOT NULL, count INTEGER NOT NULL, '
@@ -53,21 +53,14 @@ abstract final class SessionHistoryStore {
     final String fid,
     final Map<String, Object?> params,
   ) async {
-    final commander = (await db.query(
-      'commander',
-      columns: ['id'],
-      where: 'fid = ?',
-      whereArgs: [fid],
-    )).firstOrNull?['id'];
-    if (commander == null) return null;
     if (params['session'] case final int session) {
-      return _payments(db, commander, session);
+      return _payments(db, fid, session);
     }
     final before = params['before'];
     final found = await db.query(
       'game_session',
       where: 'commander_id = ?${before is int ? ' AND started_at < ?' : ''}',
-      whereArgs: [commander, if (before is int) before],
+      whereArgs: [fid, if (before is int) before],
       orderBy: 'started_at DESC',
       limit: pageSize + 1,
     );
@@ -79,7 +72,7 @@ abstract final class SessionHistoryStore {
       'WHERE commander_id = ? AND session BETWEEN ? AND ? AND kind != ? '
       'GROUP BY session, kind ORDER BY session, kind',
       [
-        commander,
+        fid,
         sessions.last['started_at'],
         sessions.first['started_at'],
         EarningKind.assets.name,
@@ -105,7 +98,7 @@ abstract final class SessionHistoryStore {
 
   static Future<Object?> _payments(
     final DatabaseExecutor db,
-    final Object commander,
+    final String fid,
     final int session,
   ) async {
     const where = 'commander_id = ? AND session = ?';
@@ -113,7 +106,7 @@ abstract final class SessionHistoryStore {
     for (final row in await db.query(
       'credit_transaction_item',
       where: where,
-      whereArgs: [commander, session],
+      whereArgs: [fid, session],
       orderBy: 'number, position',
     )) {
       (items[row['number']] ??= []).add({
@@ -127,7 +120,7 @@ abstract final class SessionHistoryStore {
         for (final row in await db.query(
           'credit_transaction',
           where: where,
-          whereArgs: [commander, session],
+          whereArgs: [fid, session],
           orderBy: 'number DESC',
         ))
           {

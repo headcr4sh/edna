@@ -110,10 +110,10 @@ void main() {
     }
     await db.execute(
       'CREATE TABLE galaxy_colonisation '
-      '(commander_id INTEGER PRIMARY KEY, snapshot TEXT NOT NULL)',
+      '(commander_id TEXT PRIMARY KEY, snapshot TEXT NOT NULL)',
     );
     await db.execute(
-      'CREATE TABLE construction_site(commander_id INTEGER NOT NULL, '
+      'CREATE TABLE construction_site(commander_id TEXT NOT NULL, '
       'market_id INTEGER NOT NULL, priority INTEGER NOT NULL, '
       'system_address INTEGER, name TEXT, completed INTEGER NOT NULL, '
       'primary_ship INTEGER NOT NULL, planned_type TEXT, subtype TEXT, '
@@ -122,9 +122,9 @@ void main() {
     );
     await db.execute(
       'CREATE TABLE fleet_carrier '
-      '(commander_id INTEGER PRIMARY KEY, journal TEXT NOT NULL)',
+      '(commander_id TEXT PRIMARY KEY, journal TEXT NOT NULL)',
     );
-    for (final (:id, :tracker) in sites.values) {
+    for (final MapEntry(key: id, value: tracker) in sites.entries) {
       await db.insert('galaxy_colonisation', {
         'commander_id': id,
         'snapshot': jsonEncode(tracker.snapshot()..remove('depots')),
@@ -147,11 +147,10 @@ void main() {
       }
     }
     for (final MapEntry(key: fid, value: carrier) in carriers.entries) {
-      await db.execute(
-        'INSERT INTO fleet_carrier '
-        'SELECT id, ? FROM commander WHERE fid = ?',
-        [jsonEncode(carrier.toJson()), fid],
-      );
+      await db.insert('fleet_carrier', {
+        'commander_id': fid,
+        'journal': jsonEncode(carrier.toJson()),
+      });
     }
   }
 
@@ -1278,7 +1277,7 @@ void main() {
           for (final MapEntry(:key, :value) in (await ConstructionStore.load(
             db,
           )).entries)
-            key: value.tracker.snapshot(),
+            key: value.snapshot(),
         },
         {
           for (final MapEntry(:key, :value) in (await FleetCarrierStore.load(
@@ -2401,9 +2400,9 @@ void main() {
           await old.execute(
             'ALTER TABLE commander_system ADD COLUMN non_body_count INTEGER',
           );
-          await old.execute("INSERT INTO commander(id,fid) VALUES(7,'F1')");
+          await old.execute("INSERT INTO commander(fid) VALUES('F1')");
           await old.execute(
-            'INSERT INTO commander_system(commander_id,system_address,body_count,non_body_count) VALUES(7,42,40,58)',
+            "INSERT INTO commander_system(commander_id,system_address,body_count,non_body_count) VALUES('F1',42,40,58)",
           );
           await old.execute(
             "INSERT INTO journal_read(id,file,offset) VALUES(1,'Journal.01.log',123)",
@@ -2551,7 +2550,7 @@ void main() {
           'id': 1,
           'file': first,
           'offset': file.lengthSync(),
-          'commander_id': 7,
+          'commander_id': 'F1',
           'importer_version': 1,
         };
         const carrierSchema =
@@ -2564,7 +2563,7 @@ void main() {
           for (final table in created.where((row) => row['type'] == 'table')) {
             await old.execute('DROP TABLE ${table['name']}');
           }
-          await old.execute('INSERT INTO commander (id, fid) VALUES (7, ?)', [
+          await old.execute('INSERT INTO commander (fid) VALUES (?)', [
             'F1',
           ]);
           await old.insert('journal_read', cursor);

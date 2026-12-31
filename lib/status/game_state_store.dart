@@ -18,7 +18,7 @@ abstract final class GameStateStore {
 
   static Future<void> create(final DatabaseExecutor db) => db.execute(
     'CREATE TABLE IF NOT EXISTS game_state ('
-    'commander_id INTEGER NOT NULL REFERENCES commander(id), '
+    'commander_id TEXT NOT NULL REFERENCES commander(fid), '
     'block TEXT NOT NULL, json BLOB NOT NULL, at INTEGER NOT NULL, '
     'revision INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (commander_id, block))',
   );
@@ -27,7 +27,7 @@ abstract final class GameStateStore {
   /// Returns how many were written.
   static Future<int> write(
     final Transaction txn,
-    final int commander,
+    final String commander,
     final List<GameStateChanges> changes,
   ) async {
     var written = 0;
@@ -54,7 +54,7 @@ abstract final class GameStateStore {
   ) async => {
     for (final row in await db.rawQuery(
       'SELECT block, json(json) AS json, at, revision FROM game_state '
-      'WHERE commander_id = (${fid == null ? 'SELECT commander_id FROM game_state ORDER BY at DESC LIMIT 1' : 'SELECT id FROM commander WHERE fid = ?'})',
+      'WHERE commander_id = (${fid == null ? 'SELECT commander_id FROM game_state ORDER BY at DESC LIMIT 1' : '?'})',
       [?fid],
     ))
       row['block']! as String: (

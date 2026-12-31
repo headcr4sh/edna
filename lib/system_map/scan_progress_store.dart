@@ -39,7 +39,7 @@ final class ScanProgressStore {
   static Future<void> create(final Database db) async {
     await db.execute('''
       CREATE TABLE commander_system (
-        commander_id INTEGER NOT NULL REFERENCES commander(id),
+        commander_id TEXT NOT NULL REFERENCES commander(fid),
         system_address INTEGER NOT NULL,
         honked INTEGER NOT NULL DEFAULT 0, honked_at INTEGER,
         body_count INTEGER, progress REAL,
@@ -50,7 +50,7 @@ final class ScanProgressStore {
     ''');
     await db.execute('''
       CREATE TABLE commander_body (
-        commander_id INTEGER NOT NULL REFERENCES commander(id),
+        commander_id TEXT NOT NULL REFERENCES commander(fid),
         system_address INTEGER NOT NULL, body_id INTEGER NOT NULL,
         scanned INTEGER NOT NULL DEFAULT 0, scan_type TEXT,
         first_scanned_at INTEGER, last_scanned_at INTEGER,
@@ -85,7 +85,7 @@ final class ScanProgressStore {
     ''');
     await db.execute('''
       CREATE TABLE commander_organism (
-        commander_id INTEGER NOT NULL REFERENCES commander(id),
+        commander_id TEXT NOT NULL REFERENCES commander(fid),
         organism_id INTEGER NOT NULL REFERENCES body_organism(id),
         codex_scanned INTEGER NOT NULL DEFAULT 0, codex_at INTEGER, was_logged INTEGER,
         samples INTEGER NOT NULL DEFAULT 0, sampled_at INTEGER, analysed_at INTEGER,
@@ -97,7 +97,7 @@ final class ScanProgressStore {
   /// The corresponding body row (possibly a stub) must precede this entry.
   void add(
     final int address,
-    final int? commanderId,
+    final String? commander,
     final Map<String, dynamic> event,
   ) {
     final type = event['event'];
@@ -109,7 +109,7 @@ final class ScanProgressStore {
     // DiscoveryScan reports newly discovered bodies in a single burst, even
     // on passive scans. Neither count is a personal FSS completion or honk.
     if (type == 'DiscoveryScan' || type == 'NavBeaconScan') {
-      if (commanderId == null) return;
+      if (commander == null) return;
       final beacon = type == 'NavBeaconScan';
       final count = event[beacon ? 'NumBodies' : 'Bodies'];
       if (count is! int) return;
@@ -120,12 +120,12 @@ final class ScanProgressStore {
         VALUES (?, ?, ?)
         ON CONFLICT DO UPDATE SET $field = excluded.$field
       ''',
-        [commanderId, address, count],
+        [commander, address, count],
       );
       return;
     }
     if (type == 'FSSDiscoveryScan' || type == 'FSSAllBodiesFound') {
-      if (commanderId == null) return;
+      if (commander == null) return;
       final honk = type == 'FSSDiscoveryScan';
       final found = !honk || event['Progress'] == 1;
       _write(
@@ -144,7 +144,7 @@ final class ScanProgressStore {
           found_count = coalesce(excluded.found_count, found_count)
       ''',
         [
-          commanderId,
+          commander,
           address,
           honk ? 1 : 0,
           honk ? seconds : null,
@@ -162,13 +162,13 @@ final class ScanProgressStore {
     final name = _text(event['BodyName']);
     switch (type) {
       case 'Scan':
-        if (commanderId == null || isBeaconScan(event)) {
+        if (commander == null || isBeaconScan(event)) {
           return;
         }
         // A subsequent auto-scan must not undo the detailed scan or rewrite
         // the first-discovery and first-mapping state after a successful DSS.
         _scans.add([
-          commanderId,
+          commander,
           address,
           id,
           1,
@@ -222,20 +222,20 @@ final class ScanProgressStore {
             );
           }
         }
-        if (commanderId != null && dss && ringOwnerName(name) != null) {
-          _mapped(commanderId, address, id, seconds, event);
+        if (commander != null && dss && ringOwnerName(name) != null) {
+          _mapped(commander, address, id, seconds, event);
         }
       case 'SAAScanComplete':
-        if (commanderId != null) {
-          _mapped(commanderId, address, id, seconds, event);
+        if (commander != null) {
+          _mapped(commander, address, id, seconds, event);
         }
       case 'ScanOrganic' || 'CodexEntry':
-        _organism(commanderId, address, id, seconds, event);
+        _organism(commander, address, id, seconds, event);
     }
   }
 
   void _mapped(
-    final int commanderId,
+    final String commander,
     final int address,
     final int id,
     final int? seconds,
@@ -254,7 +254,7 @@ final class ScanProgressStore {
         efficiency_target = coalesce(excluded.efficiency_target, efficiency_target)
     ''',
       [
-        commanderId,
+        commander,
         address,
         id,
         seconds,
@@ -273,7 +273,7 @@ final class ScanProgressStore {
       value is bool ? (value ? 1 : 0) : null;
 
   void _organism(
-    final int? commanderId,
+    final String? commander,
     final int address,
     final int id,
     final int? seconds,
@@ -323,7 +323,7 @@ final class ScanProgressStore {
         entryId,
       ],
     );
-    if (commanderId == null) return;
+    if (commander == null) return;
     final samples = switch (event['ScanType']) {
       'Log' => 1,
       'Sample' => 2,
@@ -345,7 +345,7 @@ final class ScanProgressStore {
         analysed_at = coalesce(analysed_at, excluded.analysed_at)
     ''',
       [
-        commanderId,
+        commander,
         codex ? 1 : 0,
         codex ? seconds : null,
         _bit(event['WasLogged']),
@@ -364,11 +364,11 @@ final class ScanProgressStore {
   static Future<List<Map<String, dynamic>>> read(
     final DatabaseExecutor db,
     final int address,
-    final int? commanderId,
+    final String? commander,
   ) async {
     final result = <Map<String, dynamic>>[];
-    if (commanderId != null) {
-      final args = [commanderId, address];
+    if (commander != null) {
+      final args = [commander, address];
       final systems = await db.rawQuery('''
         SELECT * FROM commander_system WHERE commander_id = ? AND system_address = ?
       ''', args);
@@ -429,7 +429,7 @@ final class ScanProgressStore {
       LEFT JOIN commander_organism c ON c.organism_id = o.id AND c.commander_id = ?
       WHERE o.system_address = ? ORDER BY o.body_id, o.id
     ''',
-      [commanderId, address],
+      [commander, address],
     );
     final byBody = <int, Map<String, dynamic>>{};
     Map<String, dynamic> observation(final Map<String, Object?> row) =>

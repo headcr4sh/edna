@@ -130,7 +130,7 @@ List<List<Object?>> _systems(
         'SELECT s.address, s.name, s.x, s.y, s.z, s.star_class, v.at '
         'FROM visit v LEFT JOIN system s ON s.address = v.system_address '
         'AND s.cell IS NOT NULL '
-        'WHERE v.commander_id = (SELECT id FROM commander WHERE fid = ?) '
+        'WHERE v.commander_id = ? '
         'AND v.at BETWEEN ? AND ? ORDER BY v.at, v.system_address',
         [fid, from, to],
       ).rows;

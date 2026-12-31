@@ -84,7 +84,7 @@ void main() {
         ..execute("INSERT INTO commander (fid, name) VALUES ('F1', 'Jameson')")
         ..execute(
           'INSERT INTO journal_read (id, file, offset, commander_id) '
-          "VALUES (1, 'Journal.2026-01-01T100000.01.log', 0, 1)",
+          "VALUES (1, 'Journal.2026-01-01T100000.01.log', 0, 'F1')",
         )
         ..execute('PRAGMA user_version = 21'),
     );

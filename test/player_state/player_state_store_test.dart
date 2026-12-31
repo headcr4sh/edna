@@ -44,7 +44,7 @@ void main() {
         "'commander_organism')",
       ))
         table['name'] as String: db
-            .select('SELECT * FROM ${table['name']}')
+            .select('SELECT * FROM ${table['name']} ORDER BY 1, 2')
             .rows
             .map((r) => table['name'] == 'player_state' ? r.sublist(2) : r)
             .toList(),
@@ -83,10 +83,10 @@ void main() {
     read('again', (db) {
       db
         ..execute("INSERT INTO commander (fid, name) VALUES ('F9', 'Gone')")
-        ..execute('INSERT INTO player_state (commander_id) VALUES (3)')
+        ..execute("INSERT INTO player_state (commander_id) VALUES ('F9')")
         ..execute(
           'INSERT INTO commander_material (commander_id, position, category, '
-          "name, count) VALUES (3, 0, 0, 'iron', 7)",
+          "name, count) VALUES ('F9', 0, 0, 'iron', 7)",
         );
     });
     await store.close();

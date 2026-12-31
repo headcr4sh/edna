@@ -11,7 +11,7 @@ abstract final class StateTableStore {
     for (final (t, keys) in table.withKeys()) {
       await db.execute(
         'CREATE TABLE IF NOT EXISTS ${t.name} ('
-        'commander_id INTEGER NOT NULL REFERENCES commander(id), '
+        'commander_id TEXT NOT NULL REFERENCES commander(fid), '
         '${[for (final key in keys) '$key INTEGER NOT NULL, '].join()}'
         '${[for (final column in t.columns.values) '$column, '].join()}'
         'PRIMARY KEY (${['commander_id', ...keys].join(', ')})) WITHOUT ROWID',
@@ -20,12 +20,12 @@ abstract final class StateTableStore {
   }
 
   /// The rows of each commander, or only of [commander].
-  static Future<Map<int, StateRows>> load(
+  static Future<Map<String, StateRows>> load(
     final DatabaseExecutor db,
     final Iterable<StateTable> tables, {
-    final int? commander,
+    final String? commander,
   }) async {
-    final rows = <int, StateRows>{};
+    final rows = <String, StateRows>{};
     for (final table in tables) {
       for (final (t, keys) in table.withKeys()) {
         final names = t.names(keys);
@@ -35,7 +35,7 @@ abstract final class StateTableStore {
           whereArgs: commander == null ? null : [commander],
         )) {
           final own = rows
-              .putIfAbsent(row['commander_id']! as int, () => {})
+              .putIfAbsent(row['commander_id']! as String, () => {})
               .putIfAbsent(t.name, () => {});
           own[[for (final key in keys) row[key]].join(',')] = [
             for (final name in names) row[name],
@@ -49,7 +49,7 @@ abstract final class StateTableStore {
   /// Puts what [json] says in place of the rows of [commander].
   static void write(
     final void Function(String sql, List<Object?> values) execute,
-    final int commander,
+    final String commander,
     final StateTable table,
     final Object? json,
   ) {
@@ -71,7 +71,7 @@ abstract final class StateTableStore {
   static void delete(
     final void Function(String sql, List<Object?> values) execute,
     final StateTable table, [
-    final int? commander,
+    final String? commander,
   ]) {
     for (final (t, _) in table.withKeys()) {
       execute(

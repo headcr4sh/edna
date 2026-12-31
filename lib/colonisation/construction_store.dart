@@ -114,7 +114,7 @@ abstract final class ConstructionStore {
   static Future<void> create(DatabaseExecutor db) async {
     await db.execute('''CREATE TABLE IF NOT EXISTS colony(
     system_address INTEGER PRIMARY KEY,
-    commander_id INTEGER NOT NULL REFERENCES commander(id))''');
+    commander_id TEXT NOT NULL REFERENCES commander(fid))''');
     await StateTableStore.create(db, table);
     await db.execute('''CREATE TABLE IF NOT EXISTS station_details(
       market_id INTEGER PRIMARY KEY, system_address INTEGER NOT NULL,
@@ -143,7 +143,7 @@ abstract final class ConstructionStore {
     await StateTableStore.create(db, table);
     final batch = db.batch();
     for (final row in old) {
-      final commander = row['commander_id']! as int;
+      final commander = row['commander_id']! as String;
       final depots = [
         for (final s in sites)
           if (s['commander_id'] == commander)
@@ -174,7 +174,7 @@ abstract final class ConstructionStore {
 
   static void setClaim(
     JournalWriter txn,
-    int commander,
+    String commander,
     ColonyClaimChange change,
   ) {
     txn.execute(
@@ -186,33 +186,21 @@ abstract final class ConstructionStore {
     );
   }
 
-  static Future<Map<String, ({int id, ColonisationTracker tracker})>> load(
+  /// The construction sites and claims of each commander, or only of [fid].
+  static Future<Map<String, ColonisationTracker>> load(
     DatabaseExecutor db, [
     String? fid,
-  ]) async {
-    final commanders = await db.query(
-      'commander',
-      where: fid == null ? null : 'fid = ?',
-      whereArgs: fid == null ? null : [fid],
-    );
-    if (commanders.isEmpty) return {};
-    final rows = await StateTableStore.load(db, const [
+  ]) async => {
+    for (final MapEntry(:key, :value) in (await StateTableStore.load(db, const [
       table,
-    ], commander: fid == null ? null : commanders.single['id'] as int);
-    return {
-      for (final row in commanders)
-        if (rows[row['id']] case final own?)
-          row['fid'] as String: (
-            id: row['id'] as int,
-            tracker: ColonisationTracker()..restore(table.decode(own)),
-          ),
-    };
-  }
+    ], commander: fid)).entries)
+      key: ColonisationTracker()..restore(table.decode(value)),
+  };
 
   /// The sites [commander] has in the system [address], by priority.
   static Future<List<ConstructionDepot>> sites(
     DatabaseExecutor db,
-    int commander,
+    String commander,
     int address,
   ) async => [
     if ((await StateTableStore.load(db, const [
@@ -227,7 +215,7 @@ abstract final class ConstructionStore {
 
   static void write(
     void Function(String, List<Object?>) execute,
-    int commander,
+    String commander,
     ColonisationTracker tracker,
   ) {
     StateTableStore.write(execute, commander, table, tracker.snapshot());
@@ -340,7 +328,7 @@ abstract final class ConstructionStore {
     } else {
       txn.execute(
         'UPDATE OR REPLACE planned_demolition SET market_id=? '
-        'WHERE commander_id=(SELECT id FROM commander WHERE fid=?) '
+        'WHERE commander_id=? '
         'AND system_address=? AND market_id=?',
         [station.marketId, fid, depot.systemAddress, depot.marketId],
       );

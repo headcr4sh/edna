@@ -17,13 +17,13 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart' show DatabaseExecutor;
 abstract final class PlanStore {
   static Future<void> create(DatabaseExecutor db) async {
     await db.execute('''CREATE TABLE IF NOT EXISTS colony_slots(
-      commander_id INTEGER NOT NULL REFERENCES commander(id),
+      commander_id TEXT NOT NULL REFERENCES commander(fid),
       system_address INTEGER NOT NULL, body_id INTEGER NOT NULL,
       orbit INTEGER NOT NULL, surface INTEGER NOT NULL,
       PRIMARY KEY(commander_id, system_address, body_id)) WITHOUT ROWID''');
     await db.execute('''CREATE TABLE IF NOT EXISTS planned_facility(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      commander_id INTEGER NOT NULL REFERENCES commander(id),
+      commander_id TEXT NOT NULL REFERENCES commander(fid),
       system_address INTEGER NOT NULL, parent_id INTEGER NOT NULL,
       name TEXT COLLATE NOCASE NOT NULL, type TEXT NOT NULL, subtype TEXT, layout TEXT,
       paused INTEGER NOT NULL DEFAULT 0, primary_port INTEGER NOT NULL DEFAULT 0,
@@ -37,12 +37,12 @@ abstract final class PlanStore {
       }
     }
     await db.execute('''CREATE TABLE IF NOT EXISTS planned_demolition(
-      commander_id INTEGER NOT NULL REFERENCES commander(id),
+      commander_id TEXT NOT NULL REFERENCES commander(fid),
       system_address INTEGER NOT NULL, market_id INTEGER NOT NULL,
       PRIMARY KEY(commander_id, system_address, market_id)) WITHOUT ROWID''');
     await db.execute('''CREATE TABLE IF NOT EXISTS colony_blueprint(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      commander_id INTEGER NOT NULL REFERENCES commander(id),
+      commander_id TEXT NOT NULL REFERENCES commander(fid),
       system_address INTEGER NOT NULL, name TEXT NOT NULL COLLATE NOCASE,
       created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
       data TEXT NOT NULL, baseline TEXT,
@@ -70,7 +70,7 @@ abstract final class PlanStore {
     final rows = await db.rawQuery(
       'SELECT $_columns, system_address FROM planned_facility '
       'JOIN colony USING (commander_id, system_address) '
-      'WHERE commander_id=(SELECT id FROM commander WHERE fid=?) ORDER BY id',
+      'WHERE commander_id=? ORDER BY id',
       [fid],
     );
     final result = <String, List<PlannedFacility>>{};
@@ -87,7 +87,7 @@ abstract final class PlanStore {
     Set<int> addresses,
   ) => txn.query(
     'SELECT $_columns, system_address, '
-    '(SELECT fid FROM commander WHERE id=p.commander_id) AS fid '
+    'p.commander_id AS fid '
     'FROM planned_facility p WHERE system_address IN (SELECT value FROM json_each(?)) '
     'AND NOT EXISTS (SELECT 1 FROM colony c WHERE c.system_address=p.system_address '
     'AND c.commander_id<>p.commander_id)',
@@ -98,7 +98,7 @@ abstract final class PlanStore {
   /// discoveries and EDSM-only bodies are added on opening the colony map.
   static Future<void> seedClaim(
     JournalWriter txn,
-    int commander,
+    String commander,
     int address,
   ) async {
     final rows = await txn.query('SELECT * FROM body WHERE system_address=?', [
@@ -117,23 +117,22 @@ abstract final class PlanStore {
     }
   }
 
-  /// Runs in a transaction. The caller supplies the session FID, never a
-  /// commander ID from the wire. An earlier client request can race a claim.
+  /// Runs in a transaction. The caller supplies the FID of the session, never
+  /// one from the wire. An earlier client request can race a claim.
   static Future<ColonyPlan> request(
     DatabaseExecutor db,
     String fid,
     int address,
     Map<String, Object?> params,
   ) async {
-    final owner = await db.rawQuery(
-      'SELECT c.id FROM commander c JOIN colony s ON s.commander_id=c.id '
-      'WHERE c.fid=? AND s.system_address=?',
-      [fid, address],
-    );
+    final owner = await db.rawQuery('SELECT 1 FROM colony WHERE $_scope', [
+      fid,
+      address,
+    ]);
     if (owner.isEmpty) {
       throw StateError('Colony is not claimed by this commander');
     }
-    final scope = [owner.single['id'] as int, address];
+    final scope = (fid, address);
     if (params.containsKey('blueprint')) {
       return _blueprint(db, scope, params);
     }
@@ -154,7 +153,8 @@ abstract final class PlanStore {
           throw ArgumentError('Invalid building slots');
         }
         batch.execute(edit == null ? _seed : _correct, [
-          ...scope,
+          scope.$1,
+          scope.$2,
           id,
           orbit,
           surface,
@@ -180,13 +180,13 @@ abstract final class PlanStore {
               (await db.rawQuery(
                 'SELECT 1 FROM planned_facility WHERE $_scope AND primary_port=1 AND id<>? '
                 'UNION ALL SELECT 1 FROM construction_site WHERE $_scope AND primary_ship=1 LIMIT 1',
-                [...scope, facility.id, ...scope],
+                [scope.$1, scope.$2, facility.id, scope.$1, scope.$2],
               )).isNotEmpty)) {
         throw StateError('Primary port already exists');
       }
       final depots = await db.rawQuery(
         'SELECT name FROM construction_site WHERE $_scope AND name IS NOT NULL',
-        scope,
+        [scope.$1, scope.$2],
       );
       final key = name.toLowerCase();
       if (stations.any((row) => stationName(row) == key) ||
@@ -203,14 +203,14 @@ abstract final class PlanStore {
       if (facility.id == 0) {
         await db.insert('planned_facility', {
           ...data,
-          'commander_id': scope.first,
+          'commander_id': scope.$1,
           'system_address': address,
         });
       } else if (await db.update(
             'planned_facility',
             data,
             where: '$_scope AND id=?',
-            whereArgs: [...scope, facility.id],
+            whereArgs: [scope.$1, scope.$2, facility.id],
           ) ==
           0) {
         throw StateError('Planned facility no longer exists');
@@ -220,7 +220,7 @@ abstract final class PlanStore {
             'planned_facility',
             {'paused': (params['paused'] as bool) ? 1 : 0},
             where: '$_scope AND id=?',
-            whereArgs: [...scope, id],
+            whereArgs: [scope.$1, scope.$2, id],
           ) ==
           0) {
         throw StateError('Planned facility no longer exists');
@@ -229,7 +229,7 @@ abstract final class PlanStore {
       await db.delete(
         'planned_facility',
         where: '$_scope AND id=?',
-        whereArgs: [...scope, id],
+        whereArgs: [scope.$1, scope.$2, id],
       );
     } else if (params['demolition'] case final int market) {
       if (params['planned'] as bool) {
@@ -240,18 +240,18 @@ abstract final class PlanStore {
           'AND COALESCE(primary_port,0)=0 '
           'UNION ALL SELECT 1 FROM construction_site WHERE $_scope AND market_id=? '
           'AND primary_ship IS NOT 1 AND completed IS NOT 1 AND failed IS NOT 1 LIMIT 1',
-          [address, market, ...scope, market],
+          [address, market, scope.$1, scope.$2, market],
         );
         if (target.isEmpty) throw StateError('Facility cannot be demolished');
         await db.execute(
           'INSERT OR IGNORE INTO planned_demolition(commander_id,system_address,market_id) VALUES (?,?,?)',
-          [...scope, market],
+          [scope.$1, scope.$2, market],
         );
       } else {
         await db.delete(
           'planned_demolition',
           where: '$_scope AND market_id=?',
-          whereArgs: [...scope, market],
+          whereArgs: [scope.$1, scope.$2, market],
         );
       }
     }
@@ -283,26 +283,29 @@ abstract final class PlanStore {
     work.demolitions.toList()..sort(),
   ]);
 
-  static Future<ColonyPlan> _read(DatabaseExecutor db, List<int> scope) async {
+  static Future<ColonyPlan> _read(
+    DatabaseExecutor db,
+    (String, int) scope,
+  ) async {
     final saved = await db.rawQuery(
       'SELECT id, name, updated_at AS updated, baseline FROM colony_blueprint '
       'WHERE $_scope ORDER BY updated_at DESC, id DESC',
-      scope,
+      [scope.$1, scope.$2],
     );
     final active = saved.where((p) => p['baseline'] != null).firstOrNull;
     final rows = {
       'slots': await db.rawQuery(
         'SELECT body_id AS bodyId, orbit, surface FROM colony_slots WHERE $_scope ORDER BY body_id',
-        scope,
+        [scope.$1, scope.$2],
       ),
       'facilities': await db.rawQuery(
         'SELECT $_columns FROM planned_facility WHERE $_scope ORDER BY id',
-        scope,
+        [scope.$1, scope.$2],
       ),
       'demolitions': [
         for (final row in await db.rawQuery(
           'SELECT market_id FROM planned_demolition WHERE $_scope ORDER BY market_id',
-          scope,
+          [scope.$1, scope.$2],
         ))
           row['market_id'],
       ],
@@ -317,13 +320,13 @@ abstract final class PlanStore {
       dirty: active == null
           ? work.facilities.isNotEmpty || work.demolitions.isNotEmpty
           : active['baseline'] != _baseline(work),
-      revision: _digest([scope, rows, saved]),
+      revision: _digest([scope.$1, scope.$2, rows, saved]),
     );
   }
 
   static Future<ColonyPlan> _blueprint(
     DatabaseExecutor db,
-    List<int> scope,
+    (String, int) scope,
     Map<String, Object?> params,
   ) async {
     final work = await _read(db, scope);
@@ -348,19 +351,19 @@ abstract final class PlanStore {
     }
     final now = DateTime.now().toUtc().toIso8601String();
     const where = '$_scope AND id=?';
-    final args = [...scope, id];
+    final args = [scope.$1, scope.$2, id];
     Future<void> deactivate() async {
       await db.execute(
         'UPDATE colony_blueprint SET baseline=NULL WHERE $_scope AND baseline IS NOT NULL',
-        scope,
+        [scope.$1, scope.$2],
       );
     }
 
     Future<List<BlueprintFacility>> inventory() async {
-      final stations = await StationStore.read(db, scope.last);
+      final stations = await StationStore.read(db, scope.$2);
       return ColonyBlueprint.inventory(
         stations,
-        await ConstructionStore.sites(db, scope.first, scope.last),
+        await ConstructionStore.sites(db, scope.$1, scope.$2),
       );
     }
 
@@ -387,8 +390,8 @@ abstract final class PlanStore {
           await deactivate();
           await db.insert('colony_blueprint', {
             ...data,
-            'commander_id': scope.first,
-            'system_address': scope.last,
+            'commander_id': scope.$1,
+            'system_address': scope.$2,
             'name': name,
             'created_at': now,
           });
@@ -448,14 +451,22 @@ abstract final class PlanStore {
 
   static Future<void> _replace(
     DatabaseExecutor db,
-    List<int> scope,
+    (String, int) scope,
     List<PlannedFacility> builds,
     Set<int> demolitions,
   ) async {
     final batch = db.batch();
-    batch.delete('planned_facility', where: _scope, whereArgs: scope);
-    batch.delete('planned_demolition', where: _scope, whereArgs: scope);
-    final owner = {'commander_id': scope.first, 'system_address': scope.last};
+    batch.delete(
+      'planned_facility',
+      where: _scope,
+      whereArgs: [scope.$1, scope.$2],
+    );
+    batch.delete(
+      'planned_demolition',
+      where: _scope,
+      whereArgs: [scope.$1, scope.$2],
+    );
+    final owner = {'commander_id': scope.$1, 'system_address': scope.$2};
     for (final build in builds) {
       batch.insert('planned_facility', {...owner, ..._fields(build)});
     }

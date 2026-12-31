@@ -12,8 +12,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart'
 abstract final class PlayerStateStore {
   static Future<void> create(final DatabaseExecutor db) async {
     await db.execute(
-      'CREATE TABLE IF NOT EXISTS player_state (commander_id INTEGER '
-      'PRIMARY KEY REFERENCES commander(id), built INTEGER, '
+      'CREATE TABLE IF NOT EXISTS player_state (commander_id TEXT NOT NULL '
+      'PRIMARY KEY REFERENCES commander(fid), built INTEGER, '
       'first_at INTEGER, last_at INTEGER)',
     );
     for (final table in PlayerState.tables) {
@@ -30,7 +30,7 @@ abstract final class PlayerStateStore {
     for (final row in await db.query(old)) {
       write(
         batch.execute,
-        row['commander_id']! as int,
+        row['commander_id']! as String,
         PlayerState()
           ..takeOver(PlayerPart.fleet, jsonDecode(row['snapshot']! as String)),
       );
@@ -52,11 +52,11 @@ abstract final class PlayerStateStore {
     );
     if (kept.isEmpty) return;
     final commanders = await db.query('commander');
-    final taken = <int, PlayerState>{};
+    final taken = <String, PlayerState>{};
     final done = <Map<String, Object?>>[];
     void take(final Map<String, Object?> to, final PlayerPart part, json) =>
-        (taken[to['id']! as int] = players.commanders[to['fid']! as String] ??=
-                PlayerState())
+        (taken[to['fid']! as String] =
+                players.commanders[to['fid']! as String] ??= PlayerState())
             .takeOver(part, json);
     final visits = <String, Object?>{};
     final current = commanders
@@ -118,7 +118,7 @@ abstract final class PlayerStateStore {
     final rows = await StateTableStore.load(db, PlayerState.tables);
     final states = await db.rawQuery(
       'SELECT s.*, c.fid, c.name FROM player_state s '
-      'JOIN commander c ON c.id = s.commander_id ORDER BY s.last_at DESC',
+      'JOIN commander c ON c.fid = s.commander_id ORDER BY s.last_at DESC',
     );
     return PlayerStates(
       commanders: {
@@ -142,11 +142,11 @@ abstract final class PlayerStateStore {
   static DateTime? _time(final Object? at) =>
       at is int ? DateTime.fromMillisecondsSinceEpoch(at, isUtc: true) : null;
 
-  /// Writes what changed in [state], for the commander with the row [id].
+  /// Writes what changed in [state], for the commander [fid].
   /// `null` if nothing did; else to be told how the transaction ended.
   static StateChanges? write(
     final void Function(String sql, List<Object?> values) execute,
-    final int id,
+    final String fid,
     final PlayerState state,
   ) {
     final changes = state.changes;
@@ -155,14 +155,14 @@ abstract final class PlayerStateStore {
       'INSERT OR REPLACE INTO player_state '
       '(commander_id, built, first_at, last_at) VALUES (?, ?, ?, ?)',
       [
-        id,
+        fid,
         state.built,
         state.first?.millisecondsSinceEpoch,
         state.last?.millisecondsSinceEpoch,
       ],
     );
     for (final (sql, values) in changes.statements) {
-      execute(sql, [id, ...values]);
+      execute(sql, [fid, ...values]);
     }
     return changes;
   }

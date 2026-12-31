@@ -217,10 +217,10 @@ void main() {
       final old = await databaseFactoryFfi.openDatabase(database.path);
       await old.insert('commander', {'fid': 'F2', 'name': 'Gone'});
       await old.execute(
-        'CREATE TABLE galaxy_fleet (commander_id INTEGER PRIMARY KEY, '
+        'CREATE TABLE galaxy_fleet (commander_id TEXT PRIMARY KEY, '
         'snapshot TEXT NOT NULL)',
       );
-      for (final id in [1, 2]) {
+      for (final id in ['F1', 'F2']) {
         await old.insert('galaxy_fleet', {
           'commander_id': id,
           'snapshot':
