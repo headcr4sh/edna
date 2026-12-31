@@ -5,6 +5,7 @@ import 'package:edna/fleet/sourced.dart';
 import 'package:edna/frontier/capi_model.dart';
 import 'package:edna/network/state_sections.dart';
 import 'package:edna/status/fleet_page.dart';
+import 'package:edna/player_state/player_state.dart' show PlayerPart;
 import 'package:edna/status/session_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -314,7 +315,7 @@ void main() {
   });
 
   test('the session combines both, but not those of two commanders', () {
-    final session = SessionStorage();
+    final session = SessionStorage()..clear();
     addTearDown(session.clear);
     session.player.commander.apply(
       ev('Commander', {'FID': 'F1', 'Name': 'Jameson'}),
@@ -326,7 +327,8 @@ void main() {
       ships: [_current, _big, python('Lave')],
       updated: after(60),
     );
-    session.setFleetManifest(journal());
+    session.player.fleet = journal();
+    session.showPlayer(session.player, {PlayerPart.fleet});
     expect(ship(session.fleet, 5).system, 'Sol');
     session.setCapi(capi('JAMESON'));
     expect(ship(session.fleet, 5).system, 'Lave');
@@ -339,7 +341,8 @@ void main() {
     expect(session.fleet.toJson(), before);
 
     session.cmdr = const Commander(fid: 'F1', name: 'Jameson');
-    session.setFleetManifest(journal());
+    session.player.fleet = journal();
+    session.showPlayer(session.player, {PlayerPart.fleet});
     session.setCapi(capi('Somebody else'));
     expect(ship(session.fleet, 5).system, 'Sol');
   });

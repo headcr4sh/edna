@@ -399,8 +399,8 @@ void main() {
         s.onEvent(
           ev('Docked', {'MarketID': 42, 'StationName': 'Jameson Memorial'}),
         );
-        await until(() => session.cargoTracker.market != null);
-        final market = session.cargoTracker.market!;
+        await until(() => session.player.cargo.market != null);
+        final market = session.player.cargo.market!;
         expect(market.marketId, 42);
         expect(market.items, isNotEmpty);
       },
@@ -412,7 +412,7 @@ void main() {
       });
       s.onEvent(ev('Docked', {'MarketID': 42}));
       await Future<void>.delayed(const Duration(milliseconds: 100));
-      expect(session.cargoTracker.market, isNull);
+      expect(session.player.cargo.market, isNull);
     });
 
     test(

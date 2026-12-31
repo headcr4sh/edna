@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:edna/cargo/cargo_model.dart' show CargoHold;
 import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:edna/player_journal/event_record/player_journal_event_record.dart';
 import 'package:edna/player_journal/player_journal_event_record_source.dart';
@@ -28,13 +27,6 @@ class _Source extends PlayerJournalEventRecordSource {
   }
 }
 
-const _gold = {
-  'Vessel': 'Ship',
-  'Count': 5,
-  'Inventory': [
-    {'Name': 'gold', 'Count': 5, 'Stolen': 0},
-  ],
-};
 const _platinum = {'Type': 'Platinum'};
 
 void main() {
@@ -119,9 +111,7 @@ void main() {
   test('does not save the state of one commander for another', () async {
     final source = await play((s) {
       login(s);
-      s
-        ..add('Cargo', _gold)
-        ..add('MiningRefined', _platinum);
+      s.add('MiningRefined', _platinum);
     });
     await recorder.save();
     login(source, 'F2');
@@ -194,14 +184,6 @@ void main() {
         ..add('Location', location)
         ..add('MiningRefined', _platinum);
     });
-    session.setCargo(
-      CargoHold.tryFromJson({
-        'items': [
-          {'symbol': 'gold', 'name': 'Gold', 'count': 5},
-        ],
-      }),
-    );
-    session.reported.onEvent('Cargo');
     await recorder.save();
     recorder.stop();
     session.clear();
@@ -236,11 +218,6 @@ void main() {
     expect(session.hasActiveCommander, isFalse);
     expect(session.feed, hasLength(feed));
     expect(session.reported.changes, isEmpty);
-    // Nor does a service with an empty hold take it away.
-    final hold = session.cargo;
-    expect(hold, isNotNull);
-    session.setCargo(null);
-    expect(session.cargo, same(hold));
 
     // Another commander: nothing of the first one stays, or is saved as theirs.
     login(source, 'F2');
@@ -249,7 +226,6 @@ void main() {
     expect(session.asOf, isNull);
     expect(session.cmdr?.fid, 'F2');
     expect(session.mining.isEmpty, isTrue);
-    expect(session.cargo, isNull);
     expect(session.currentGalaxySystem, isNull);
     await recorder.save();
     expect(await store.gameState('F2'), isNot(contains('mining')));

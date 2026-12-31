@@ -286,12 +286,12 @@ abstract final class FleetCarrierStore {
     );
   }
 
-  static Future<void> purgeDecommissioned(
+  static Future<List<({int id, String fid, int market})>> purgeDecommissioned(
     JournalWriter txn, {
     String? fid,
   }) async {
     final expired = await txn.query(
-      "SELECT f.commander_id, json_extract(f.journal, '\$.state.id') AS market "
+      "SELECT f.commander_id, c.fid, json_extract(f.journal, '\$.state.id') AS market "
       "FROM fleet_carrier f JOIN commander c ON c.id = f.commander_id "
       "WHERE julianday(json_extract(f.journal, '\$.state.decommission')) <= julianday(?) "
       "AND NOT EXISTS (SELECT 1 FROM journal_read WHERE full_read_started IS NOT NULL) "
@@ -305,13 +305,15 @@ abstract final class FleetCarrierStore {
       txn.execute('DELETE FROM fleet_carrier WHERE commander_id = ?', [
         commander,
       ]);
-      txn.execute(
-        "UPDATE galaxy_fleet SET snapshot = json_remove(snapshot, "
-        "'\$.carrierId', '\$.carrierName', '\$.callsign', '\$.system', '\$.address', '\$.systemAt') "
-        "WHERE commander_id = ? AND json_extract(snapshot, '\$.carrierId') = ?",
-        [commander, market],
-      );
     }
+    return [
+      for (final row in expired)
+        (
+          id: row['commander_id']! as int,
+          fid: row['fid']! as String,
+          market: row['market']! as int,
+        ),
+    ];
   }
 
   static void _deleteCarrierData(

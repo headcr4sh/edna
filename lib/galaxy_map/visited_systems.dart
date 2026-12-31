@@ -137,7 +137,7 @@ class VisitedSystems {
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
   @visibleForTesting
-  static const schemaVersion = 24;
+  static const schemaVersion = 25;
 
   final File Function() _file;
   final bool _startup;
@@ -403,19 +403,25 @@ class VisitedSystems {
   Future<void> showPlayer() => _queued(() async {
     final db = await _database();
     if (db == null) return 0;
+    await _loadPlayers(db);
+    _tellPlayer(const {});
+    return 0;
+  });
+
+  Future<PlayerStates> _loadPlayers(final Database db) async {
+    if (_players case final players?) return players;
     final row = (await db.rawQuery(
       'SELECT j.file, j.offset, c.fid FROM journal_read j '
       'LEFT JOIN commander c ON c.id = j.commander_id WHERE j.id = 1',
     )).firstOrNull;
-    if (row == null) return 0;
-    _players ??= await PlayerStateStore.load(
+    return _players = await PlayerStateStore.load(
       db,
-      current: row['fid'] as String?,
-      position: (row['file']! as String, row['offset']! as int),
+      current: row?['fid'] as String?,
+      position: row == null
+          ? null
+          : (row['file']! as String, row['offset']! as int),
     );
-    _tellPlayer(const {});
-    return 0;
-  });
+  }
 
   /// Without a database nothing is kept, but the session goes on.
   void _takeOnly(final JournalState live) {
@@ -479,7 +485,6 @@ class VisitedSystems {
         until: part.compareTo(cursor) == 0 ? offset : null,
         fid: null,
         telepresence: remote,
-        fleets: {},
         stationTypes: _stationTypes,
         stationContextOnly: true,
       );
@@ -613,7 +618,6 @@ class VisitedSystems {
               active.compareTo(cursor) == 0
           ? [active]
           : await journalLogFiles(playerJournalPath: directory);
-      final fleets = await _loadFleets(db, directory, journals, cursor, offset);
       final colonies = <String, ColonisationTracker>{
         for (final entry in (await ConstructionStore.load(db)).entries)
           entry.key: entry.value.tracker,
@@ -704,7 +708,6 @@ class VisitedSystems {
         final read = await _readJournal(
           file.file,
           stationTypes: _stationTypes,
-          fleets: fleets,
           carriers: carriers,
           colonies: colonies,
           marketReads: marketReads,
@@ -783,19 +786,14 @@ class VisitedSystems {
                 [id, visit.address, visit.at],
               );
             }
-            for (final fid in read.fleets) {
-              txn.execute(
-                'INSERT OR REPLACE INTO galaxy_fleet (commander_id, snapshot) VALUES (?, ?)',
-                [commanders[fid], jsonEncode(fleets[fid]!.toJson())],
-              );
-            }
             for (final fid in read.carriers) {
               FleetCarrierStore.write(txn, commanders[fid]!, carriers[fid]!);
             }
             for (final MapEntry(:key, value: id) in commanders.entries) {
               final state = players.commanders[key];
               if (state == null) continue;
-              if (PlayerStateStore.write(txn, id, state) case final changes?) {
+              if (PlayerStateStore.write(txn.execute, id, state)
+                  case final changes?) {
                 states.add(changes);
               }
             }
@@ -884,13 +882,14 @@ class VisitedSystems {
         await writeFile((_) async {}, withState: true);
       }
       if (readAll && reachesNewest && fullReadStarted != null) {
+        final states = <StateChanges>[];
         await writeFile((txn) async {
           txn.execute(
             'UPDATE journal_read SET full_read_at = ?, full_read_started = NULL '
             'WHERE id = 1',
             [DateTime.now().millisecondsSinceEpoch],
           );
-          await FleetCarrierStore.purgeDecommissioned(txn);
+          states.addAll(await _purgeCarriers(txn, players));
           if (colonies.isNotEmpty &&
               (await txn.query(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='legacy_colonisation'",
@@ -927,6 +926,10 @@ class VisitedSystems {
           }
           await txn.flush();
         });
+        for (final changes in states) {
+          changes.saved();
+        }
+        if (states.isNotEmpty) changed.add(PlayerPart.fleet);
       }
       complete = true;
     } on Object catch (error) {
@@ -1057,6 +1060,19 @@ class VisitedSystems {
     return true;
   }
 
+  /// Forgets the carriers whose time is over, in the fleets of [players], too.
+  static Future<List<StateChanges>> _purgeCarriers(
+    final JournalWriter txn,
+    final PlayerStates players, {
+    final String? fid,
+  }) async => [
+    for (final (:id, :fid, :market)
+        in await FleetCarrierStore.purgeDecommissioned(txn, fid: fid))
+      if (players.commanders[fid] case final state?
+          when state.forgetCarrier(market))
+        ?PlayerStateStore.write(txn.execute, id, state),
+  ];
+
   Future<FleetCarrierSnapshot?> fleetCarrier(final String fid) async {
     FleetCarrierSnapshot? state;
     await _queued(() async {
@@ -1065,11 +1081,17 @@ class VisitedSystems {
         state = await FleetCarrierStore.read(db, fid);
         final expiry = state?.carrier.decommission;
         if (expiry != null && !expiry.isAfter(DateTime.now())) {
-          await db.transaction((transaction) async {
+          final players = await _loadPlayers(db);
+          final states = await db.transaction((transaction) async {
             final txn = JournalWriter.live(transaction);
-            await FleetCarrierStore.purgeDecommissioned(txn, fid: fid);
+            final states = await _purgeCarriers(txn, players, fid: fid);
             await txn.flush();
+            return states;
           });
+          for (final changes in states) {
+            changes.saved();
+          }
+          if (states.isNotEmpty) _tellPlayer({PlayerPart.fleet});
           state = null;
         }
       }
@@ -1301,60 +1323,11 @@ class VisitedSystems {
     return changed;
   }
 
-  /// Recover a missing fleet snapshot, or complete one of an older version,
-  /// from entries before the cursor without replaying visits or replacing
-  /// systems with older data.
-  static Future<Map<String, FleetManifest>> _loadFleets(
-    final Database db,
-    final Directory directory,
-    final List<JournalLogFileName> journals,
-    final JournalLogFileName? cursor,
-    final int offset,
-  ) async {
-    final rows = await db.rawQuery(
-      'SELECT c.fid, f.snapshot FROM galaxy_fleet f JOIN commander c ON c.id = f.commander_id',
-    );
-    final snapshots = {
-      for (final row in rows)
-        row['fid'] as String:
-            jsonDecode(row['snapshot'] as String) as Map<String, dynamic>,
-    };
-    if (rows.isNotEmpty && !snapshots.values.any(FleetManifest.isOutdated) ||
-        cursor == null ||
-        journals.isEmpty ||
-        (await db.rawQuery('SELECT 1 FROM commander LIMIT 1')).isEmpty) {
-      return snapshots.map((fid, s) => MapEntry(fid, FleetManifest(s)));
-    }
-    // Not only the active journal, which may be all [journals] has.
-    final all = await journalLogFiles(playerJournalPath: directory);
-    final fleets = await Isolate.run(
-      () => _backfillFleets(all, cursor, offset, snapshots),
-    );
-    final batch = db.batch();
-    for (final entry in fleets.entries) {
-      batch.execute(
-        'INSERT OR REPLACE INTO galaxy_fleet (commander_id, snapshot) '
-        'SELECT id, ? FROM commander WHERE fid = ?',
-        [jsonEncode(entry.value.toJson()), entry.key],
-      );
-    }
-    await batch.commit(noResult: true);
-    return fleets;
-  }
-
   /// What the journals say about the ships of exactly one commander.
   Future<FleetManifest?> fleetManifest(final String fid) async {
     final db = await _database();
-    if (db == null || fid.isEmpty) return null;
-    final rows = await db.rawQuery(
-      'SELECT snapshot FROM galaxy_fleet WHERE commander_id = '
-      '(SELECT id FROM commander WHERE fid = ?)',
-      [fid],
-    );
-    if (rows.isEmpty) return null;
-    return FleetManifest(
-      jsonDecode(rows.single['snapshot'] as String) as Map<String, dynamic>,
-    );
+    if (db == null) return null;
+    return (await _loadPlayers(db)).commanders[fid]?.fleet;
   }
 
   /// Last confirmed positions for exactly one commander: of [ships], or of
@@ -1976,7 +1949,7 @@ class VisitedSystems {
             }
             if (from < 19) await StationStore.createCarrierNames(db);
             if (from < 21) await GameStateStore.create(db);
-            if (from < 24) {
+            if (from < 25) {
               await PlayerStateStore.create(db);
               // New tables of the state are made from all journals.
               if (from >= 23) {
@@ -1984,6 +1957,7 @@ class VisitedSystems {
                   'UPDATE journal_read SET importer_version = 7',
                 );
               }
+              await PlayerStateStore.takeFleets(db);
             }
             if (from < 22) {
               await KeptStateStore.create(db);
@@ -2004,10 +1978,6 @@ class VisitedSystems {
             await db.execute(
               'CREATE INDEX IF NOT EXISTS visit_commander_time '
               'ON visit (commander_id, at DESC, system_address DESC)',
-            );
-            await db.execute(
-              'CREATE TABLE IF NOT EXISTS galaxy_fleet ('
-              'commander_id INTEGER PRIMARY KEY REFERENCES commander(id), snapshot TEXT NOT NULL)',
             );
           },
         ),
@@ -2035,6 +2005,8 @@ class VisitedSystems {
       'spansh_resume',
       'game_state',
       'kept_state',
+      for (final (table, _) in PlayerStateStore.tables.reversed) table.name,
+      'player_state',
       'galaxy_fleet',
       'colony_blueprint',
       'planned_demolition',
@@ -2232,52 +2204,11 @@ bool _continuesSession(
     previous.started == file.started &&
     file.part <= previous.part + 1;
 
-Future<Map<String, FleetManifest>> _backfillFleets(
-  final List<JournalLogFileName> journals,
-  final JournalLogFileName cursor,
-  final int offset,
-  final Map<String, Map<String, dynamic>> snapshots,
-) async {
-  // Over what is known: the oldest journals may be gone meanwhile.
-  final fleets = snapshots.map((fid, s) => MapEntry(fid, FleetManifest(s)));
-  JournalLogFileName? previous;
-  String? fid;
-  var telepresence = false;
-  for (final journal in journals) {
-    if (journal.isNewerThan(cursor)) break;
-    final sameSession = _continuesSession(previous, journal);
-    final read = await _readJournal(
-      journal.file,
-      from: 0,
-      fid: sameSession ? fid : null,
-      telepresence: sameSession && telepresence,
-      fleets: fleets,
-      fleetOnly: true,
-      until: journal.compareTo(cursor) == 0 ? offset : null,
-    );
-    previous = journal;
-    fid = read?.fid;
-    telepresence = read?.telepresence ?? false;
-  }
-  for (final MapEntry(key: fid, value: snapshot) in snapshots.entries) {
-    // Decommissioned since, see `FleetCarrierStore`: the journals still tell
-    // of it.
-    if (snapshot['carrierId'] == null) fleets[fid]!.forgetCarrier();
-  }
-  return fleets;
-}
-
 // Skip decoding unrelated events, including large inventory and route lists.
 RegExp _eventPattern(final Set<String> names) =>
     RegExp(r'"event"[ \t]*:[ \t]*"(?:' + names.join('|') + r')"');
 
 const _arrivals = {'Location', 'FSDJump', 'CarrierJump'};
-final _fleetEvents = {
-  'Commander',
-  ...FleetManifest.events,
-  ...JournalTelepresence.events,
-};
-final _fleetLine = _eventPattern(_fleetEvents);
 final _stationContextLine = _eventPattern({
   ...JournalTelepresence.events,
   ..._arrivals,
@@ -2389,7 +2320,6 @@ Future<
     Map<int, _SystemObservation> systems,
     List<_Visit> visits,
     List<_Scan> scans,
-    Set<String> fleets,
     Set<String> carriers,
     Set<String> colonies,
     List<(String, ColonyClaimChange)> claims,
@@ -2410,7 +2340,6 @@ _readJournal(
   required final int from,
   required String? fid,
   required bool telepresence,
-  required Map<String, FleetManifest> fleets,
   Map<String, FleetCarrierJournal>? carriers,
   Map<String, ColonisationTracker>? colonies,
   _CarrierMarketReads? marketReads,
@@ -2421,7 +2350,6 @@ _readJournal(
   )?
   onPlayer,
   List<PlayerJournalEventRecord>? records,
-  bool fleetOnly = false,
   bool stationContextOnly = false,
   int? scanAddress,
   ResKind? resDrop,
@@ -2439,7 +2367,6 @@ _readJournal(
   final systems = <int, _SystemObservation>{};
   final visits = <_Visit>[];
   final scans = <_Scan>[];
-  final updated = <String>{};
   final carrierUpdates = <String>{};
   final colonyUpdates = <String>{};
   final claims = <(String, ColonyClaimChange)>[];
@@ -2447,11 +2374,7 @@ _readJournal(
   // Whether there was something to keep, and more than about the commander.
   var any = false;
   var more = false;
-  final relevant = stationContextOnly
-      ? _stationContextLine
-      : fleetOnly
-      ? _fleetLine
-      : _journalLine;
+  final relevant = stationContextOnly ? _stationContextLine : _journalLine;
   try {
     final last = records != null ? until! : knownEnd ?? await file.length();
     final limit = until == null ? last : math.min(last, until);
@@ -2476,7 +2399,7 @@ _readJournal(
         // A RES belongs to the galaxy, not to whoever's ship saw it: unlike
         // travel and scans, it is kept in multicrew too. Each event names
         // its system, but for the drop, which only waits for its exit.
-        if (!fleetOnly && _resEvents.contains(event)) {
+        if (_resEvents.contains(event)) {
           for (final s in res.apply(json)) {
             seen[s.key] = s;
           }
@@ -2501,12 +2424,6 @@ _readJournal(
         if (commander != null && PlayerState.events.contains(event)) {
           onPlayer?.call(commander, json, companion);
         }
-        if (commander != null &&
-            (event == 'Commander' || FleetManifest.events.contains(event))) {
-          fleets.putIfAbsent(commander, FleetManifest.new).apply(json);
-          updated.add(commander);
-        }
-        if (fleetOnly) return;
         if (event == 'FSSSignalDiscovered' ||
             storedStationEvents.contains(event) ||
             _arrivals.contains(event) ||
@@ -2707,7 +2624,6 @@ _readJournal(
       systems: systems,
       visits: visits,
       scans: scans,
-      fleets: updated,
       carriers: carrierUpdates,
       colonies: colonyUpdates,
       claims: claims,

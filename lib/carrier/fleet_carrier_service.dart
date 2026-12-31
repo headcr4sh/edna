@@ -43,16 +43,12 @@ final class FleetCarrierService {
     }
   }
 
-  /// Hands the ships of the journals to [session], which combines them with
-  /// those of Frontier, and tells it where on the map they are.
+  /// Tells [session] where on the map the ships of its fleet are.
   static Future<void> publishFleet(
     final SessionStorage session,
     final String fid,
     final VisitedSystems store,
   ) async {
-    final manifest = await store.fleetManifest(fid);
-    if (session.cmdr?.fid != fid) return;
-    session.setFleetManifest(manifest);
     final locations = await store.fleetLocations(
       fid,
       ships: session.fleet.ships,

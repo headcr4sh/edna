@@ -213,7 +213,7 @@ void main() {
       final Map<String, dynamic> json, {
       final Map<String, dynamic>? companion,
     }) {
-      session.cargoTracker.apply(json, companion: companion);
+      session.player.cargo.apply(json, companion: companion);
       session.cargoChanges.value++;
     }
 

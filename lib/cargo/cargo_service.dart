@@ -65,7 +65,7 @@ class CargoService {
         EdnaAppSettings().pilotActivity == PilotActivity.trading &&
         !session.isLoading &&
         session.jumpLog.currentPopulation != 0 &&
-        session.cargoTracker.items.any(
+        session.player.cargo.items.any(
           (i) => i.forSale && i.symbol != 'drones',
         );
   }
@@ -73,7 +73,7 @@ class CargoService {
   void _update() {
     final session = _session;
     if (session == null) return;
-    final tracker = session.cargoTracker;
+    final tracker = session.player.cargo;
     final system = session.jumpLog.current?.name;
     if (system != _system) _reset(system);
     if (system != null && _canFetch && _prices == CargoPrices.none) {

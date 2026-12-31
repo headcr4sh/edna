@@ -355,12 +355,6 @@ void main() {
       expect(sol.lastVisit, DateTime.utc(2026, 12, 1, 10, 0, 1));
       expect((await visited.scans(1000000000, 'F1')).bodies.single.id, 2);
       expect((await visited.fleetLocations('F1')).single.system, 'Sol');
-      final db = await databaseFactoryFfi.openDatabase(
-        await visited.openPath(),
-      );
-      await db.delete('galaxy_fleet');
-      expect(await visited.importJournals(journal), 0);
-      expect((await visited.fleetLocations('F1')).single.system, 'Sol');
     },
   );
 
@@ -647,7 +641,8 @@ void main() {
       'system',
       'sector',
       'visit',
-      'galaxy_fleet',
+      'commander_fleet',
+      'commander_ship',
       'body',
       'commander_system',
       'commander_body',

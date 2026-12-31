@@ -1,11 +1,14 @@
+import 'package:edna/cargo/cargo_model.dart' show CargoTracker;
 import 'package:edna/commander/commander.dart' show CommanderTracker;
+import 'package:edna/fleet/fleet_manifest.dart';
 import 'package:edna/materials/locker_tracker.dart';
 import 'package:edna/materials/material_tracker.dart';
 import 'package:edna/missions/mission_tracker.dart';
 import 'package:edna/player_state/state_table.dart';
+import 'package:edna/ship/ship_tracker.dart';
 
 /// What a [PlayerState] is made of.
-enum PlayerPart { commander, materials, locker, missions }
+enum PlayerPart { commander, ship, cargo, fleet, materials, locker, missions }
 
 /// Folds the journal into a part of the state, and says in which tables it
 /// is kept.
@@ -38,6 +41,9 @@ final class StatePart {
 /// `galaxy.db`, and goes on from there after a restart.
 class PlayerState {
   final CommanderTracker commander = CommanderTracker();
+  final ShipTracker ship = ShipTracker();
+  final CargoTracker cargo = CargoTracker();
+  FleetManifest fleet = FleetManifest();
   final MaterialTracker materials = MaterialTracker();
   final LockerTracker locker = LockerTracker();
   final MissionTracker missions = MissionTracker();
@@ -50,6 +56,33 @@ class PlayerState {
       toJson: () => commander.commander?.toJson(),
       restore: (json) => commander.restore(json, name: _name, fid: _fid),
       clear: commander.clear,
+    ),
+    PlayerPart.ship: StatePart(
+      tables: ShipTracker.tables,
+      events: ShipTracker.events,
+      apply: (json, file) => ship.apply(json, companion: file),
+      toJson: ship.toJson,
+      restore: ship.restore,
+      clear: ship.clear,
+    ),
+    PlayerPart.cargo: StatePart(
+      tables: CargoTracker.tables,
+      events: CargoTracker.events,
+      apply: (json, file) => cargo.apply(json, companion: file),
+      toJson: cargo.toJson,
+      restore: cargo.restore,
+      clear: cargo.clear,
+    ),
+    PlayerPart.fleet: StatePart(
+      tables: FleetManifest.tables,
+      events: FleetManifest.events,
+      apply: (json, _) {
+        fleet.apply(json);
+        return true;
+      },
+      toJson: () => fleet.toJson(),
+      restore: (json) => fleet = FleetManifest((json! as Map).cast()),
+      clear: () => fleet = FleetManifest(),
     ),
     PlayerPart.materials: StatePart(
       tables: MaterialTracker.tables,
@@ -120,6 +153,20 @@ class PlayerState {
       if (part.apply(json, file)) changed.add(name);
     }
     return changed;
+  }
+
+  /// Puts [json], as an older version of E.D.N.A. saved it, in place of [part].
+  void takeOver(final PlayerPart part, final Object? json) {
+    parts[part]!.restore(json);
+    _pending.add(part);
+  }
+
+  /// The carrier [market] is gone, which no event tells. Returns whether it
+  /// was known.
+  bool forgetCarrier(final int market) {
+    if (!fleet.forgetCarrier(market)) return false;
+    _pending.add(PlayerPart.fleet);
+    return true;
   }
 
   /// Forgets everything; what is saved goes with the next save.

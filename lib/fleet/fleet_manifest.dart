@@ -2,6 +2,7 @@ import 'package:edna/fleet/fleet.dart';
 import 'package:edna/fleet/sourced.dart';
 import 'package:edna/frontier/capi_model.dart' show shipTypeName;
 import 'package:edna/galaxy_map/fleet_locations.dart';
+import 'package:edna/player_state/state_table.dart';
 
 String? _text(final Object? value) =>
     value is String && value.trim().isNotEmpty ? value : null;
@@ -99,18 +100,24 @@ final class JournalShip {
 
 /// The part of one commander's journal needed between shipyard visits: their
 /// ships, stored modules and the position of their carrier, kept in
-/// `galaxy.db` (`galaxy_fleet`).
+/// `galaxy.db`, see [tables].
 /// StoredShips is a snapshot, not a login event. Its ShipMarketID lets us
 /// follow ships aboard the carrier even when the commander is elsewhere.
 final class FleetManifest {
+  /// Goes on from [data], as [toJson] tells it - or as older versions of
+  /// E.D.N.A. saved it.
   FleetManifest([final Map<String, dynamic> data = const {}])
     : _ships = {
-        for (final ship in [
-          for (final s in _list(data['ships'])) ?JournalShip.tryFromJson(s),
-        ])
-          ship.id: ship,
+        for (final s in _list(data['ships']))
+          if (JournalShip.tryFromJson(s) case final ship?
+              when (s! as Map)['active'] != true)
+            ship.id: ship,
       },
       _active =
+          _list(data['ships'])
+              .where((s) => s is Map && s['active'] == true)
+              .map(JournalShip.tryFromJson)
+              .firstOrNull ??
           JournalShip.tryFromJson(data['active']) ??
           // As version 1 kept it.
           (data['activeId'] is int
@@ -123,6 +130,9 @@ final class FleetManifest {
       _sold = {
         if (data['sold'] case final Map<String, dynamic> sold)
           for (final e in sold.entries) int.parse(e.key): _time(e.value),
+        if (data['sold'] case final List<Object?> sold)
+          for (final s in sold.cast<Map<String, Object?>>())
+            s['id']! as int: _time(s['at']),
       },
       _listedAt = _time(data['listedAt']),
       _modules = [
@@ -136,13 +146,64 @@ final class FleetManifest {
       _address = _text(data['address']),
       _systemAt = _time(data['systemAt']);
 
-  /// Raised when old journals tell more than an older snapshot kept: 2 added
-  /// the times, the modules, the ship flown and ships in transit.
-  static const version = 2;
-
-  /// Whether [snapshot] has to be read from the journals again.
-  static bool isOutdated(final Map<String, dynamic> snapshot) =>
-      snapshot['version'] != version;
+  static const tables = [
+    StateTable('commander_fleet', {
+      'listedAt': 'listed_at TEXT',
+      'yard.MarketID': 'yard_market_id INTEGER',
+      'yard.StarSystem': 'yard_system TEXT',
+      'yard.SystemAddress': 'yard_address INTEGER',
+      'yard.StationName': 'yard_station TEXT',
+      'carrierId': 'carrier_id INTEGER',
+      'carrierName': 'carrier_name TEXT',
+      'callsign': 'carrier_callsign TEXT',
+      'system': 'carrier_system TEXT',
+      'address': 'carrier_address TEXT',
+      'systemAt': 'carrier_at TEXT',
+    }),
+    StateTable(
+      'commander_ship',
+      {
+        'id': 'ship_id INTEGER',
+        'active': 'active BOOLEAN',
+        'type': 'type TEXT',
+        'at': 'at TEXT',
+        'name': 'name TEXT',
+        'ident': 'ident TEXT',
+        'system': 'system TEXT',
+        'station': 'station TEXT',
+        'marketId': 'market_id INTEGER',
+        'address': 'address TEXT',
+        'value': 'value INTEGER',
+        'hot': 'hot BOOLEAN',
+        'transferPrice': 'transfer_price INTEGER',
+        'transferSeconds': 'transfer_seconds INTEGER',
+        'inTransit': 'in_transit BOOLEAN',
+        'arrives': 'arrives TEXT',
+      },
+      at: 'ships',
+      index: 'position',
+    ),
+    StateTable(
+      'commander_sold_ship',
+      {'id': 'ship_id INTEGER', 'at': 'at TEXT'},
+      at: 'sold',
+      index: 'position',
+    ),
+    StateTable(
+      'commander_stored_module',
+      {
+        'name': 'name TEXT',
+        'system': 'system TEXT',
+        'station': 'station TEXT',
+        'value': 'value INTEGER',
+        'hot': 'hot BOOLEAN',
+        'engineered': 'engineered BOOLEAN',
+        'inTransit': 'in_transit BOOLEAN',
+      },
+      at: 'modules',
+      index: 'position',
+    ),
+  ];
 
   /// The stored ships, without the one flown.
   final Map<int, JournalShip> _ships;
@@ -160,14 +221,15 @@ final class FleetManifest {
   DateTime? _systemAt;
 
   Map<String, Object?> toJson() => {
-    'version': version,
-    'ships': [for (final ship in _ships.values) ship.toJson()],
-    'active': ?_active?.toJson(),
+    'ships': [
+      if (_active case final ship?) {...ship.toJson(), 'active': true},
+      for (final ship in _ships.values) ship.toJson(),
+    ],
     if (_sold.isNotEmpty)
-      'sold': {
+      'sold': [
         for (final e in _sold.entries)
-          '${e.key}': e.value?.toUtc().toIso8601String(),
-      },
+          {'id': e.key, 'at': ?e.value?.toUtc().toIso8601String()},
+      ],
     'listedAt': ?_listedAt?.toUtc().toIso8601String(),
     if (_modules.isNotEmpty) 'modules': [for (final m in _modules) m.toJson()],
     'yard': ?_yard,
@@ -495,10 +557,13 @@ final class FleetManifest {
   }
 
   /// Forgets the carrier, which was decommissioned.
-  void forgetCarrier() {
+  /// Returns whether the carrier [market] was the one known.
+  bool forgetCarrier(final int market) {
+    if (_carrierId != market) return false;
     _carrierId = null;
     _carrierName = _callsign = _system = _address = null;
     _systemAt = null;
+    return true;
   }
 
   /// The carrier and the stored ones of [ships] - by default as the journal

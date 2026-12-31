@@ -7,10 +7,9 @@ import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:edna/network/state_sections.dart';
 import 'package:edna/status/session_storage.dart';
+import 'package:edna/player_state/player_state.dart' show PlayerState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' show databaseFactoryFfi;
-
-import 'live_journal.dart';
 
 void main() {
   test('only a confirmed move of this carrier moves its stored ships', () {
@@ -205,37 +204,45 @@ void main() {
       },
     );
 
-    test('a snapshot of an older version is completed from all journals', () async {
-      File('${dir.path}/Journal.2026-12-01T110000.01.log').writeAsStringSync(
-        '{"event":"Commander","FID":"F1"}\n'
-        '{"timestamp":"2026-12-01T11:00:00Z","event":"CarrierLocation","CarrierID":8,"StarSystem":"Lave","SystemAddress":66}\n'
-        '{"timestamp":"2026-12-01T11:00:00Z","event":"StoredShips","MarketID":6,"StarSystem":"Sol","ShipsHere":'
-        '[{"ShipID":3,"ShipType":"python"}]}\n'
-        '{"timestamp":"2026-12-01T11:01:00Z","event":"StoredModules","StarSystem":"Sol","Items":[{"Name":"drive"}]}\n',
-      );
+    test('the fleets older versions saved are kept, or made anew', () async {
       journal.writeAsStringSync(
         '{"event":"Commander","FID":"F1"}\n'
-        '{"timestamp":"2026-12-01T12:00:00Z","event":"LoadGame","FID":"F1","Ship":"Asp","ShipID":4}\n',
+        '{"timestamp":"2026-12-01T12:00:00Z","event":"LoadGame","FID":"F1","Ship":"Asp","ShipID":4}\n'
+        '{"timestamp":"2026-12-01T12:01:00Z","event":"StoredShips","MarketID":6,"StarSystem":"Sol","ShipsHere":'
+        '[{"ShipID":3,"ShipType":"python"}]}\n',
       );
       await visited.importJournals(dir);
       await visited.close();
-      // As version 1 kept it, with a ship of a journal long gone; the carrier
-      // was decommissioned.
+      // As version 22 kept it. The journals of the second one are gone.
       final old = await databaseFactoryFfi.openDatabase(database.path);
-      await old.update('galaxy_fleet', {
-        'snapshot':
-            '{"ships":[{"id":9,"type":"adder","system":"Diso"}],"activeId":4}',
-      });
+      await old.insert('commander', {'fid': 'F2', 'name': 'Gone'});
+      await old.execute(
+        'CREATE TABLE galaxy_fleet (commander_id INTEGER PRIMARY KEY, '
+        'snapshot TEXT NOT NULL)',
+      );
+      for (final id in [1, 2]) {
+        await old.insert('galaxy_fleet', {
+          'commander_id': id,
+          'snapshot':
+              '{"version":2,"ships":[{"id":9,"type":"adder","system":"Diso"}],'
+              '"active":{"id":4,"type":"asp"},"sold":{"3":"2026-12-01T10:00:00Z"}}',
+        });
+      }
+      for (final table in PlayerState.tables) {
+        await old.execute('DELETE FROM ${table.name}');
+      }
+      await old.execute('DELETE FROM player_state');
+      await old.execute('PRAGMA user_version = 22');
       await old.close();
-      await visited.importJournals(dir, live: () => readTo(journal));
+      visited.importerVersion = 1;
+      await visited.importJournals(dir);
       final fleet = (await visited.fleetManifest('F1'))!;
       expect(fleet.active!.type, 'Asp');
-      expect(fleet.active!.at, DateTime.utc(2026, 12, 1, 12));
-      // The list of the game replaces what was known.
       expect(fleet.ships.map((s) => s.id), [4, 3]);
-      expect(fleet.ships.last.at, DateTime.utc(2026, 12, 1, 11));
-      expect(fleet.modules.single.name, 'drive');
-      expect(fleet.locations().where((l) => l.carrier), isEmpty);
+      final gone = (await visited.fleetManifest('F2'))!;
+      expect(gone.ships.map((s) => s.id), [4, 9]);
+      expect(gone.active!.type, 'asp');
+      expect(gone.goneSince(3, DateTime.utc(2026, 12)), isTrue);
     });
 
     test('a name-only report needs one match across both indexes', () async {
@@ -265,38 +272,32 @@ void main() {
       expect((await visited.fleetLocations('F1')).single.address, isNull);
     });
 
-    test(
-      'missing fleet data gets a fleet-only backfill and unambiguous addresses',
-      () async {
-        journal.writeAsStringSync(
-          '{"event":"Commander","FID":"F1"}\n'
-          '{"event":"Location","timestamp":"2026-12-01T12:00:00Z","StarPos":[0,0,0],'
-          '"StarSystem":"Sol","SystemAddress":101}\n'
-          '{"event":"StoredShips","ShipsRemote":['
-          '{"ShipID":1,"ShipType":"python","StarSystem":"Lave"},'
-          '{"ShipID":2,"ShipType":"adder","StarSystem":"Twins"},'
-          '{"ShipID":3,"ShipType":"adder","StarSystem":"Missing"}]}\n',
-        );
-        expect(await visited.importJournals(dir), 1);
-        await visited.upsertSystems(const [
-          GalaxySystem(address: 101, name: 'Updated', x: 1, y: 1, z: 1),
-          GalaxySystem(address: 102, name: 'Lave', x: 2, y: 2, z: 2),
-          GalaxySystem(address: 103, name: 'Twins', x: 3, y: 3, z: 3),
-          GalaxySystem(address: 104, name: 'Twins', x: 4, y: 4, z: 4),
-        ]);
-        await visited.close();
-        final old = await databaseFactoryFfi.openDatabase(database.path);
-        await old.execute('DROP TABLE galaxy_fleet');
-        await old.close();
-        expect(await visited.importJournals(dir), 0);
-        final fleet = await visited.fleetLocations('F1');
-        expect(fleet.map((item) => item.address), ['102', null, null]);
-        expect((await visited.all()).single.name, 'Updated');
-        await visited.close();
-        journal.deleteSync();
-        expect(await visited.importJournals(dir), 0);
-        expect(await visited.fleetLocations('F1'), hasLength(3));
-      },
-    );
+    test('ships get unambiguous addresses, also after a restart', () async {
+      journal.writeAsStringSync(
+        '{"event":"Commander","FID":"F1"}\n'
+        '{"event":"Location","timestamp":"2026-12-01T12:00:00Z","StarPos":[0,0,0],'
+        '"StarSystem":"Sol","SystemAddress":101}\n'
+        '{"event":"StoredShips","ShipsRemote":['
+        '{"ShipID":1,"ShipType":"python","StarSystem":"Lave"},'
+        '{"ShipID":2,"ShipType":"adder","StarSystem":"Twins"},'
+        '{"ShipID":3,"ShipType":"adder","StarSystem":"Missing"}]}\n',
+      );
+      expect(await visited.importJournals(dir), 1);
+      await visited.upsertSystems(const [
+        GalaxySystem(address: 101, name: 'Updated', x: 1, y: 1, z: 1),
+        GalaxySystem(address: 102, name: 'Lave', x: 2, y: 2, z: 2),
+        GalaxySystem(address: 103, name: 'Twins', x: 3, y: 3, z: 3),
+        GalaxySystem(address: 104, name: 'Twins', x: 4, y: 4, z: 4),
+      ]);
+      await visited.close();
+      expect(await visited.importJournals(dir), 0);
+      final fleet = await visited.fleetLocations('F1');
+      expect(fleet.map((item) => item.address), ['102', null, null]);
+      expect((await visited.all()).single.name, 'Updated');
+      await visited.close();
+      journal.deleteSync();
+      expect(await visited.importJournals(dir), 0);
+      expect(await visited.fleetLocations('F1'), hasLength(3));
+    });
   });
 }

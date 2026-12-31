@@ -428,9 +428,9 @@ void main() {
       )!.modules.first.blueprint,
       'FSD_LongRange',
     );
-    final storage = SessionStorage()..shipTracker.clear();
+    final storage = SessionStorage()..player.ship.clear();
     final section = StateSections.instance.produceAll();
-    storage.shipTracker.apply(loadout);
+    storage.player.ship.apply(loadout);
     storage.ship = null;
     StateSections.instance.applyAll({'ship': ship.toJson()});
     final decoded = GameStateMessage.tryDecode(

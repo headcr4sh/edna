@@ -1,3 +1,4 @@
+import 'package:edna/player_state/state_table.dart';
 import 'package:edna/ship/ship_hull.dart' show hullCapacity;
 import 'package:edna/ship/ship_model.dart';
 import 'package:edna/ship/shipyard_links.dart' show encodeShipBuild;
@@ -11,6 +12,79 @@ import 'package:edna/ship/shipyard_links.dart' show encodeShipBuild;
 /// companion) adds the power draw per module. Jet-cone and reboot events can
 /// make the last FSD health report stale.
 class ShipTracker {
+  static const tables = [
+    StateTable(
+      'commander_loadout',
+      {
+        'ship': 'type TEXT',
+        'shipId': 'ship_id INTEGER',
+        'name': 'name TEXT',
+        'ident': 'ident TEXT',
+        'hullValue': 'hull_value INTEGER',
+        'modulesValue': 'modules_value INTEGER',
+        'hullHealth': 'hull_health REAL',
+        'hullHealthEstimated': 'hull_health_estimated BOOLEAN',
+        'hullCapacity': 'hull_capacity REAL',
+        'rebuy': 'rebuy INTEGER',
+        'maxJumpRange': 'max_jump_range REAL',
+        'unladenMass': 'unladen_mass REAL',
+        'fuelMain': 'fuel_main REAL',
+        'fuelReserve': 'fuel_reserve REAL',
+        'cargoCapacity': 'cargo_capacity INTEGER',
+        'buildCode': 'build_code TEXT',
+        'fsdHealthStale': 'fsd_health_stale BOOLEAN',
+        'fsdSuperchargesSinceReport': 'fsd_supercharges INTEGER',
+      },
+      children: [
+        StateTable(
+          'commander_loadout_module',
+          {
+            'slot': 'slot TEXT',
+            'item': 'item TEXT',
+            'health': 'health REAL',
+            'on': 'enabled BOOLEAN',
+            'priority': 'priority INTEGER',
+            'power': 'power REAL',
+            'blueprint': 'blueprint TEXT',
+            'grade': 'grade INTEGER',
+            'quality': 'quality REAL',
+            'experimental': 'experimental TEXT',
+            'maxFuelPerJump': 'max_fuel_per_jump REAL',
+          },
+          at: 'modules',
+          index: 'position',
+        ),
+      ],
+    ),
+  ];
+
+  static const events = {
+    'Loadout',
+    'LoadGame',
+    'ShipyardSwap',
+    'SetUserShipName',
+    'HullDamage',
+    'RepairDrone',
+    'RepairAll',
+    'Repair',
+    'AfmuRepairs',
+    'JetConeBoost',
+    'JetConeDamage',
+    'RebootRepair',
+    'ModuleInfo',
+  };
+
+  /// The [ship] and what is needed to go on from it with [restore].
+  Map<String, Object?>? toJson() => switch (_ship) {
+    final ship? => {...ship.toJson(), 'hullCapacity': ?_hullCapacity},
+    null => null,
+  };
+
+  void restore(final Object? json) {
+    _ship = ShipLoadout.tryFromJson(json);
+    _hullCapacity = json is Map ? _double(json['hullCapacity']) : null;
+  }
+
   ShipLoadout? _ship;
   double? _hullCapacity;
 

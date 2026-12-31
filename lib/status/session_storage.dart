@@ -63,7 +63,6 @@ import 'package:edna/exploration/jump_exploration.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/commander_match.dart' show sameCommander;
 import 'package:edna/fleet/fleet.dart';
-import 'package:edna/fleet/fleet_manifest.dart';
 import 'package:edna/station/station_services.dart';
 import 'package:edna/galaxy_map/bookmarks.dart';
 import 'package:edna/galaxy_map/fleet_locations.dart';
@@ -83,12 +82,11 @@ import 'package:edna/materials/material_tracker.dart'
 import 'package:edna/player_state/player_state.dart';
 import 'package:edna/player_state/player_states.dart';
 import 'package:edna/ship/ship_model.dart' show ShipLoadout;
-import 'package:edna/ship/ship_tracker.dart' show ShipTracker;
 import 'package:edna/player_journal/game_process.dart'
     show isGameProcessRunning;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/cargo/cargo_model.dart'
-    show CargoHold, CargoItem, CargoTracker, OpenedMarket;
+    show CargoHold, CargoItem, OpenedMarket;
 import 'package:edna/frontier/capi_model.dart' show CapiState;
 import 'package:edna/commander/commander.dart' show Commander;
 import 'package:edna/galaxy_map/galaxy_model.dart'
@@ -202,6 +200,12 @@ class SessionStorage with ChangeNotifier {
             // The map of the system shows what this one scanned.
             if (cmdr?.fid != fid && !_isLoading) trackerChanges.value++;
           });
+        case PlayerPart.ship:
+          _publish(_setShip, () => _setShip(_player.ship.ship));
+        case PlayerPart.cargo:
+          if (!_isLoading) cargoChanges.value++;
+        case PlayerPart.fleet:
+          _publish(_combineFleet, _combineFleet);
         case PlayerPart.materials:
           _publish(
             _setShipMaterials,
@@ -224,16 +228,13 @@ class SessionStorage with ChangeNotifier {
     _player = PlayerState();
     _fid = null;
     _setCmdr(null);
+    _setShip(null);
     _setShipMaterials(const []);
     _setLocker(const LockerState());
     _setMissions(const []);
   }
 
-  /// What the journal says about the hold of the ship, see [CargoTracker].
-  /// Only filled where the journal is read.
-  final CargoTracker cargoTracker = CargoTracker();
-
-  /// Notifies when [cargoTracker] changed - the input of `CargoService`.
+  /// Notifies when the hold of the [player] changed - the input of `CargoService`.
   final ValueNotifier<int> cargoChanges = ValueNotifier<int>(0);
 
   /// The hold of the ship and what its cargo fetches nearby: made by
@@ -243,15 +244,13 @@ class SessionStorage with ChangeNotifier {
   final _cargoBlock = StateBlock<CargoHold?>(null, (v) => v?.toJson());
 
   void setCargo(final CargoHold? value) {
-    // The hold of the last session: the journal does not tell of any yet.
-    if (isRestored) return;
     if (_cargoBlock.update(value)) notifyListeners();
   }
 
   /// Takes [market] as the market of the station the player is at, see
   /// `CapiService`.
   void useMarket(final OpenedMarket market) {
-    cargoTracker.useMarket(market);
+    _player.cargo.useMarket(market);
     cargoChanges.value++;
   }
 
@@ -310,11 +309,6 @@ class SessionStorage with ChangeNotifier {
       _setColonisation(const ColonisationState());
       _applyFleetCarrier(null);
     }
-    // Never on clients: they have no manifest, but the fleet of their server.
-    if (fid != value?.fid && _fleetManifest != null) {
-      _fleetManifest = null;
-      _combineFleet();
-    }
   }
 
   /// The missions of the player: from the [player], and from the server
@@ -328,12 +322,8 @@ class SessionStorage with ChangeNotifier {
 
   void _setMissions(final List<Mission> value) => _missionsBlock.update(value);
 
-  /// The ship the commander flies, see [ShipTracker]. Only filled where the
-  /// journal is read.
-  final ShipTracker shipTracker = ShipTracker();
-
-  /// The ship of [shipTracker], from the server on clients - the `ship` block
-  /// of the game state.
+  /// The ship the commander flies: from the [player], and from the server on
+  /// clients - the `ship` block of the game state.
   ShipLoadout? get ship => _shipBlock.value;
   @visibleForTesting
   set ship(final ShipLoadout? value) => _shipBlock.value = value;
@@ -626,15 +616,6 @@ class SessionStorage with ChangeNotifier {
 
   bool _setFleet(final Fleet value) => _fleetBlock.update(value);
 
-  /// What the journals say about the ships of [cmdr], from `galaxy.db`. Only
-  /// filled where the journal is read.
-  FleetManifest? _fleetManifest;
-
-  void setFleetManifest(final FleetManifest? value) {
-    _fleetManifest = value;
-    if (_combineFleet()) notifyListeners();
-  }
-
   /// Returns whether [fleet] changed.
   bool _combineFleet() {
     final account = capi?.commander;
@@ -643,7 +624,7 @@ class SessionStorage with ChangeNotifier {
         account == null || cmdr == null || sameCommander(cmdr!.name, account);
     return _setFleet(
       Fleet.combine(
-        journal: _fleetManifest,
+        journal: _player.fleet,
         frontier: same ? capi?.ships ?? const [] : const [],
         frontierAt: capi?.updated,
       ),
@@ -1891,10 +1872,7 @@ class SessionStorage with ChangeNotifier {
     tracker.clear();
     jumpLog.clear();
     _serverGalaxyPosition = null;
-    cargoTracker.clear();
     _clearPlayer();
-    shipTracker.clear();
-    _fleetManifest = null;
     _combineFleet();
     _replaceFleetLocations(const []);
     stationTracker.clear();
@@ -1911,7 +1889,6 @@ class SessionStorage with ChangeNotifier {
     surveyTracker.clear();
     _setSurvey(const SystemSurvey());
     _clearBodyPrediction();
-    _setShip(null);
     localNewsTracker.clear();
     _setLocalNews(const LocalNewsState());
     screenshots.clearContext();
@@ -2244,10 +2221,6 @@ class SessionStorage with ChangeNotifier {
         unawaited(rememberMarkets(RemoteData.instance.cache, [snapshot]));
       }
     }
-    if (cargoTracker.apply(event.rawJson, companion: event.companion) &&
-        !_isLoading) {
-      cargoChanges.value++;
-    }
     if (_hyperspace.apply(event, _resolveHyperspaceLeg)) {
       updated = true;
       mapChanged = true;
@@ -2298,7 +2271,7 @@ class SessionStorage with ChangeNotifier {
           plan,
           CarrierTransit.atDeparture(
             carrierTracker,
-            cargoTracker,
+            _player.cargo,
             null,
             inventory: fleetCarrier,
           ),
@@ -2379,10 +2352,6 @@ class SessionStorage with ChangeNotifier {
     }
     if (stationTracker.apply(event.rawJson, companion: event.companion)) {
       _publish(_setStation, () => _setStation(stationTracker.state));
-      updated = true;
-    }
-    if (shipTracker.apply(event.rawJson, companion: event.companion)) {
-      _publish(_setShip, () => _setShip(shipTracker.ship));
       updated = true;
     }
     if (crimeTracker.apply(event.rawJson)) {
@@ -2617,7 +2586,6 @@ class SessionStorage with ChangeNotifier {
     _restoredAt = saved.values
         .map((final b) => b.at)
         .reduce((final a, final b) => a.isAfter(b) ? a : b);
-    _cargoBlock.value = CargoHold.tryFromJson(saved['cargo']?.json);
     PlayerJournalEventRecord? place;
     for (final MapEntry(:key, :value) in saved.entries) {
       if (key.startsWith('journal/')) {
@@ -2652,7 +2620,6 @@ class SessionStorage with ChangeNotifier {
   /// The saved blocks which are sections of the same name. The route is not
   /// among them: the game keeps it in a file.
   static const _restoredSections = [
-    'ship',
     'station',
     'survey',
     'localNews',
@@ -2671,7 +2638,6 @@ class SessionStorage with ChangeNotifier {
     _serverGalaxyPosition = null;
     tracker.clear();
     surveyTracker.clear();
-    _cargoBlock.value = null;
     for (final name in _restoredSections) {
       StateSections.instance.apply(name, null);
     }
@@ -2731,8 +2697,6 @@ class SessionStorage with ChangeNotifier {
         );
 
   void _watchBlocks() => reported
-    ..watch('ship', _shipBlock, events: const {'Loadout'})
-    ..watch('cargo', _cargoBlock, events: const {'Cargo'})
     // The file tells of the route, too: known without any event.
     ..watch(
       'route',
@@ -2782,11 +2746,8 @@ class SessionStorage with ChangeNotifier {
     _clearRecords();
     tracker.clear();
     jumpLog.clear();
-    cargoTracker.clear();
     _cargoBlock.value = null;
     _clearPlayer();
-    shipTracker.clear();
-    _fleetManifest = null;
     _setFleet(const Fleet());
     _replaceFleetLocations(const []);
     stationTracker.clear();

@@ -4,7 +4,7 @@
     {
       "version": 8,
       "date": "2026-12-31",
-      "reason": "Build the state of each commander - credits, ranks, engineers, materials, ship locker, missions - from all journals, in tables of their own"
+      "reason": "Build the state of each commander - credits, ranks, engineers, ship, cargo, fleet, materials, ship locker, missions - from all journals, in tables of their own"
     },
     {
       "version": 7,
