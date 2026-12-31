@@ -270,6 +270,32 @@ void main() {
     expect(await visited.all(), hasLength(3));
   });
 
+  test(
+    'how the commander got to a system is told by their last visit',
+    () async {
+      final taxi = _jump(
+        '10:04:00Z',
+        'Lave',
+        9,
+      ).replaceFirst('{', '{"Taxi":true,');
+      log('Journal.2026-12-01T100000.01.log').writeAsStringSync(
+        _commander('10:00:00Z', 'F1') +
+            _location('10:00:01Z', 'Sol', 0) +
+            _jump('10:02:00Z', 'Diso', 3) +
+            _jump('10:03:00Z', 'Leesti', 6) +
+            taxi +
+            _jump('10:05:00Z', 'Diso', 3, event: 'CarrierJump'),
+      );
+      await visited.importJournals(journal);
+      expect(
+        {for (final s in await visited.all()) s.name: s.transport},
+        {'Diso': 'carrier', 'Lave': 'taxi', 'Leesti': 'ship', 'Sol': null},
+      );
+      final diso = (await visited.all()).first;
+      expect(GalaxySystem.tryFromJson(diso.toJson())!.transport, 'carrier');
+    },
+  );
+
   test('last visit uses the destination address and the active FID', () async {
     log('Journal.2026-12-01T100000.01.log').writeAsStringSync(
       _commander('10:00:00Z', 'F1') +

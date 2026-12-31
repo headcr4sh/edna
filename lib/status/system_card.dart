@@ -197,12 +197,16 @@ class _Facts extends StatelessWidget {
         ),
         if (system.visits != null)
           Text(
-            system.lastVisit == null
-                ? tr('Visited {count}×', {'count': system.visits})
-                : tr('Visited {count}×, last on {date}', {
-                    'count': system.visits,
-                    'date': formatDate(system.lastVisit!),
-                  }),
+            [
+              system.lastVisit == null
+                  ? tr('Visited {count}×', {'count': system.visits})
+                  : tr('Visited {count}×, last on {date}', {
+                      'count': system.visits,
+                      'date': formatDate(system.lastVisit!),
+                    }),
+              if (system.transport == 'taxi') tr('by taxi'),
+              if (system.transport == 'carrier') tr('aboard a Fleet Carrier'),
+            ].join(' · '),
             style: small?.copyWith(color: EdnaTheme.textMediumEmphasis),
           ),
         if (!loading && d == null)

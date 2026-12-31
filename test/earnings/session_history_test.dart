@@ -97,6 +97,7 @@ void main() {
       'mode': 'Group',
       'group': 'Friends',
       'credits': 11900,
+      'nextCredits': 12200,
       'totals': {'combat': 300},
     });
     // The menu is no part of it, and the ship is no income.
@@ -136,6 +137,32 @@ void main() {
     final now = (await sessions()).first;
     expect(now['last'], '2026-12-02T11:30:00.000Z');
     expect(now['totals'], {'repairs': 50});
+  });
+
+  test('a session without an end was interrupted, one left was not', () async {
+    log('01T100000').writeAsStringSync(
+      _login('01T10:00:00', 1) +
+          _line('Music', '01T10:10:00') +
+          // Another commander in the same log.
+          _login('01T10:20:00', 1, 'F2') +
+          _line('RepairAll', '01T10:30:00', {'Cost': 50}),
+    );
+    log('02T100000').writeAsStringSync(
+      _login('02T10:00:00', 1) + _line('Shutdown', '02T11:00:00'),
+    );
+    log('03T100000').writeAsStringSync(_login('03T10:00:00', 1));
+    log('04T100000').writeAsStringSync(_login('04T10:00:00', 1, 'F2'));
+    log('05T100000').writeAsStringSync(_login('05T10:00:00', 1));
+    await visited.importJournals(dir);
+    List<bool> interrupted(final List<Map<String, Object?>> of) => [
+      for (final s in of) s['interrupted'] == true,
+    ];
+    // Newest first; that of the newest is not known yet.
+    expect(interrupted(await sessions()), [false, true, false, false]);
+    expect(interrupted(await sessions(const {}, 'F2')), [false, true]);
+    final before = await sessions();
+    await visited.readJournalsAgain(dir, onBytes: (_) {});
+    expect(await sessions(), before);
   });
 
   testWidgets('the panel lists the sessions and opens their payments', (

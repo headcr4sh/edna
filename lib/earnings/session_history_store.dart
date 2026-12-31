@@ -1,4 +1,5 @@
 import 'package:edna/earnings/earnings_tracker.dart' show EarningKind;
+import 'package:edna/player_state/state_table_store.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' show DatabaseExecutor;
 
 /// The game sessions of each commander and their payments, in `galaxy.db`.
@@ -20,7 +21,7 @@ abstract final class SessionHistoryStore {
       'CREATE TABLE IF NOT EXISTS game_session ('
           'commander_id TEXT NOT NULL REFERENCES commander(fid), '
           'started_at INTEGER NOT NULL, ended_at INTEGER NOT NULL, mode TEXT, '
-          'private_group TEXT, credits INTEGER, '
+          'private_group TEXT, credits INTEGER, interrupted INTEGER, '
           'PRIMARY KEY (commander_id, started_at)) WITHOUT ROWID',
       'CREATE TABLE IF NOT EXISTS credit_transaction ('
           'commander_id TEXT NOT NULL REFERENCES commander(fid), '
@@ -40,6 +41,12 @@ abstract final class SessionHistoryStore {
     }
   }
 
+  /// Adds what schema version 32 keeps of a session.
+  static Future<void> addInterrupted(final DatabaseExecutor db) async {
+    if (await StateTableStore.has(db, 'game_session', 'interrupted')) return;
+    await db.execute('ALTER TABLE game_session ADD COLUMN interrupted INTEGER');
+  }
+
   static String _at(final Object? ms) => DateTime.fromMillisecondsSinceEpoch(
     ms! as int,
     isUtc: true,
@@ -57,12 +64,13 @@ abstract final class SessionHistoryStore {
       return _payments(db, fid, session);
     }
     final before = params['before'];
-    final found = await db.query(
-      'game_session',
-      where: 'commander_id = ?${before is int ? ' AND started_at < ?' : ''}',
-      whereArgs: [fid, if (before is int) before],
-      orderBy: 'started_at DESC',
-      limit: pageSize + 1,
+    final found = await db.rawQuery(
+      'SELECT s.*, (SELECT n.credits FROM game_session n '
+      'WHERE n.commander_id = s.commander_id AND n.started_at > s.started_at '
+      'ORDER BY n.started_at LIMIT 1) AS next_credits FROM game_session s '
+      'WHERE s.commander_id = ?${before is int ? ' AND s.started_at < ?' : ''} '
+      'ORDER BY s.started_at DESC LIMIT ${pageSize + 1}',
+      [fid, if (before is int) before],
     );
     if (found.isEmpty) return const {'sessions': <Object?>[]};
     final sessions = found.take(pageSize).toList();
@@ -90,6 +98,8 @@ abstract final class SessionHistoryStore {
             'mode': ?row['mode'],
             'group': ?row['private_group'],
             'credits': ?row['credits'],
+            'nextCredits': ?row['next_credits'],
+            if (row['interrupted'] == 1) 'interrupted': true,
             'totals': totals[row['started_at']] ?? const <String, Object?>{},
           },
       ],

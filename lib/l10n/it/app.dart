@@ -101,6 +101,8 @@ const Map<String, String> itApp = {
   '{distance} from {name}': '{distance} da {name}',
   'You are here': 'Sei qui',
   'Visited {count}×': 'Visitato {count}×',
+  'by taxi': 'in taxi',
+  'aboard a Fleet Carrier': 'a bordo di una Fleet Carrier',
   'Visited {count}×, last on {date}':
       "Visitato {count}×, l'ultima volta il {date}",
   'Details are not available right now.':

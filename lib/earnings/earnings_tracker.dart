@@ -369,8 +369,19 @@ class EarningsTracker {
   static int _i(final Object? v) => v is num ? v.toInt() : 0;
 
   /// The commander plays in a new log of the game, or again after another
-  /// one did: nothing is carried on from before.
+  /// one did: nothing is carried on from before. The game writes an end of the
+  /// session before, unless it crashed or was killed.
   void logIn() {
+    if (_logged && !_paused) {
+      _tellReached();
+      _history.add(SessionLog.interrupted(_state.started!));
+    }
+    logOut();
+  }
+
+  /// The commander went to the main menu, and another one plays.
+  void logOut() {
+    _paused = true;
     _mode = null;
     _operation = null;
     _load = null;

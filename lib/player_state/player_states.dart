@@ -31,8 +31,11 @@ class PlayerStates {
     final Map<String, dynamic>? file,
   ]) => _of(fid).apply(json, file);
 
-  /// See [PlayerState.logIn].
-  void logIn(final String fid) => _of(fid).logIn();
+  /// See [PlayerState.logIn]; [previous] played before in the same log.
+  void logIn(final String fid, [final String? previous]) {
+    commanders[previous]?.logOut();
+    _of(fid).logIn();
+  }
 
   PlayerState _of(final String fid) {
     // What came before the commander was known is theirs.

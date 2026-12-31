@@ -182,7 +182,9 @@ void main() {
       );
       seed.execute("INSERT INTO edsm_catalogue VALUES(1,1,'2026-10-01')");
       seed.execute("INSERT INTO commander(fid) VALUES('F1')");
-      seed.execute("INSERT INTO visit VALUES('F1',1,123)");
+      seed.execute(
+        "INSERT INTO visit (commander_id, system_address, at) VALUES('F1',1,123)",
+      );
       seed.execute(
         "INSERT INTO journal_read(id,file,offset,commander_id) VALUES(1,'Journal.210103125647.01.log',456,'F1')",
       );

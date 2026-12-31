@@ -104,6 +104,8 @@ const Map<String, String> frApp = {
   '{distance} from {name}': 'à {distance} de {name}',
   'You are here': 'Vous êtes ici',
   'Visited {count}×': 'Visité {count}×',
+  'by taxi': 'en taxi',
+  'aboard a Fleet Carrier': "à bord d'un porte-vaisseaux",
   'Visited {count}×, last on {date}':
       'Visité {count}×, dernière fois le {date}',
   'Details are not available right now.':

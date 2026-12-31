@@ -105,6 +105,8 @@ const Map<String, String> deApp = {
   '{distance} from {name}': '{distance} von {name}',
   'You are here': 'Du bist hier',
   'Visited {count}×': '{count}× besucht',
+  'by taxi': 'per Taxi',
+  'aboard a Fleet Carrier': 'an Bord eines Flottenträgers',
   'Visited {count}×, last on {date}': '{count}× besucht, zuletzt am {date}',
   'Details are not available right now.':
       'Details sind derzeit nicht verfügbar.',

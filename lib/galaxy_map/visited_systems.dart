@@ -760,10 +760,14 @@ class VisitedSystems {
               }
               lastAddresses[fid] = visit.address;
               txn.update(
-                'INSERT INTO visit (commander_id, system_address, at) '
-                'VALUES (?, ?, ?) '
-                'ON CONFLICT(commander_id, system_address, at) DO NOTHING',
-                [fid, visit.address, visit.at],
+                'INSERT INTO visit (commander_id, system_address, at, transport) '
+                'VALUES (?, ?, ?, ?) '
+                'ON CONFLICT(commander_id, system_address, at) '
+                'DO UPDATE SET transport = excluded.transport '
+                // Else read again, it would count as a new visit.
+                'WHERE visit.transport IS NULL '
+                'AND excluded.transport IS NOT NULL',
+                [fid, visit.address, visit.at, visit.transport],
               );
             }
             for (final fid in read.carriers) {
@@ -1802,12 +1806,13 @@ class VisitedSystems {
     final only = commander == null ? '' : 'WHERE commander_id = ?';
     try {
       final rows = await db.rawQuery(
-        'SELECT s.address, s.name, s.x, s.y, s.z, s.star_class, v.visits, v.last_visit '
-        'FROM (SELECT system_address, COUNT(*) AS visits, MAX(at) AS last_visit '
+        'SELECT s.address, s.name, s.x, s.y, s.z, s.star_class, v.visits, v.last_visit, v.transport '
+        // SQLite takes the other columns from the row of the maximum.
+        'FROM (SELECT system_address, COUNT(*) AS visits, MAX(at) AS last_visit, transport '
         'FROM visit $only '
         'GROUP BY system_address '
         // What only Frontier's list of visited systems knows, without when.
-        'UNION ALL SELECT DISTINCT system_address, NULL, NULL '
+        'UNION ALL SELECT DISTINCT system_address, NULL, NULL, NULL '
         'FROM frontier_visit WHERE ${commander == null ? '' : 'commander_id = ? AND '}'
         'system_address NOT IN (SELECT system_address FROM visit $only)) v '
         'JOIN system s ON s.address = v.system_address '
@@ -1832,6 +1837,7 @@ class VisitedSystems {
               ),
               _ => null,
             },
+            transport: row['transport'] as String?,
           ),
       ];
     } on Object catch (error) {
@@ -1960,6 +1966,10 @@ class VisitedSystems {
               }
               await PlayerStateStore.create(db);
               await SessionHistoryStore.create(db);
+              await SessionHistoryStore.addInterrupted(db);
+              if (!await StateTableStore.has(db, 'visit', 'transport')) {
+                await db.execute('ALTER TABLE visit ADD COLUMN transport TEXT');
+              }
               // New tables of the state are made from all journals.
               if (from >= 23) {
                 await db.execute(
@@ -2093,7 +2103,7 @@ class VisitedSystems {
     await CommanderKey.create(db);
     await db.execute(
       'CREATE TABLE visit (commander_id TEXT NOT NULL REFERENCES commander(fid), '
-      'system_address INTEGER NOT NULL REFERENCES system(address), at INTEGER NOT NULL, '
+      'system_address INTEGER NOT NULL REFERENCES system(address), at INTEGER NOT NULL, transport TEXT, '
       'PRIMARY KEY (commander_id, system_address, at)) WITHOUT ROWID',
     );
     await db.execute(
@@ -2200,7 +2210,14 @@ typedef FrontierVisitImport = ({
 
 typedef _Scan = ({String? fid, int address, Map<String, dynamic> event});
 
-typedef _Visit = ({String fid, int address, int at, bool isLocation});
+/// How the commander got there: `ship`, `taxi`, `carrier` or not known.
+typedef _Visit = ({
+  String fid,
+  int address,
+  int at,
+  bool isLocation,
+  String? transport,
+});
 
 typedef _SystemObservation = ({
   int address,
@@ -2401,7 +2418,7 @@ _readJournal(
     Map<String, dynamic>? file,
   )?
   onPlayer,
-  void Function(String fid)? onLogIn,
+  void Function(String fid, String? previous)? onLogIn,
   List<PlayerJournalEventRecord>? records,
   bool stationContextOnly = false,
   int? scanAddress,
@@ -2464,7 +2481,7 @@ _readJournal(
           if (_commanderOf(json) case final id?) {
             if (id != fid) {
               scanAddress = null;
-              onLogIn?.call(id);
+              onLogIn?.call(id, fid);
             }
             fid = id;
             final name = json[event == 'LoadGame' ? 'Commander' : 'Name'];
@@ -2579,6 +2596,12 @@ _readJournal(
               address: address,
               at: at.millisecondsSinceEpoch ~/ 1000,
               isLocation: json['event'] == 'Location',
+              transport: switch (json['event']) {
+                'CarrierJump' => 'carrier',
+                'FSDJump' => json['Taxi'] == true ? 'taxi' : 'ship',
+                // Logged in elsewhere than before: nothing tells how.
+                _ => null,
+              },
             ));
         }
       }

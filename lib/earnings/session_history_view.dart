@@ -29,7 +29,13 @@ class SessionHistoryView extends StatefulWidget {
   State<SessionHistoryView> createState() => _SessionHistoryViewState();
 }
 
-typedef _Session = ({EarningsState earnings, String? mode, int? credits});
+typedef _Session = ({
+  EarningsState earnings,
+  String? mode,
+  int? credits,
+  int? nextCredits,
+  bool interrupted,
+});
 
 class _SessionHistoryViewState extends State<SessionHistoryView> {
   List<_Session> _sessions = const [];
@@ -81,6 +87,8 @@ class _SessionHistoryViewState extends State<SessionHistoryView> {
                 row['group'] as String?,
               ),
               credits: (row['credits'] as num?)?.toInt(),
+              nextCredits: (row['nextCredits'] as num?)?.toInt(),
+              interrupted: row['interrupted'] == true,
             ),
     ];
     setState(() {
@@ -156,6 +164,7 @@ class _SessionHistoryViewState extends State<SessionHistoryView> {
                     [
                       if (e.span case final span?) formatDuration(span),
                       ?session.mode,
+                      if (session.interrupted) tr('interrupted'),
                     ].join('  ·  '),
                     style: small,
                   ),
@@ -192,6 +201,18 @@ class _SessionHistoryViewState extends State<SessionHistoryView> {
               tr('Balance at the start: {credits}', {
                 'credits': formatCredits(credits),
               }),
+              style: small,
+            ),
+          if (session.nextCredits case final credits?)
+            Text(
+              tr('Balance at the next login: {credits}', {
+                'credits': formatCredits(credits),
+              }),
+              style: small,
+            ),
+          if (session.interrupted)
+            Text(
+              tr('The game wrote no end of this session to its journal.'),
               style: small,
             ),
           if (!e.isEmpty)

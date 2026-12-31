@@ -107,6 +107,8 @@ const Map<String, String> esApp = {
   '{distance} from {name}': '{distance} de {name}',
   'You are here': 'Estás aquí',
   'Visited {count}×': 'Visitado {count}×',
+  'by taxi': 'en taxi',
+  'aboard a Fleet Carrier': 'a bordo de un portanaves',
   'Visited {count}×, last on {date}':
       'Visitado {count}×, la última vez el {date}',
   'Details are not available right now.':

@@ -20,6 +20,7 @@ final class GalaxySystem {
     this.starClass,
     this.visits,
     this.lastVisit,
+    this.transport,
   });
 
   final String name;
@@ -39,6 +40,10 @@ final class GalaxySystem {
   final int? visits;
   final DateTime? lastVisit;
 
+  /// How the player got there on their [lastVisit]: `ship`, `taxi` or
+  /// `carrier`; `null` if not known.
+  final String? transport;
+
   /// The distance to [other] in light years.
   double distanceTo(final GalaxySystem other) {
     final dx = x - other.x;
@@ -56,6 +61,8 @@ final class GalaxySystem {
     'starClass': ?starClass,
     if (visits != null) 'visits': visits,
     if (lastVisit != null) 'lastVisit': lastVisit!.toIso8601String(),
+    // Most visits are by ship, which nobody needs to be told.
+    if (transport != 'ship') 'transport': ?transport,
   };
 
   static GalaxySystem? tryFromJson(final Object? json) {
@@ -79,6 +86,9 @@ final class GalaxySystem {
           : null,
       visits: json['visits'] as int?,
       lastVisit: DateTime.tryParse('${json['lastVisit']}'),
+      transport: json['transport'] is String
+          ? json['transport'] as String
+          : null,
     );
   }
 

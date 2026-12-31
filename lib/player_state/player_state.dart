@@ -326,6 +326,12 @@ class PlayerState {
     _pending.add(PlayerPart.earnings);
   }
 
+  /// See [EarningsTracker.logOut].
+  void logOut() {
+    earnings.logOut();
+    _pending.add(PlayerPart.earnings);
+  }
+
   /// Takes [json] over, as an older version of E.D.N.A. saved it, see
   /// [StatePart.merge].
   void takeOver(final PlayerPart name, final Object? json) {

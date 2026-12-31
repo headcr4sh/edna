@@ -36,6 +36,13 @@ abstract final class SessionLog {
     [_ms(started), _ms(ended)],
   );
 
+  /// The game wrote no end of the session: it crashed, or was killed.
+  static (String, List<Object?>) interrupted(final DateTime started) => (
+    'UPDATE game_session SET interrupted = 1 '
+        'WHERE commander_id = ? AND started_at = ?',
+    [_ms(started)],
+  );
+
   /// The payment [number] of the session.
   static List<(String, List<Object?>)> payment(
     final DateTime started,
