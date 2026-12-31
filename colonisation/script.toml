@@ -1,0 +1,291 @@
+title = "From Claim to Colony"
+episode = "01"
+title_lines = ["From claim", "to colony"]
+strap = "ARCADIA    /    DEMO SYSTEM"
+filename = "EDNA-From-Claim-to-Colony"
+revision = "0549909411e812d3740f24e209c7ed3a2a644c92"
+cursor = [4.52, 4.16]
+cover = 1.8
+
+# Times in each chapter are seconds from its first frame.
+# Shots carry an optional mouse travel time and button. See README.md.
+
+[[chapter]]
+id = "intro"
+title = "From claim to colony"
+duration = 7.2
+shots = [
+  [0, "start"],
+]
+camera = [
+  [0, 1, 640, 360],
+]
+moves = [
+  [3.9, 3.9, 728, 437],
+  [5.4, 6.6, 605, 423],
+]
+
+[[chapter.line]]
+id = "001"
+at = 0.4
+text = "Where would you build your first port?"
+
+[[chapter.line]]
+id = "002"
+at = 2.88
+text = "Let's plan a colony in Edna, and test a trade link before we build anything."
+
+[[chapter]]
+id = "claim"
+title = "Claim the system"
+duration = 11.3
+shots = [
+  [1.93, "activity", 0.82],
+  [3.71, "colony", 0.59],
+  [8.71, "claim", 1.18],
+  [10.92, "zoom"],
+]
+camera = [
+  [0.02, 1, 640, 360],
+  [1.52, 1.67, 383.24, 215.57],
+  [4.31, 1.67, 383.24, 215.57],
+  [5.93, 1.02, 646, 367],
+  [6.31, 1.02, 646, 367],
+  [8.06, 1.63, 715, 499],
+  [9.4, 1.63, 715, 499],
+  [10.79, 1.06, 674, 365],
+]
+focus = [
+  [0.79, 1.92, 327, 6, 54, 44],
+  [2.37, 3.76, 333, 206, 162, 43],
+  [6.83, 8.85, 687, 603, 42, 42],
+]
+badges = [
+  [6.75, 8.75, 905, 708, 253, "CLAIM SYSTEM"],
+]
+moves = [
+  [9.6, 10.72, 809, 390],
+]
+
+[[chapter.line]]
+id = "003"
+at = 0.16
+text = "On the System Map, open the activity menu and choose Colonisation."
+
+[[chapter.line]]
+id = "004"
+at = 4.56
+text = "Edna reads claims from your journal. If yours is missing, click the flag to mark this system as yours in Edna."
+split = [2.44, "If yours"]
+
+[[chapter]]
+id = "slots"
+title = "Check the build slots"
+duration = 17.8
+shots = [
+  [3.4, "context", 0.73, "right"],
+  [5.16, "slots", 0.65],
+  [14.93, "edit", 0.82],
+  [16.27, "newslot"],
+  [17.28, "adjusted", 0.52],
+]
+camera = [
+  [0.61, 1.06, 674, 365],
+  [2.05, 1.52, 811, 481],
+  [5.23, 1.52, 811, 481],
+  [6.07, 1.76, 640, 360],
+  [7.49, 1.76, 640, 360],
+  [16.98, 1.76, 640, 360],
+]
+focus = [
+  [1.15, 3.44, 826, 519, 62, 62],
+  [3.9, 5.22, 639, 657, 201, 40],
+  [8.02, 12.59, 440, 290, 400, 132],
+  [13.13, 15.58, 445, 365, 390, 58],
+  [17.76, 18.54, 826, 519, 62, 62],
+]
+badges = [
+  [1.98, 3.56, 1174, 660, 211, "RIGHT-CLICK"],
+]
+
+[[chapter.line]]
+id = "005"
+at = 0.15
+text = "Each green plus is a free orbital slot."
+
+[[chapter.line]]
+id = "006"
+at = 3.0
+text = "Right-click one and choose Edit build slots."
+
+[[chapter.line]]
+id = "007a"
+at = 5.84
+text = "The journal doesn't include slot counts, so Edna estimates them."
+
+[[chapter.line]]
+id = "007"
+at = 9.74
+text = "Match the totals to the game, including occupied slots. Here it's one surface slot, not five."
+split = [3.27, "Here it"]
+
+[[chapter.line]]
+id = "008"
+at = 16.03
+text = "Enter one, then save."
+
+[[chapter]]
+id = "outpost"
+title = "Plan an outpost"
+duration = 9.0
+shots = [
+  [0.66, "orbital", 0.55],
+  [1.51, "which", 0.51],
+  [2.21, "outpost", 0.32],
+  [8.4, "port", 0.71],
+]
+camera = [
+  [0.11, 1.46, 763, 411],
+  [0.72, 1.46, 763, 411],
+  [1.33, 1.36, 645, 357],
+  [2.79, 1.36, 645, 357],
+  [4.04, 1.36, 630, 360],
+  [8.12, 1.36, 630, 360],
+]
+focus = [
+  [2.79, 4.07, 616, 288, 402, 60],
+  [4.33, 6.55, 232, 302, 346, 180],
+]
+moves = [
+  [3.7, 4.47, 569, 355],
+  [4.94, 5.93, 548, 379],
+  [6.58, 7.21, 862, 465],
+]
+
+[[chapter.line]]
+id = "009"
+at = 0.09
+text = "Click the plus. Choose Outpost, and leave the subtype on Commercial."
+split = [1.86, "and leave"]
+
+[[chapter.line]]
+id = "010"
+at = 4.14
+text = "The preview shows what the port contributes. Let's keep the suggested name and save."
+split = [2.42, "Let's keep"]
+
+[[chapter]]
+id = "settlement"
+title = "Add a settlement"
+duration = 6.7
+shots = [
+  [1.75, "surface", 0.7],
+  [2.72, "types", 0.57],
+  [3.39, "farm", 0.39],
+]
+camera = [
+  [0.22, 1.55, 841, 403],
+  [1.75, 1.55, 841, 403],
+  [2.54, 1.37, 656, 353],
+  [3.82, 1.37, 656, 353],
+  [4.85, 1.4, 650, 358],
+]
+focus = [
+  [0.22, 1.79, 818, 335, 80, 46],
+  [4.03, 6.58, 616, 288, 403, 60],
+]
+
+[[chapter.line]]
+id = "011"
+at = 0.02
+text = "Now click the green counter above the planet."
+
+[[chapter.line]]
+id = "012"
+at = 2.71
+text = "Choose Settlement. A small agricultural settlement will do nicely."
+
+[[chapter]]
+id = "simulation"
+title = "Simulate completion"
+duration = 9.9
+shots = [
+  [0.45, "both", 0.78],
+  [2.33, "sim", 0.69],
+  [3.34, "link"],
+  [4.62, "select", 0.85, "left", 1.24],
+  [5.72, "selected"],
+  [9.68, "close", 0],
+]
+camera = [
+  [0.34, 1.4, 650, 358],
+  [1.46, 1.65, 750, 501.6],
+  [2.3, 1.65, 750, 501.6],
+  [3.34, 1.22, 755.4, 343],
+  [4.65, 1.22, 755.4, 343],
+  [5.48, 1.27, 776, 358],
+  [5.66, 1.27, 776, 358],
+  [6.64, 1.86, 891, 507.5],
+  [8.55, 1.86, 891, 507.5],
+  [9.6, 1.11, 678, 361],
+]
+focus = [
+  [1.36, 2.41, 735, 603, 42, 42],
+  [3.17, 4.65, 1112, 119, 163, 38],
+  [5.85, 8.75, 679, 520, 417, 52],
+]
+badges = [
+  [1.13, 2.39, 792, 700, 367, "SIMULATE COMPLETION"],
+]
+moves = [
+  [5.25, 5.96, 993, 559],
+  [8.64, 9.52, "close"],
+]
+
+[[chapter.line]]
+id = "013"
+at = 0.1
+text = "Save it, then switch on Simulate completion."
+
+[[chapter.line]]
+id = "014"
+at = 3.43
+text = "Select the settlement. See that strong link? It adds forty percent to agriculture at our outpost."
+split = [2.53, "It adds"]
+
+[[chapter]]
+id = "score"
+title = "Read the colony stats"
+duration = 8.6
+shots = [
+  [1.21, "stats", 0.92],
+  [2.98, "score", 0.62],
+]
+camera = [
+  [1.25, 1.11, 678, 361],
+  [2.35, 1.64, 722, 424],
+  [2.9, 1.64, 722, 424],
+  [3.78, 1.92, 711, 423],
+  [8.6, 1.92, 711, 423],
+]
+focus = [
+  [0.08, 1.27, 527, 603, 42, 42],
+  [1.62, 3.02, 486, 382, 462, 24],
+  [3.38, 7.43, 486, 358, 460, 77],
+]
+badges = [
+  [0.04, 1.25, 584, 811, 345, "SYSTEM INFORMATION"],
+]
+moves = [
+  [3.48, 4.03, 856, 438],
+]
+
+[[chapter.line]]
+id = "015"
+at = 0.04
+text = "Open System information and expand System score."
+
+[[chapter.line]]
+id = "016"
+at = 3.56
+text = "Three points from the outpost, one from the farm. Four in all."

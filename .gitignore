@@ -1,0 +1,9 @@
+# Publish the scripts, series settings and production notes only.
+*
+!*/
+!.gitignore
+!*.md
+!*.toml
+/colonisation/full/script.toml
+**/build/
+**/output/

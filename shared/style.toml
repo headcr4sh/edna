@@ -1,0 +1,27 @@
+[video]
+width = 1920
+height = 1080
+fps = 60
+capture_fps = 30
+crf = 15
+preset = "fast"
+
+[voice]
+model = "kokoro-v1.0.onnx"
+bank = "voices-v1.0.bin"
+name = "af_heart"
+language = "en-us"
+speed = 1.035
+
+[audio]
+rate = 48000
+lufs = -16
+true_peak = -1.8
+bitrate = "160k"
+
+[colors]
+white = [0.96, 0.97, 0.99]
+amber = [1.0, 0.48, 0.048]
+gold = [1.0, 0.70, 0.28]
+teal = [0.32, 0.82, 0.86]
+bg = [0.015, 0.031, 0.042]
