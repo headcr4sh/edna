@@ -29,7 +29,12 @@ class PlayerStates {
     final String fid,
     final Map<String, dynamic> json, [
     final Map<String, dynamic>? file,
-  ]) {
+  ]) => _of(fid).apply(json, file);
+
+  /// See [PlayerState.logIn].
+  void logIn(final String fid) => _of(fid).logIn();
+
+  PlayerState _of(final String fid) {
     // What came before the commander was known is theirs.
     if (current == '' && fid != '') {
       commanders[fid] ??= commanders['']!;
@@ -43,6 +48,6 @@ class PlayerStates {
         ..clear()
         ..built = since;
     }
-    return state.apply(json, file);
+    return state;
   }
 }

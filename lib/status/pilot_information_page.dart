@@ -3,6 +3,7 @@ import 'package:edna/commander/commander.dart';
 import 'package:edna/commander/statistics.dart';
 import 'package:edna/crime/crime_view.dart';
 import 'package:edna/earnings/earnings_view.dart';
+import 'package:edna/earnings/session_history_view.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
@@ -30,12 +31,22 @@ class PilotInformationPage extends StatelessWidget {
             commander: session.cmdr ?? _fromRecords(session),
             statistics: session.statistics?.rawJson,
             frontierSquadron: session.capi?.squadron,
-            earnings: EarningsView(
-              earnings: session.earnings,
-              unsoldExploration: session.exploration.unsoldScans,
-              unsoldSince: session.exploration.since,
-              rebuy: session.ship?.rebuy,
-              ended: !session.isGameRunning,
+            earnings: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                EarningsView(
+                  earnings: session.earnings,
+                  unsoldExploration: session.exploration.unsoldScans,
+                  unsoldSince: session.exploration.since,
+                  rebuy: session.ship?.rebuy,
+                  ended: !session.isGameRunning,
+                ),
+                SessionHistoryView(
+                  fid: session.cmdr?.fid,
+                  before: session.earnings.started,
+                  modeOf: PilotDossierView.modeName,
+                ),
+              ],
             ),
             legal: CrimeView(sheet: session.crime),
             directory: CommanderDirectory(),
@@ -103,13 +114,13 @@ class PilotDossierView extends StatelessWidget {
   /// none.
   final CommanderDirectory? directory;
 
-  static String? _mode(final Commander commander) =>
-      switch (commander.gameMode) {
+  static String? modeName(final String? mode, final String? group) =>
+      switch (mode) {
         null => null,
         'Open' => tr('Open play'),
         'Solo' => tr('Solo'),
-        'Group' when commander.group != null => tr('Private group {group}', {
-          'group': commander.group,
+        'Group' when group != null => tr('Private group {group}', {
+          'group': group,
         }),
         'Group' => tr('Private group'),
         final other => other,
@@ -143,7 +154,7 @@ class PilotDossierView extends StatelessWidget {
                 label: tr('Loan'),
                 value: formatCredits(loan),
               ),
-            if (_mode(cmdr) case final mode?)
+            if (modeName(cmdr.gameMode, cmdr.group) case final mode?)
               PilotFact(
                 key: const ValueKey('cmdr-mode'),
                 label: tr('Game mode'),

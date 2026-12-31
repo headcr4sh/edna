@@ -32,4 +32,9 @@ const Map<String, String> frEarnings = {
   'Repairs': 'Réparations',
   'Ammo, limpets & restock': 'Munitions, drones et réapprovisionnement',
   'Fines & bounties paid': 'Amendes et primes payées',
+  'Earlier sessions': 'Sessions précédentes',
+  'Show more': 'Afficher plus',
+  'Balance at the start: {credits}': 'Solde au début : {credits}',
+  'No payments.': 'Aucun paiement.',
+  'Ships, equipment & services': 'Vaisseaux, équipement et services',
 };

@@ -31,6 +31,7 @@ import 'package:edna/galaxy_map/galaxy_stars_stub.dart'
         editStation,
         editSystemReserves,
         readGalaxyStars,
+        readSessionHistory,
         readSystemScans;
 import 'package:edna/inara/inara_commander.dart' show fetchInaraCommander;
 import 'package:edna/intra/intra_model.dart' show intraApiUrl;
@@ -248,7 +249,8 @@ class DirectFetchers {
       DataKind.editSystemReserves ||
       DataKind.systemScans ||
       DataKind.editCarrierCargo ||
-      DataKind.carrierHistory => 'the galaxy database',
+      DataKind.carrierHistory ||
+      DataKind.sessionHistory => 'the galaxy database',
       DataKind.carrierRefreshStatus => 'the Carrier refresh status',
       DataKind.edcasTick => 'EDCAS',
       DataKind.edastroSystem => 'EDAstro',
@@ -459,6 +461,8 @@ class DirectFetchers {
         return editCarrierCargo(params);
       case DataKind.carrierHistory:
         return readCarrierHistory(params);
+      case DataKind.sessionHistory:
+        return readSessionHistory(params);
     }
   }
 

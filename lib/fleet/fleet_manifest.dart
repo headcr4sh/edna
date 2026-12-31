@@ -217,6 +217,9 @@ final class FleetManifest {
   List<StoredModule> _modules;
   Map<String, dynamic>? _yard;
   int? _carrierId;
+
+  /// The commander's own carrier.
+  int? get carrierId => _carrierId;
   String? _carrierName, _callsign, _system, _address;
   DateTime? _systemAt;
 

@@ -41,6 +41,7 @@ List<Map<String, dynamic>> playerJournal([final String fid = 'F1']) {
       'FuelLevel': 32.0,
       'FuelCapacity': 32.0,
     }),
+    event('GameModeChange', {'GameMode': 'MainGame'}),
     event('Loadout', {
       'Ship': 'krait_mkii',
       'ShipID': 7,
@@ -434,6 +435,61 @@ List<Map<String, dynamic>> playerJournal([final String fid = 'F1']) {
       ],
       'BrokerPercentage': 25.0,
     }),
+    event('MarketSell', {
+      'MarketID': 5,
+      'Type': 'gold',
+      'Type_Localised': 'Gold',
+      'Count': 4,
+      'TotalSale': 40000,
+      'AvgPricePaid': 9000,
+    }),
+    event('ColonisationConstructionDepot', {
+      'MarketID': 6,
+      'ConstructionProgress': 0.5,
+      'ResourcesRequired': [
+        {
+          'Name': r'$steel_name;',
+          'RequiredAmount': 100,
+          'ProvidedAmount': 0,
+          'Payment': 500,
+        },
+        {
+          'Name': r'$titanium_name;',
+          'RequiredAmount': 100,
+          'ProvidedAmount': 0,
+          'Payment': 600,
+        },
+      ],
+    }),
+    event('ColonisationContribution', {
+      'MarketID': 6,
+      'Contributions': [
+        {'Name': r'$Steel_name;', 'Amount': 3},
+        {'Name': r'$Titanium_name;', 'Amount': 2},
+      ],
+    }),
+    // An operation, and the way back from it.
+    for (final (mode, credits) in [
+      ('Operation', 100000),
+      ('MainGame', 600000),
+    ]) ...[
+      event('Commander', {'FID': fid, 'Name': 'Jameson'}),
+      event('LoadGame', {
+        'FID': fid,
+        'Commander': 'Jameson',
+        'Credits': credits,
+        'GameMode': 'Group',
+        'Group': 'Friends',
+      }),
+      event('GameModeChange', {'GameMode': mode}),
+      event('Missions', {
+        'Active': [
+          {'MissionID': 9, 'Name': 'Found Adrift', 'Expires': 0},
+        ],
+        'Failed': <Object?>[],
+        'Complete': <Object?>[],
+      }),
+    ],
     event('Shutdown'),
   ];
 }

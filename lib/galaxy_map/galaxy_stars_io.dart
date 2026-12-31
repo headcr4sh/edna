@@ -39,6 +39,15 @@ Future<Object?> readSystemScans(String name, int address) async {
   return {'map': map.toJson(), 'survey': tracker.survey.toJson()};
 }
 
+/// The sessions of the server's active commander.
+Future<Object?> readSessionHistory(Map<String, Object?> params) async {
+  final session = SessionStorage();
+  final fid = session.cmdr?.fid;
+  if (fid == null) return null;
+  final answer = await VisitedSystems.instance.sessionHistory(fid, params);
+  return session.cmdr?.fid == fid ? answer : null;
+}
+
 // Only the app's local bundle can supply systems. A client cannot send
 // coordinates. Existing addresses (even partial rows) and visits stay intact.
 Future<List<int>> _prepareLandmarks() async {

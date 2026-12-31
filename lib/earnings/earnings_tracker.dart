@@ -1,4 +1,7 @@
 import 'package:edna/cargo/cargo_model.dart' show CargoItem, commoditySymbol;
+import 'package:edna/commander/commander.dart' show creditChange, creditEvents;
+import 'package:edna/earnings/session_log.dart';
+import 'package:edna/player_state/state_table.dart';
 
 /// Where credits of a session came from, or went to.
 enum EarningKind {
@@ -15,7 +18,11 @@ enum EarningKind {
   fuel('Fuel', cost: true),
   supplies('Ammo, limpets & restock', cost: true),
   rebuy('Rebuy', cost: true),
-  fines('Fines & bounties paid', cost: true);
+  fines('Fines & bounties paid', cost: true),
+
+  /// Only in the history: what is bought is still there. What was sold counts
+  /// as negative costs.
+  assets('Ships, equipment & services', cost: true);
 
   const EarningKind(this.label, {this.cost = false});
 
@@ -172,41 +179,245 @@ class EarningsState {
 /// when each happens. Buying ships and modules is no cost of the session:
 /// the credits are kept in the ship. Operations belong to the same session
 /// even though entering and leaving them both emit `LoadGame`.
+///
+/// [takeHistory] tells what is new for the history of all sessions.
 class EarningsTracker {
   /// How many payments [EarningsState.recent] keeps.
   static const keep = 30;
 
+  static const tables = [
+    StateTable(
+      'commander_earnings',
+      {
+        'started': 'started TEXT',
+        'last': 'last TEXT',
+        'count': 'payments INTEGER',
+        'number': 'transactions INTEGER',
+        'logged': 'logged BOOLEAN',
+        'paused': 'paused BOOLEAN',
+        'mode': 'mode TEXT',
+        'load.at': 'load_at TEXT',
+        'load.credits': 'load_credits INTEGER',
+        'load.mode': 'load_mode TEXT',
+        'load.group': 'load_group TEXT',
+        'operation.credits': 'operation_credits INTEGER',
+        'operation.net': 'operation_net INTEGER',
+        'operation.name': 'operation_name TEXT',
+        'depot.market': 'depot_market INTEGER',
+      },
+      children: [
+        StateTable(
+          'commander_earning',
+          {'#': 'kind TEXT', '': 'amount INTEGER'},
+          at: 'totals',
+          index: 'position',
+        ),
+        StateTable(
+          'commander_depot_price',
+          {'#': 'symbol TEXT', '': 'price INTEGER'},
+          at: 'depot.prices',
+          index: 'position',
+        ),
+        StateTable(
+          'commander_payment',
+          {
+            'at': 'at TEXT',
+            'kind': 'kind TEXT',
+            'amount': 'amount INTEGER',
+            'note': 'note TEXT',
+            'constructionDelivery': 'construction BOOLEAN',
+          },
+          at: 'recent',
+          index: 'number',
+          keyed: true,
+          children: [
+            StateTable(
+              'commander_payment_item',
+              {
+                'symbol': 'symbol TEXT',
+                'name': 'name TEXT',
+                'count': 'count INTEGER',
+              },
+              at: 'commodities',
+              index: 'position',
+            ),
+          ],
+        ),
+      ],
+    ),
+  ];
+
+  static const events = {
+    ...creditEvents,
+    'ColonisationConstructionDepot',
+    'ColonisationContribution',
+    'Commander',
+    'GameModeChange',
+    'LoadGame',
+    'Missions',
+    'NewCommander',
+    'Shutdown',
+    'Undocked',
+  };
+
   EarningsState _state = const EarningsState();
   ({int marketId, Map<String, int> prices})? _depot;
-  String? _fid;
   String? _mode;
-  ({DateTime at, int? credits})? _load;
-  ({int credits, int net})? _operation;
-  String? _operationName;
+  ({DateTime at, int? credits, String? mode, String? group})? _load;
+  ({int credits, int net, String? name})? _operation;
+
+  /// The payments of the session so far.
+  int _count = 0;
+
+  /// Those in the history: also what the state leaves out.
+  int _number = 0;
+
+  /// Whether the history has the session: not if its beginning is missing.
+  bool _logged = false;
+
+  /// Whether the player is not in the game: nothing which is told then
+  /// makes the session longer.
+  bool _paused = false;
+
+  /// How long the session went on, if the history was not told yet.
+  DateTime? _reached;
+  final List<(String, List<Object?>)> _history = [];
+
   EarningsState get state => _state;
 
   void clear() {
-    _state = const EarningsState();
-    _depot = null;
-    _fid = null;
-    _mode = null;
-    _load = null;
-    _operation = null;
-    _operationName = null;
+    restore(null);
+    _history.clear();
+  }
+
+  Map<String, Object?> toJson() => {
+    ..._state.toJson(),
+    'count': _count,
+    'number': _number,
+    'logged': _logged,
+    'paused': _paused,
+    'mode': ?_mode,
+    if (_load case final load?)
+      'load': {
+        'at': load.at.toIso8601String(),
+        'credits': ?load.credits,
+        'mode': ?load.mode,
+        'group': ?load.group,
+      },
+    if (_operation case final run?)
+      'operation': {'credits': run.credits, 'net': run.net, 'name': ?run.name},
+    'depot': {
+      'market': ?_depot?.marketId,
+      'prices': _depot?.prices ?? const <String, int>{},
+    },
+    // By number: a new one leaves the rows of the others alone.
+    'recent': {
+      for (final (i, payment) in _state.recent.indexed)
+        '${_count - i}': {
+          ...payment.toJson(),
+          'commodities': [
+            for (final item in payment.commodities) item.toJson(),
+          ],
+        },
+    },
+  };
+
+  void restore(final Object? json) {
+    final j = json is Map ? json : const <Object?, Object?>{};
+    final recent = j['recent'];
+    _state = EarningsState.tryFromJson({
+      ...j,
+      'recent': [
+        if (recent is Map)
+          for (final number
+              in recent.keys.map((n) => int.parse('$n')).toList()
+                ..sort((a, b) => b.compareTo(a)))
+            recent['$number'],
+      ],
+    });
+    _count = _i(j['count']);
+    _number = _i(j['number']);
+    _logged = j['logged'] == true;
+    _paused = j['paused'] == true;
+    _mode = _s(j['mode']);
+    _load = switch (j['load']) {
+      {'at': final String at} && final Map<Object?, Object?> load => (
+        at: DateTime.parse(at),
+        credits: load['credits'] as int?,
+        mode: _s(load['mode']),
+        group: _s(load['group']),
+      ),
+      _ => null,
+    };
+    _operation = switch (j['operation']) {
+      {'credits': final int credits, 'net': final int net} &&
+          final Map<Object?, Object?> run =>
+        (credits: credits, net: net, name: _s(run['name'])),
+      _ => null,
+    };
+    _depot = switch (j['depot']) {
+      {'market': final int market, 'prices': final Map<Object?, Object?> p} => (
+        marketId: market,
+        prices: p.cast(),
+      ),
+      _ => null,
+    };
+    _reached = null;
   }
 
   static String? _s(final Object? v) => v is String && v.isNotEmpty ? v : null;
   static int _i(final Object? v) => v is num ? v.toInt() : 0;
 
+  /// The commander plays in a new log of the game, or again after another
+  /// one did: nothing is carried on from before.
+  void logIn() {
+    _mode = null;
+    _operation = null;
+    _load = null;
+  }
+
+  /// The player did something at [at].
+  void reached(final DateTime at) {
+    if (_logged && !_paused) _reached = at;
+  }
+
+  /// The statements for the history since the last call, see [SessionLog].
+  List<(String, List<Object?>)> takeHistory() {
+    _tellReached();
+    final history = List.of(_history);
+    _history.clear();
+    return history;
+  }
+
+  void _tellReached() {
+    if (_reached case final at?) {
+      _history.add(SessionLog.reached(_state.started!, at));
+    }
+    _reached = null;
+  }
+
+  void _begin(final DateTime at, {int? credits, String? mode, String? group}) {
+    _tellReached();
+    _state = EarningsState(started: at);
+    _count = _number = 0;
+    _logged = true;
+    _paused = false;
+    _history.addAll(
+      SessionLog.begin(at, mode: mode, group: group, credits: credits),
+    );
+  }
+
   // LoadGame.GameMode is Open/Solo/Group. The following GameModeChange
   // distinguishes a fresh login from an Operation, including back-to-back runs.
-  bool _changeMode(DateTime at, int? credits, String? next) {
+  bool _changeMode(
+    final ({DateTime at, int? credits, String? mode, String? group}) load,
+    final String? next,
+  ) {
+    final (:at, :credits, :mode, :group) = load;
     final previous = _mode;
     _mode = next;
     final start = _operation;
-    final name = _operationName;
     _operation = null;
-    _operationName = null;
     var changed = false;
     switch ((previous, next)) {
       case (null, _) || ('MainGame', 'Operation'):
@@ -222,16 +433,17 @@ class EarningsTracker {
             at: at,
             kind: EarningKind.operations,
             amount: payout,
-            note: name,
+            note: start.name,
           ),
         );
         changed = true;
       default:
-        _state = EarningsState(started: at);
+        _begin(at, credits: credits, mode: mode, group: group);
         changed = true;
     }
+    _paused = false;
     if (next == 'Operation' && credits != null) {
-      _operation = (credits: credits, net: _state.net);
+      _operation = (credits: credits, net: _state.net, name: null);
     }
     return changed;
   }
@@ -248,28 +460,46 @@ class EarningsTracker {
       final mode = json['event'] == 'GameModeChange'
           ? _s(json['GameMode'])
           : null;
-      changed = _changeMode(load.at, load.credits, mode);
+      changed = _changeMode(load, mode);
     }
     switch (json['event']) {
-      case 'Fileheader' when json['part'] == 1:
-      case 'Shutdown' || 'NewCommander':
+      case 'Shutdown':
+        reached(at);
+        _paused = true;
         _mode = null;
         _operation = null;
         return changed;
+      case 'NewCommander':
+        _paused = true;
+        _mode = null;
+        _operation = null;
+        return changed;
+      case 'Commander':
+        _paused = true;
+        return changed;
       case 'LoadGame':
         _depot = null;
-        final fid = _s(json['FID']);
-        if (fid != _fid) _mode = null;
-        _fid = fid;
         final credits = json['Credits'];
-        _load = (at: at, credits: credits is num ? credits.toInt() : null);
+        final load = (
+          at: at,
+          credits: credits is num ? credits.toInt() : null,
+          mode: _s(json['GameMode']),
+          group: _s(json['Group']),
+        );
+        _load = load;
         if (_mode != null) return changed;
-        _state = EarningsState(started: at);
+        _begin(at, credits: load.credits, mode: load.mode, group: load.group);
         return true;
-      case 'Missions' when _operation != null:
-        if (json['Active'] case [final Map<Object?, Object?> mission]) {
-          _operationName ??=
-              _s(mission['LocalisedName']) ?? _s(mission['Name']);
+      case 'Missions':
+        if ((_operation, json['Active']) case (
+          (:final credits, :final net, name: null),
+          [final Map<Object?, Object?> mission],
+        )) {
+          _operation = (
+            credits: credits,
+            net: net,
+            name: _s(mission['LocalisedName']) ?? _s(mission['Name']),
+          );
         }
         return changed;
       case 'Undocked':
@@ -299,19 +529,32 @@ class EarningsTracker {
     }
     final payment = _payment(at, json);
     if (payment == null || payment.amount == 0) return changed;
-    _record(payment);
+    if (payment.kind == EarningKind.assets) {
+      _log(payment, _s(json['event']));
+      return changed;
+    }
+    _record(payment, _s(json['event']));
     return true;
   }
 
-  void _record(EarningEntry payment) {
+  void _log(final EarningEntry payment, final String? event) {
+    if (!_logged) return;
+    _history.addAll(
+      SessionLog.payment(_state.started!, ++_number, payment, event),
+    );
+  }
+
+  void _record(final EarningEntry payment, [final String? event]) {
     final kind = payment.kind;
     final s = _state;
+    _count++;
     _state = EarningsState(
       started: s.started ?? payment.at,
       last: payment.at,
       totals: {...s.totals, kind: (s.totals[kind] ?? 0) + payment.amount},
       recent: [payment, ...s.recent.take(keep - 1)],
     );
+    _log(payment, event);
   }
 
   EarningEntry? _payment(final DateTime at, final Map<String, dynamic> j) {
@@ -425,7 +668,18 @@ class EarningsTracker {
         return entry(EarningKind.rebuy, _i(j['Cost']));
       case 'PayFines' || 'PayBounties' || 'PayLegacyFines':
         return entry(EarningKind.fines, _i(j['Amount']));
+      default:
+        final change = creditChange(j);
+        if (change == null) return null;
+        return entry(
+          EarningKind.assets,
+          -change,
+          note:
+              _s(j['BuyItem_Localised']) ??
+              _s(j['SellItem_Localised']) ??
+              _s(j['ShipType_Localised']) ??
+              _s(j['Name_Localised']),
+        );
     }
-    return null;
   }
 }

@@ -3,6 +3,7 @@ import 'package:edna/codex/codex_log.dart' show CodexTracker;
 import 'package:edna/commander/commander.dart' show CommanderTracker;
 import 'package:edna/community/community_goals.dart' show CommunityGoalTracker;
 import 'package:edna/crime/crime_tracker.dart' show CrimeTracker;
+import 'package:edna/earnings/earnings_tracker.dart' show EarningsTracker;
 import 'package:edna/exploration/exploration_tracker.dart'
     show ExplorationTracker;
 import 'package:edna/fleet/fleet_manifest.dart';
@@ -31,6 +32,7 @@ enum PlayerPart {
   factions,
   news,
   goals,
+  earnings,
 }
 
 /// Folds the journal into a part of the state, and says in which tables it
@@ -83,6 +85,7 @@ class PlayerState {
   final FactionWatch factions = FactionWatch();
   final LocalNewsTracker news = LocalNewsTracker();
   final CommunityGoalTracker goals = CommunityGoalTracker();
+  final EarningsTracker earnings = EarningsTracker();
 
   late final Map<PlayerPart, StatePart> parts = {
     PlayerPart.commander: StatePart(
@@ -202,6 +205,15 @@ class PlayerState {
       restore: goals.restore,
       clear: goals.clear,
     ),
+    PlayerPart.earnings: StatePart(
+      tables: EarningsTracker.tables,
+      events: EarningsTracker.events,
+      apply: (json, _) =>
+          earnings.apply(json, ownCarrierMarketId: fleet.carrierId),
+      toJson: earnings.toJson,
+      restore: earnings.restore,
+      clear: earnings.clear,
+    ),
   };
 
   /// The events any part makes something of.
@@ -225,6 +237,9 @@ class PlayerState {
   /// The parts to save: an event told something about them.
   final Set<PlayerPart> _pending = {};
 
+  /// What is only added to the database, until it is there.
+  final List<(String, List<Object?>)> _history = [];
+
   /// The rows in the database.
   final Map<PlayerPart, StateRows> _saved = {};
 
@@ -246,7 +261,14 @@ class PlayerState {
       _pending.add(name);
       if (part.apply(json, file)) changed.add(name);
     }
+    if (last case final at?) earnings.reached(at);
     return changed;
+  }
+
+  /// The commander plays in a new log, or again after another one did.
+  void logIn() {
+    earnings.logIn();
+    _pending.add(PlayerPart.earnings);
   }
 
   /// Takes [json] over, as an older version of E.D.N.A. saved it, see
@@ -302,7 +324,10 @@ class PlayerState {
     _pending.clear();
     final next = {for (final name in names) name: _encode(parts[name]!)};
     final changes = StateChanges._(
-      onSaved: () => _saved.addAll(next),
+      onSaved: () {
+        _saved.addAll(next);
+        _history.clear();
+      },
       onFailed: () => _pending.addAll(names),
     );
     for (final MapEntry(key: name, value: rows) in next.entries) {
@@ -312,6 +337,7 @@ class PlayerState {
         }
       }
     }
+    changes.statements.addAll(_history..addAll(earnings.takeHistory()));
     return changes;
   }
 

@@ -103,7 +103,7 @@ class EarningsView extends StatelessWidget {
             key: const ValueKey('earnings-recent'),
             title: tr('Latest payments'),
             collapsible: true,
-            children: [for (final p in e.recent) _payment(context, p)],
+            children: [for (final p in e.recent) EarningPayment(p)],
           ),
         ],
       ],
@@ -219,8 +219,17 @@ class EarningsView extends StatelessWidget {
       ],
     );
   }
+}
 
-  Widget _payment(final BuildContext context, final EarningEntry p) {
+/// A payment: when, what for and how much.
+class EarningPayment extends StatelessWidget {
+  const EarningPayment(this.payment, {super.key});
+
+  final EarningEntry payment;
+
+  @override
+  Widget build(final BuildContext context) {
+    final p = payment;
     final time = formatClock(p.at);
     final amount = p.kind.cost ? -p.amount : p.amount;
     final label = switch (p.kind) {

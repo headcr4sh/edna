@@ -241,6 +241,8 @@ class SessionStorage with ChangeNotifier {
             _setCommunityGoals,
             () => _setCommunityGoals(_player.goals.goalsAt(DateTime.now())),
           );
+        case PlayerPart.earnings:
+          _publish(_setEarnings, () => _setEarnings(_player.earnings.state));
       }
     }
     notifyListeners();
@@ -261,6 +263,7 @@ class SessionStorage with ChangeNotifier {
     _setCodexLog(const CodexLog());
     _setLocalNews(const LocalNewsState());
     _setCommunityGoals(const []);
+    _setEarnings(const EarningsState());
   }
 
   /// Notifies when the hold of the [player] changed - the input of `CargoService`.
@@ -360,11 +363,8 @@ class SessionStorage with ChangeNotifier {
 
   void _setShip(final ShipLoadout? value) => _shipBlock.update(value);
 
-  /// The credits earned and spent this session, see [EarningsTracker]. Only
-  /// filled where the journal is read.
-  final EarningsTracker earningsTracker = EarningsTracker();
-
-  /// The state of [earningsTracker], from the server on clients.
+  /// The credits earned and spent this session or, until the next begins, in
+  /// the last one, see [EarningsTracker].
   EarningsState get earnings => _earningsBlock.value;
   final _earningsBlock = StateBlock<EarningsState>(
     const EarningsState(),
@@ -1872,8 +1872,6 @@ class SessionStorage with ChangeNotifier {
     _replaceFleetLocations(const []);
     stationTracker.clear();
     _setStation(const StationServices());
-    earningsTracker.clear();
-    _setEarnings(const EarningsState());
     colonisationTracker.clear();
     _setColonisation(const ColonisationState());
     surveyTracker.clear();
@@ -2289,15 +2287,6 @@ class SessionStorage with ChangeNotifier {
       updated = true;
     }
     if (mapChanged && !_isLoading) trackerChanges.value++;
-    if (earningsTracker.apply(
-      event.rawJson,
-      ownCarrierMarketId:
-          carrierTracker.state.id ??
-          (cmdr?.fid == _fid ? fleetCarrier?.carrier.id : null),
-    )) {
-      _publish(_setEarnings, () => _setEarnings(earningsTracker.state));
-      updated = true;
-    }
     if (_journalSource is! LocalPlayerJournalEventRecordSource &&
         colonisationTracker.apply(event.rawJson)) {
       _publish(
@@ -2564,7 +2553,7 @@ class SessionStorage with ChangeNotifier {
 
   /// The saved blocks which are sections of the same name. The route is not
   /// among them: the game keeps it in a file.
-  static const _restoredSections = ['station', 'survey', 'earnings', 'mining'];
+  static const _restoredSections = ['station', 'survey', 'mining'];
 
   /// A commander is in the game: from here on the journal tells everything.
   void _dropRestored() {
@@ -2641,7 +2630,6 @@ class SessionStorage with ChangeNotifier {
     )
     ..watch('station', _stationBlock)
     ..watch('survey', _surveyBlock)
-    ..watch('earnings', _earningsBlock)
     ..watch('mining', _miningBlock);
 
   void _clearRecords() {
@@ -2680,8 +2668,6 @@ class SessionStorage with ChangeNotifier {
     _replaceFleetLocations(const []);
     stationTracker.clear();
     _setStation(const StationServices());
-    earningsTracker.clear();
-    _setEarnings(const EarningsState());
     colonisationTracker.clear();
     _setColonisation(const ColonisationState());
     surveyTracker.clear();

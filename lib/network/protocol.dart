@@ -798,6 +798,10 @@ enum DataKind {
   /// A filtered page of the active commander's carrier journal history.
   carrierHistory,
 
+  /// Earlier game sessions of the active commander, or the payments of one,
+  /// see `SessionHistoryStore.read`.
+  sessionHistory,
+
   /// Correct one commodity in the active commander's local carrier stock.
   editCarrierCargo,
 

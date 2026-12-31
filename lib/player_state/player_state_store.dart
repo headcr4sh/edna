@@ -108,19 +108,21 @@ abstract final class PlayerStateStore {
     for (final table in PlayerState.tables) ...table.withKeys(),
   ];
 
-  /// The states of all commanders; who played last is told by [current].
+  /// The states of all commanders; who played last is told by [current], or
+  /// else by their last event.
   static Future<PlayerStates> load(
     final DatabaseExecutor db, {
     final String? current,
     final (String, int)? position,
   }) async {
     final rows = await StateTableStore.load(db, PlayerState.tables);
+    final states = await db.rawQuery(
+      'SELECT s.*, c.fid, c.name FROM player_state s '
+      'JOIN commander c ON c.id = s.commander_id ORDER BY s.last_at DESC',
+    );
     return PlayerStates(
       commanders: {
-        for (final row in await db.rawQuery(
-          'SELECT s.*, c.fid, c.name FROM player_state s '
-          'JOIN commander c ON c.id = s.commander_id',
-        ))
+        for (final row in states)
           row['fid']! as String: PlayerState()
             ..restore(
               rows[row['commander_id']] ?? const {},
@@ -131,7 +133,8 @@ abstract final class PlayerStateStore {
             ..first = _time(row['first_at'])
             ..last = _time(row['last_at']),
       },
-      current: current,
+      // The newest log names nobody while the game shows its main menu.
+      current: current ?? states.firstOrNull?['fid'] as String?,
       position: position,
     );
   }

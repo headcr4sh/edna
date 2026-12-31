@@ -29,4 +29,9 @@ const Map<String, String> itEarnings = {
   'Repairs': 'Riparazioni',
   'Ammo, limpets & restock': 'Munizioni, limpet e rifornimento',
   'Fines & bounties paid': 'Multe e taglie pagate',
+  'Earlier sessions': 'Sessioni precedenti',
+  'Show more': 'Mostra altro',
+  'Balance at the start: {credits}': 'Saldo all’inizio: {credits}',
+  'No payments.': 'Nessun pagamento.',
+  'Ships, equipment & services': 'Navi, equipaggiamento e servizi',
 };

@@ -174,15 +174,10 @@ void main() {
     int minute,
     String mode,
     int? credits, {
-    String fid = 'F1',
     String? name,
   }) {
     tracker.apply(
-      ev('LoadGame', minute, {
-        'FID': fid,
-        'GameMode': 'Group',
-        'Credits': ?credits,
-      }),
+      ev('LoadGame', minute, {'GameMode': 'Group', 'Credits': ?credits}),
     );
     tracker.apply(ev('GameModeChange', minute, {'GameMode': mode}));
     if (name != null) {
@@ -248,11 +243,12 @@ void main() {
       load(tracker, 2, 'MainGame', null);
       expect(tracker.state.isEmpty, isTrue);
       load(tracker, 3, 'Operation', 1000);
-      load(tracker, 4, 'MainGame', 2000, fid: 'F2');
+      tracker.logIn(); // Another commander was here, or a new log began.
+      load(tracker, 4, 'MainGame', 2000);
       expect(tracker.state.isEmpty, isTrue);
-      load(tracker, 5, 'Operation', 2000, fid: 'F2');
-      tracker.apply(ev('Fileheader', 6, {'part': 1}));
-      load(tracker, 7, 'MainGame', 3000, fid: 'F2');
+      load(tracker, 5, 'Operation', 2000);
+      tracker.logIn();
+      load(tracker, 7, 'MainGame', 3000);
       expect(tracker.state.isEmpty, isTrue);
     },
   );
@@ -385,7 +381,9 @@ void main() {
       matching: find.byKey(ValueKey('earnings-${kind.name}')),
     );
     double y(EarningKind kind) => tester.getTopLeft(row(kind)).dy;
-    for (final kind in EarningKind.values.where((k) => k.cost)) {
+    for (final kind in EarningKind.values.where(
+      (k) => k.cost && k != EarningKind.assets,
+    )) {
       expect(row(kind), findsOneWidget, reason: 'a slice for ${kind.name}');
     }
     expect(y(EarningKind.rebuy), lessThan(y(EarningKind.repairs)));

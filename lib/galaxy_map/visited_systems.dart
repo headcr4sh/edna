@@ -19,6 +19,7 @@ import 'package:edna/data/reported_blocks.dart' show JournalState, SavedBlock;
 import 'package:edna/hostile/commander_db.dart' show CommanderDb;
 import 'package:edna/data/kept_state.dart' show KeptState;
 import 'package:edna/data/kept_state_store.dart';
+import 'package:edna/earnings/session_history_store.dart';
 import 'package:edna/frontier/capi_model.dart' show CapiCarrier;
 import 'package:edna/fleet/fleet.dart' show OwnedShip;
 import 'package:edna/fleet/fleet_manifest.dart';
@@ -138,7 +139,7 @@ class VisitedSystems {
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
   @visibleForTesting
-  static const schemaVersion = 28;
+  static const schemaVersion = 29;
 
   final File Function() _file;
   final bool _startup;
@@ -719,6 +720,7 @@ class VisitedSystems {
           until: isActive ? position!.end : null,
           records: isActive ? buffered : null,
           onBytes: pending ? report : null,
+          onLogIn: players.logIn,
           onPlayer: (fid, json, file) => changed.addAll(
             players.apply(fid, json, file ?? _announced(json, announced)),
           ),
@@ -1144,6 +1146,20 @@ class VisitedSystems {
       return 0;
     });
     return page;
+  }
+
+  /// See [SessionHistoryStore.read].
+  Future<Object?> sessionHistory(
+    String fid,
+    Map<String, Object?> params,
+  ) async {
+    Object? answer;
+    await _queued(() async {
+      final db = await _database();
+      if (db != null) answer = await SessionHistoryStore.read(db, fid, params);
+      return 0;
+    });
+    return answer;
   }
 
   Future<(int, int?, int?, int?)?> fleetCarrierRevision(
@@ -1954,8 +1970,9 @@ class VisitedSystems {
             if (from < 20) await PlanStore.create(db);
             if (from < 19) await StationStore.createCarrierNames(db);
             if (from < 21) await GameStateStore.create(db);
-            if (from < 28) {
+            if (from < 29) {
               await PlayerStateStore.create(db);
+              await SessionHistoryStore.create(db);
               // New tables of the state are made from all journals.
               if (from >= 23) {
                 await db.execute(
@@ -1972,7 +1989,7 @@ class VisitedSystems {
               await KeptStateStore.create(db);
               await KeptStateStore.takeFiles(db, _file().parent);
             }
-            if (from < 28) {
+            if (from < 29) {
               await CommanderDb.create(db);
               await CommanderDb.takeFile(db, _file().parent);
             }
@@ -2021,6 +2038,7 @@ class VisitedSystems {
       ...CommanderDb.tables,
       for (final (table, _) in PlayerStateStore.tables.reversed) table.name,
       'player_state',
+      ...SessionHistoryStore.tables,
       'galaxy_fleet',
       'colony_blueprint',
       'planned_demolition',
@@ -2105,6 +2123,7 @@ class VisitedSystems {
     await PlanStore.create(db);
     await GameStateStore.create(db);
     await PlayerStateStore.create(db);
+    await SessionHistoryStore.create(db);
     await KeptStateStore.create(db);
     await CommanderDb.create(db);
     await ScanProgressStore.create(db);
@@ -2364,6 +2383,7 @@ _readJournal(
     Map<String, dynamic>? file,
   )?
   onPlayer,
+  void Function(String fid)? onLogIn,
   List<PlayerJournalEventRecord>? records,
   bool stationContextOnly = false,
   int? scanAddress,
@@ -2424,7 +2444,10 @@ _readJournal(
             event == 'NewCommander' ||
             event == 'LoadGame') {
           if (_commanderOf(json) case final id?) {
-            if (id != fid) scanAddress = null;
+            if (id != fid) {
+              scanAddress = null;
+              onLogIn?.call(id);
+            }
             fid = id;
             final name = json[event == 'LoadGame' ? 'Commander' : 'Name'];
             commanders[id] = name is String && name.isNotEmpty

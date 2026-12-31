@@ -1,3 +1,4 @@
+import 'package:edna/earnings/session_history_store.dart';
 import 'package:edna/player_state/player_state.dart';
 import 'package:edna/player_state/state_table.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,7 +15,11 @@ void _save(final PlayerState state, final StateRows rows) {
   final changes = state.changes;
   if (changes == null) return;
   for (final (sql, values) in changes.statements) {
-    final table = RegExp(r'(?:INTO|FROM) (\w+)').firstMatch(sql)!.group(1)!;
+    final table = RegExp(
+      r'(?:INTO|FROM|UPDATE) (\w+)',
+    ).firstMatch(sql)!.group(1)!;
+    // Only added to, see `SessionLog`.
+    if (SessionHistoryStore.tables.contains(table)) continue;
     final keys = [
       for (final top in PlayerState.tables)
         for (final (t, keys) in top.withKeys())
