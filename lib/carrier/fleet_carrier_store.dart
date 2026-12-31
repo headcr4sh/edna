@@ -325,7 +325,12 @@ abstract final class FleetCarrierStore {
     await db.execute(
       'CREATE TABLE IF NOT EXISTS fleet_carrier_order (id INTEGER PRIMARY KEY, '
       'commander_id TEXT NOT NULL REFERENCES commander(fid), market INTEGER NOT NULL, '
-      'at INTEGER NOT NULL, change TEXT NOT NULL)',
+      'at INTEGER NOT NULL, $_change)',
+    );
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS fleet_carrier_order_item (order_id INTEGER '
+      'NOT NULL REFERENCES fleet_carrier_order(id) ON DELETE CASCADE, '
+      '$_item, PRIMARY KEY(order_id, position)) WITHOUT ROWID',
     );
     await db.execute(
       'CREATE INDEX IF NOT EXISTS fleet_carrier_order_market ON fleet_carrier_order '
@@ -335,23 +340,117 @@ abstract final class FleetCarrierStore {
     // so the matching journal entry can still use them during a later replay.
     await db.execute(
       'CREATE TABLE IF NOT EXISTS fleet_carrier_observation (market INTEGER NOT NULL, '
-      'at INTEGER NOT NULL, board TEXT NOT NULL, change TEXT NOT NULL, '
+      'at INTEGER NOT NULL, $_change, '
       'PRIMARY KEY(market, at, board)) WITHOUT ROWID',
     );
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS fleet_carrier_observation_item ('
+      'market INTEGER NOT NULL, at INTEGER NOT NULL, board TEXT NOT NULL, '
+      '$_item, PRIMARY KEY(market, at, board, position), '
+      'FOREIGN KEY(market, at, board) REFERENCES '
+      'fleet_carrier_observation(market, at, board) ON DELETE CASCADE) '
+      'WITHOUT ROWID',
+    );
+  }
+
+  // A [CarrierOrderChange], and the orders it is about.
+  static const _change = 'board TEXT NOT NULL, kind TEXT NOT NULL, symbol TEXT';
+  static const _item =
+      'position INTEGER NOT NULL, symbol TEXT NOT NULL, buy INTEGER NOT NULL, '
+      'quantity INTEGER NOT NULL, price INTEGER, name TEXT';
+
+  static List<Object?> _changeValues(CarrierOrderChange change) => [
+    change.board.name,
+    change.kind.name,
+    change.symbol,
+  ];
+
+  static Iterable<List<Object?>> _itemValues(CarrierOrderChange change) => [
+    for (final (i, order) in change.orders.indexed)
+      [
+        i,
+        order.symbol,
+        order.buy ? 1 : 0,
+        order.quantity,
+        order.price,
+        order.name,
+      ],
+  ];
+
+  static CarrierOrderChange _changeOf(
+    Map<String, Object?> row,
+    Iterable<Map<String, Object?>> items,
+  ) => CarrierOrderChange(
+    CarrierMarket.values.byName(row['board']! as String),
+    CarrierOrderChangeKind.values.byName(row['kind']! as String),
+    [
+      for (final item in items)
+        CarrierOrder(
+          symbol: item['symbol']! as String,
+          buy: item['buy'] == 1,
+          quantity: item['quantity']! as int,
+          price: item['price'] as int?,
+          name: item['name'] as String?,
+        ),
+    ],
+    symbol: row['symbol'] as String?,
+  );
+
+  /// Takes over the orders and observations which versions before 33 kept as
+  /// JSON.
+  static Future<void> takeJson(DatabaseExecutor db) async {
+    if (!await StateTableStore.has(db, 'fleet_carrier_order', 'change')) {
+      return;
+    }
+    const tables = ['fleet_carrier_order', 'fleet_carrier_observation'];
+    await db.execute('DROP INDEX IF EXISTS fleet_carrier_order_market');
+    for (final table in tables) {
+      await db.execute('ALTER TABLE $table RENAME TO old_$table');
+    }
+    await create(db);
+    for (final (table, keys, itemKeys) in const [
+      ('fleet_carrier_order', 'id, commander_id, market, at', 'o.id'),
+      ('fleet_carrier_observation', 'market, at', "o.market, o.at, o.board"),
+    ]) {
+      const valid = "json_extract(o.change, '\$.kind') IS NOT NULL";
+      await db.execute(
+        'INSERT INTO $table SELECT $keys, '
+        "json_extract(o.change, '\$.board'), json_extract(o.change, '\$.kind'), "
+        "json_extract(o.change, '\$.symbol') FROM old_$table o WHERE $valid",
+      );
+      await db.execute(
+        "INSERT INTO ${table}_item SELECT $itemKeys, j.key, "
+        "${[
+          for (final f in const ['symbol', 'buy', 'quantity', 'price', 'name']) f == 'buy' ? "coalesce(json_extract(j.value, '\$.buy'), 0)" : "json_extract(j.value, '\$.$f')",
+        ].join(', ')} "
+        "FROM old_$table o, json_each(o.change, '\$.orders') j WHERE $valid",
+      );
+      await db.execute('DROP TABLE old_$table');
+    }
   }
 
   static Future<Map<CarrierObservation, CarrierOrderChange>> observations(
     DatabaseExecutor db,
-  ) async => {
-    for (final row in await db.query('fleet_carrier_observation'))
-      (
-        row['market'] as int,
-        CarrierMarket.values.byName(row['board'] as String),
-        _date(row['at'])!,
-      ): CarrierOrderChange.fromJson(
-        _json(row['change']),
-      ),
-  };
+  ) async {
+    final items = <(Object?, Object?, Object?), List<Map<String, Object?>>>{};
+    for (final item in await db.query(
+      'fleet_carrier_observation_item',
+      orderBy: 'position',
+    )) {
+      (items[(item['market'], item['at'], item['board'])] ??= []).add(item);
+    }
+    return {
+      for (final row in await db.query('fleet_carrier_observation'))
+        (
+          row['market'] as int,
+          CarrierMarket.values.byName(row['board'] as String),
+          _date(row['at'])!,
+        ): _changeOf(
+          row,
+          items[(row['market'], row['at'], row['board'])] ?? const [],
+        ),
+    };
+  }
 
   static Future<Map<String, FleetCarrierJournal>> load(
     DatabaseExecutor db,
@@ -552,25 +651,35 @@ abstract final class FleetCarrierStore {
     }
     for (final (market, at, change) in journal.orders) {
       txn.execute(
-        'INSERT INTO fleet_carrier_order (commander_id, market, at, change) VALUES (?, ?, ?, ?)',
+        'INSERT INTO fleet_carrier_order '
+        '(commander_id, market, at, board, kind, symbol) VALUES (?, ?, ?, ?, ?, ?)',
         [
           commander,
           market,
           at.millisecondsSinceEpoch,
-          jsonEncode(change.toJson()),
+          ..._changeValues(change),
         ],
       );
+      for (final values in _itemValues(change)) {
+        txn.execute(
+          'INSERT INTO fleet_carrier_order_item VALUES '
+          '((SELECT max(id) FROM fleet_carrier_order), ?, ?, ?, ?, ?, ?)',
+          values,
+        );
+      }
     }
     for (final (market, at, change) in journal.observations) {
       txn.execute(
-        'INSERT OR REPLACE INTO fleet_carrier_observation VALUES (?, ?, ?, ?)',
-        [
-          market,
-          at.millisecondsSinceEpoch,
-          change.board.name,
-          jsonEncode(change.toJson()),
-        ],
+        'INSERT OR REPLACE INTO fleet_carrier_observation VALUES (?, ?, ?, ?, ?)',
+        [market, at.millisecondsSinceEpoch, ..._changeValues(change)],
       );
+      for (final values in _itemValues(change)) {
+        txn.execute(
+          'INSERT INTO fleet_carrier_observation_item '
+          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          [market, at.millisecondsSinceEpoch, change.board.name, ...values],
+        );
+      }
     }
   }
 
@@ -787,12 +896,21 @@ abstract final class FleetCarrierStore {
         frontierAt,
         blackMarketOpen: raw['blackMarketOpen'] == true,
       );
+    final items = <Object?, List<Map<String, Object?>>>{};
+    for (final item in await db.rawQuery(
+      'SELECT i.* FROM fleet_carrier_order_item i '
+      'JOIN fleet_carrier_order o ON o.id = i.order_id '
+      'WHERE o.commander_id = ? AND o.market = ? ORDER BY i.position',
+      [fid, market],
+    )) {
+      (items[item['order_id']] ??= []).add(item);
+    }
     for (final order in await db.rawQuery(
-      'SELECT at, change FROM fleet_carrier_order WHERE commander_id = ? AND market = ? ORDER BY id',
+      'SELECT * FROM fleet_carrier_order WHERE commander_id = ? AND market = ? ORDER BY id',
       [fid, market],
     )) {
       orderBook.apply(
-        CarrierOrderChange.fromJson(_json(order['change'])),
+        _changeOf(order, items[order['id']] ?? const []),
         _date(order['at'])!,
       );
     }

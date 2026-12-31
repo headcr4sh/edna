@@ -101,10 +101,7 @@ abstract final class PlanStore {
     String commander,
     int address,
   ) async {
-    final rows = await txn.query('SELECT * FROM body WHERE system_address=?', [
-      address,
-    ]);
-    for (final body in BodyStore.fromRows(rows)) {
+    for (final body in await BodyStore.load(txn.query, address)) {
       if (!body.countsForDiscovery || body.id == null) continue;
       final slots = predictBuildSlots(body);
       txn.execute(_seed, [

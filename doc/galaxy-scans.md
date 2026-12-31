@@ -5,7 +5,9 @@ Schema version 14 stores Fleet Carrier data, the system catalogue, flight histor
 | Table | Contents |
 | --- | --- |
 | `station` | Permanent facilities keyed by the journal's positive `MarketID`. |
+| `station_economy`, `station_service` | The economies and services of a station, in the order of the journal. |
 | `body` | Physical measurements, direct parent, orbit and measurement epoch keyed by `(system_address, body_id)`. Stars, planets, moons, barycentres, rings and belt clusters share this key. |
+| `body_ring`, `body_material`, `body_gas` | The rings, surface materials and atmosphere of a body, by name. How much of it is ice, rock and metal is in `body`. |
 | `body_signal` | Signal type, localised name and count for a body or ring. |
 | `body_organism` | Reported genera, identified species and variants, and confirmed geological Codex entries. Several species can share a genus. |
 | `commander_system` | Honk, body counts, FSS progress and completion. The non-body signal count belongs to the current visit only. |
@@ -15,7 +17,7 @@ Schema version 14 stores Fleet Carrier data, the system catalogue, flight histor
 
 Measurements retain journal units. Composition, materials and ring measurements are keyed by component within each body. A partial observation fills or updates known fields while preserving values omitted or reported as null. A body's orbital phase stays paired with its observation time. An inferred parent can acquire its own measurements later.
 
-The three personal tables refer to `commander.fid`: the Frontier ID the game's servers give each commander is the key of the `commander` table. Versions before 30 used a number of their own; the upgrade puts the Frontier ID in its place in every table (`CommanderKey.migrate`). Observations without a known commander can supply physical measurements. Beacon data gives no personal scan credit. A detailed FSS scan and a completed DSS mapping are separate milestones. Restoring a survey cannot credit unsold data or resume an old partial sample.
+The three personal tables refer to `commander.fid`: the Frontier ID the game's servers give each commander is the key of the `commander` table. Versions before 30 used a number of their own; the upgrade puts the Frontier ID in its place in every table (`CommanderKey.migrate`). Up to version 32 the lists of a body, a station and of the orders of a Fleet Carrier were JSON in one column; the upgrade to 33 takes them over (`takeJson`). Observations without a known commander can supply physical measurements. Beacon data gives no personal scan credit. A detailed FSS scan and a completed DSS mapping are separate milestones. Restoring a survey cannot credit unsold data or resume an old partial sample.
 
 ## Import and recovery
 

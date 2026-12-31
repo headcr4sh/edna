@@ -1,5 +1,4 @@
-import 'dart:convert';
-
+import 'package:edna/player_state/state_table_store.dart' show StateTableStore;
 import 'package:edna/system_map/scan_rows.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
@@ -11,17 +10,25 @@ final class BodyStore {
   BodyStore(ScanWrite write)
     : _measurements = ScanRows(write, _insert, _upsert),
       _reserves = ScanRows(write, _reserveInsert, _reserveUpdate),
-      _parents = ScanRows(write, _insertParent, _infer);
+      _parents = ScanRows(write, _insertParent, _infer),
+      _parts = {
+        for (final part in _partTables)
+          part: ScanRows(write, part.insert, part.upsert),
+      };
 
   final ScanRows _measurements;
   final ScanRows _reserves;
   final ScanRows _parents;
+  final Map<_Parts, ScanRows> _parts;
   final _inferred = <(int, int)>{};
 
   void flush() {
     _measurements.flush();
     _reserves.flush();
     _parents.flush();
+    for (final rows in _parts.values) {
+      rows.flush();
+    }
     _inferred.clear();
   }
 
@@ -58,12 +65,26 @@ final class BodyStore {
   static const _integers = {'Subclass': 'subclass', 'Age_MY': 'age_my'};
   static const _direct = {..._text, ..._numbers, ..._integers};
   static const _flags = {'TidalLock': 'tidal_lock', 'Landable': 'landable'};
-  static const _groups = {
-    'Rings': 'rings',
-    'Materials': 'materials',
-    'Composition': 'composition',
-    'AtmosphereComposition': 'atmosphere_composition',
-  };
+
+  /// What the solid part of a body is made of, as shares of 1.
+  static const _composition = {'Ice': 'ice', 'Rock': 'rock', 'Metal': 'metal'};
+
+  /// The rings, materials and gases of a body, each in a table of its own by
+  /// their name. A ring's mapped flag is commander-specific and not kept.
+  static const _partTables = [
+    _Parts('Rings', 'body_ring', {
+      'RingClass': 'ring_class TEXT',
+      'MassMT': 'mass_mt REAL',
+      'InnerRad': 'inner_radius REAL',
+      'OuterRad': 'outer_radius REAL',
+    }, order: 'inner_radius'),
+    _Parts('Materials', 'body_material', {
+      'Percent': 'percent REAL',
+    }, order: 'percent DESC'),
+    _Parts('AtmosphereComposition', 'body_gas', {
+      'Percent': 'percent REAL',
+    }, order: 'percent DESC'),
+  ];
 
   // Standalone scans can identify a system by address before its name is
   // known. Their measurements do not depend on a matching galaxy map row.
@@ -73,14 +94,43 @@ final class BodyStore {
       system_address INTEGER NOT NULL,
       body_id INTEGER NOT NULL, kind INTEGER NOT NULL, name TEXT,
       parent_id INTEGER, parent_kind INTEGER, last_scan_type TEXT,
-      ${_numbers.values.join(' REAL, ')} REAL,
+      ${[..._numbers.values, ..._composition.values].join(' REAL, ')} REAL,
       ${[..._integers.values, ..._flags.values].join(' INTEGER, ')} INTEGER,
-      ${[..._text.values, ..._groups.values].join(' TEXT, ')} TEXT,
+      ${_text.values.join(' TEXT, ')} TEXT,
       mean_anomaly REAL, anomaly_epoch INTEGER, updated_at INTEGER NOT NULL,
       PRIMARY KEY (system_address, body_id)
     ) WITHOUT ROWID
   ''');
     await db.execute(_createDetails);
+    for (final part in _partTables) {
+      await db.execute(part.create);
+    }
+  }
+
+  /// Takes over what versions before 33 kept as JSON in the row of the body.
+  static Future<void> takeJson(DatabaseExecutor db) async {
+    if (!await StateTableStore.has(db, 'body', 'rings')) return;
+    for (final column in _composition.values) {
+      await db.execute('ALTER TABLE body ADD COLUMN $column REAL');
+    }
+    await db.execute(
+      'UPDATE body SET ${[for (final MapEntry(:key, :value) in _composition.entries) "$value = json_extract(composition, '\$.$key')"].join(', ')} WHERE composition IS NOT NULL',
+    );
+    for (final (part, column) in const [
+      (0, 'rings'),
+      (1, 'materials'),
+      (2, 'atmosphere_composition'),
+    ]) {
+      final table = _partTables[part];
+      await db.execute(table.create);
+      await db.execute(
+        '${table.insert} SELECT b.system_address, b.body_id, j.key, '
+        '${[for (final field in table.fields.keys) "json_extract(j.value, '\$.$field')"].join(', ')} '
+        'FROM body b, json_each(b.$column) j WHERE b.$column IS NOT NULL',
+      );
+      await db.execute('ALTER TABLE body DROP COLUMN $column');
+    }
+    await db.execute('ALTER TABLE body DROP COLUMN composition');
   }
 
   // Only scanned or edited systems need this data. Do not widen the entire
@@ -144,6 +194,7 @@ final class BodyStore {
     'last_scan_type',
     ..._direct.values,
     ..._flags.values,
+    ..._composition.values,
   ];
 
   // One batched statement. A new measurement without a time cannot replace
@@ -151,7 +202,7 @@ final class BodyStore {
   static final _insert =
       '''
     INSERT INTO body (system_address, body_id, kind, updated_at,
-      mean_anomaly, anomaly_epoch, ${_fields.join(', ')}, ${_groups.values.join(', ')})
+      mean_anomaly, anomaly_epoch, ${_fields.join(', ')})
   ''';
   static final _upsert =
       '''
@@ -161,9 +212,7 @@ final class BodyStore {
       mean_anomaly = CASE WHEN excluded.anomaly_epoch IS NULL AND body.anomaly_epoch IS NOT NULL
                           THEN body.mean_anomaly ELSE coalesce(excluded.mean_anomaly, body.mean_anomaly) END,
       anomaly_epoch = coalesce(excluded.anomaly_epoch, body.anomaly_epoch),
-      ${_fields.map((c) => '$c = coalesce(excluded.$c, body.$c)').join(', ')},
-      ${_groups.values.map((c) => '$c = CASE WHEN excluded.$c IS NULL THEN body.$c '
-          'WHEN body.$c IS NULL THEN excluded.$c ELSE json_patch(body.$c, excluded.$c) END').join(', ')}
+      ${_fields.map((c) => '$c = coalesce(excluded.$c, body.$c)').join(', ')}
   ''';
 
   // The tail of Parents is often our only source for the orbit of a
@@ -232,8 +281,23 @@ final class BodyStore {
       for (final k in _integers.keys) event[k] is int ? event[k] : null,
       for (final k in _flags.keys)
         event[k] is bool ? (event[k] == true ? 1 : 0) : null,
-      for (final k in _groups.keys) _components(k, event[k]),
+      for (final k in _composition.keys)
+        switch (event['Composition']) {
+          final Map<String, dynamic> parts => _number(parts[k]),
+          _ => null,
+        },
     ]);
+    for (final MapEntry(key: part, value: rows) in _parts.entries) {
+      for (final item in _items(event[part.key])) {
+        rows.add([
+          address,
+          id,
+          item['Name'],
+          for (final MapEntry(:key, value: column) in part.fields.entries)
+            column.endsWith(' TEXT') ? _name(item[key]) : _number(item[key]),
+        ]);
+      }
+    }
     for (final (i, body) in parents.indexed) {
       final parent = parents.elementAtOrNull(i + 1);
       _inferred.add((address, body.id));
@@ -251,16 +315,50 @@ final class BodyStore {
 
   /// Returns measured stars and planets, with their barycentres. Commander
   /// flags are applied by the caller when a particular commander is selected.
-  static Future<List<SystemBody>> read(DatabaseExecutor db, int address) async {
-    final rows = await db.query(
-      'body',
-      where: 'system_address = ?',
-      whereArgs: [address],
-    );
-    return fromRows(rows);
+  static Future<List<SystemBody>> read(DatabaseExecutor db, int address) =>
+      load(db.rawQuery, address);
+
+  /// The same for whatever runs the [query].
+  static Future<List<SystemBody>> load(
+    Future<List<Map<String, Object?>>> Function(String sql, List<Object?> args)
+    query,
+    int address,
+  ) async => _fromRows(
+    await query('SELECT * FROM body WHERE system_address = ?', [address]),
+    {
+      for (final part in _partTables)
+        part.key: _byBody(
+          part,
+          await query(
+            'SELECT * FROM ${part.table} WHERE system_address = ? '
+            'ORDER BY ${part.order}, name',
+            [address],
+          ),
+        ),
+    },
+  );
+
+  /// The [rows] of [part] as the journal writes them, by body and name.
+  static Map<int, Map<String, Map<String, Object?>>> _byBody(
+    _Parts part,
+    List<Map<String, Object?>> rows,
+  ) {
+    final result = <int, Map<String, Map<String, Object?>>>{};
+    for (final row in rows) {
+      final name = row['name']! as String;
+      (result[row['body_id']! as int] ??= {})[name] = {
+        'Name': name,
+        for (final MapEntry(:key, :value) in part.columns.entries)
+          key: ?row[value],
+      };
+    }
+    return result;
   }
 
-  static List<SystemBody> fromRows(List<Map<String, Object?>> rows) {
+  static List<SystemBody> _fromRows(
+    List<Map<String, Object?>> rows,
+    Map<String, Map<int, Map<String, Map<String, Object?>>>> parts,
+  ) {
     final links = <int, BodyParent>{};
     final rings = <String, Set<String>>{};
     for (final row in rows) {
@@ -319,21 +417,19 @@ final class BodyStore {
         for (final field in _flags.entries)
           if (row[field.value] case final int value) field.key: value == 1,
       };
-      for (final field in _groups.entries) {
-        final encoded = row[field.value] as String?;
-        final values = encoded == null
-            ? <String, dynamic>{}
-            : jsonDecode(encoded) as Map<String, dynamic>;
-        if (field.key == 'Rings') {
+      final composition = {
+        for (final MapEntry(:key, :value) in _composition.entries)
+          key: ?row[value],
+      };
+      if (composition.isNotEmpty) scan['Composition'] = composition;
+      for (final part in _partTables) {
+        final values = parts[part.key]![id] ?? {};
+        if (part.key == 'Rings') {
           for (final name in rings[row['name']] ?? const <String>{}) {
             values[name] ??= {'Name': name};
           }
         }
-        if (values.isNotEmpty) {
-          scan[field.key] = field.key == 'Composition'
-              ? values
-              : values.values.toList();
-        }
+        if (values.isNotEmpty) scan[part.key] = values.values.toList();
       }
       final body = SystemBody.fromScan(scan, scannedByPlayer: false);
       if (body != null && (barycentre || body.countsForDiscovery)) {
@@ -367,31 +463,51 @@ _Kind _parentKind(BodyParent parent) => switch (parent.kind) {
 num? _number(Object? v) => v is num && v.isFinite ? v : null;
 String? _name(Object? v) => v is String && v.isNotEmpty ? v : null;
 
-// Key lists by component so json_patch can preserve earlier elements and
-// measurements on partial scans. A ring's mapped flag is commander-specific.
-String? _components(String key, Object? raw) {
-  if (raw == null) return null;
-  final values = <String, Object>{};
+/// The named entries of a list in a scan, and the older dictionaries of names
+/// and percentages.
+Iterable<Map<String, Object?>> _items(Object? raw) sync* {
   if (raw is List) {
     for (final item in raw.whereType<Map<String, dynamic>>()) {
-      if (_name(item['Name']) case final name?) {
-        values[name] = {
-          for (final field in item.entries)
-            if (field.key != 'WasMapped' &&
-                (field.value is String || _number(field.value) != null))
-              field.key: field.value,
-        };
-      }
+      if (_name(item['Name']) != null) yield item;
     }
   } else if (raw is Map<String, dynamic>) {
-    // Solid composition and the legacy Materials dictionary.
-    for (final field in raw.entries) {
-      if (_number(field.value) case final n?) {
-        values[field.key] = key == 'Materials'
-            ? {'Name': field.key, 'Percent': n}
-            : n;
-      }
+    for (final MapEntry(:key, :value) in raw.entries) {
+      if (_number(value) != null) yield {'Name': key, 'Percent': value};
     }
   }
-  return values.isEmpty ? null : jsonEncode(values);
+}
+
+/// A table of what a body has several of.
+final class _Parts {
+  const _Parts(this.key, this.table, this.fields, {required this.order});
+
+  /// The field of the scan.
+  final String key;
+  final String table;
+
+  /// The column definition of each field of an entry.
+  final Map<String, String> fields;
+  final String order;
+
+  Map<String, String> get columns => {
+    for (final MapEntry(:key, :value) in fields.entries)
+      key: value.substring(0, value.indexOf(' ')),
+  };
+
+  String get create =>
+      'CREATE TABLE $table (system_address INTEGER NOT NULL, '
+      'body_id INTEGER NOT NULL, name TEXT NOT NULL, '
+      '${fields.values.join(', ')}, '
+      'PRIMARY KEY (system_address, body_id, name), '
+      'FOREIGN KEY (system_address, body_id) '
+      'REFERENCES body(system_address, body_id)) WITHOUT ROWID';
+
+  String get insert =>
+      'INSERT INTO $table (system_address, body_id, name, '
+      '${columns.values.join(', ')})';
+
+  /// A partial scan keeps the measurements it does not tell.
+  String get upsert =>
+      'ON CONFLICT(system_address, body_id, name) DO UPDATE SET '
+      '${columns.values.map((c) => '$c = coalesce(excluded.$c, $table.$c)').join(', ')}';
 }

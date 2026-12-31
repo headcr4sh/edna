@@ -1977,6 +1977,9 @@ class VisitedSystems {
                 );
               }
               await PlayerStateStore.takeFleets(db);
+              await BodyStore.takeJson(db);
+              await StationStore.takeJson(db);
+              await FleetCarrierStore.takeJson(db);
             }
             if (from < 27) {
               await FleetCarrierStore.takeSnapshots(db);
@@ -2050,7 +2053,9 @@ class VisitedSystems {
       'colony',
       'station_details',
       'galaxy_colonisation',
+      'fleet_carrier_order_item',
       'fleet_carrier_order',
+      'fleet_carrier_observation_item',
       'fleet_carrier_observation',
       'fleet_carrier_move',
       'fleet_carrier_history',
@@ -2059,6 +2064,8 @@ class VisitedSystems {
       'carrier_name',
       'res',
       'station_edit',
+      'station_economy',
+      'station_service',
       'station',
       'commander_organism',
       'body_organism',
@@ -2066,6 +2073,9 @@ class VisitedSystems {
       'commander_body',
       'commander_system',
       'system_details',
+      'body_ring',
+      'body_material',
+      'body_gas',
       'body',
       'commander',
     ]) {

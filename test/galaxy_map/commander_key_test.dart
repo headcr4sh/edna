@@ -63,14 +63,25 @@ void main() {
         INSERT INTO commander VALUES (3, 'F30', 'Jameson'), (7, 'F70', NULL);
         INSERT INTO system (address, name) VALUES (10, 'Lave');
         INSERT INTO visit VALUES (3, 10, 1), (7, 10, 2), (3, 10, 3);
-        INSERT INTO body (system_address, body_id, kind, updated_at)
-          VALUES (10, 1, 0, 1);
+        INSERT INTO body (system_address, body_id, kind, updated_at, rings,
+            materials, composition, atmosphere_composition)
+          VALUES (10, 1, 0, 1,
+            '{"A Ring":{"Name":"A Ring","RingClass":"Icy","InnerRad":5}}',
+            '{"iron":{"Name":"iron","Percent":20.5}}', '{"Ice":0.2,"Rock":0.8}',
+            '{"Argon":{"Name":"Argon","Percent":99}}');
+        INSERT INTO station (market_id, system_address, name, economies, services)
+          VALUES (128, 10, 'Port',
+            '[{"Name":"\$economy_Refinery;","Proportion":0.9},{"Name":"x"}]',
+            '["dock","refuel"]');
         INSERT INTO commander_system (commander_id, system_address, body_count)
           VALUES (3, 10, 5), (7, 10, 6);
         INSERT INTO commander_body (commander_id, system_address, body_id)
           VALUES (7, 10, 1);
         INSERT INTO frontier_visit VALUES (7, 10);
-        INSERT INTO fleet_carrier_order VALUES (4, 3, 42, 1, '{}');
+        INSERT INTO fleet_carrier_order VALUES (4, 3, 42, 1, '{}'), (5, 3, 42, 1,
+          '{"board":"commodity","kind":"setOrder","symbol":"gold","orders":[{"symbol":"gold","buy":true,"quantity":7,"price":9}]}');
+        INSERT INTO fleet_carrier_observation VALUES (42, 1, 'bartender',
+          '{"board":"bartender","kind":"snapshot","orders":[{"symbol":"a","quantity":1,"name":"A"}]}');
         INSERT INTO colony VALUES (10, 7);
         INSERT INTO planned_facility
           (id, commander_id, system_address, parent_id, name, type)
@@ -120,6 +131,35 @@ void main() {
       ],
     );
     expect(rows('SELECT * FROM colony_slots'), isEmpty);
+    // What was JSON in a cell.
+    expect(rows('SELECT ice, rock, metal FROM body'), [
+      [0.2, 0.8, null],
+    ]);
+    expect(rows('SELECT * FROM body_ring'), [
+      [10, 1, 'A Ring', 'Icy', null, 5, null],
+    ]);
+    expect(rows('SELECT * FROM body_material'), [
+      [10, 1, 'iron', 20.5],
+    ]);
+    expect(rows('SELECT * FROM body_gas'), [
+      [10, 1, 'Argon', 99],
+    ]);
+    expect(rows('SELECT * FROM station_economy'), [
+      [128, 0, r'$economy_Refinery;', null, 0.9],
+    ]);
+    expect(rows('SELECT * FROM station_service'), [
+      [128, 0, 'dock'],
+      [128, 1, 'refuel'],
+    ]);
+    expect(rows('SELECT * FROM fleet_carrier_order'), [
+      [5, 'F30', 42, 1, 'commodity', 'setOrder', 'gold'],
+    ]);
+    expect(rows('SELECT * FROM fleet_carrier_order_item'), [
+      [5, 0, 'gold', 1, 7, 9, null],
+    ]);
+    expect(rows('SELECT * FROM fleet_carrier_observation_item'), [
+      [42, 1, 'bartender', 0, 'a', 0, 1, null, 'A'],
+    ]);
     expect(
       rows(
         'SELECT commander_id, at, flags, pips_weapons FROM commander_status',
