@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/scheduler.dart' show SchedulerBinding, Ticker;
+import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:material_ui/material_ui.dart';
 
 /// The light of the cockpit: bloom around lit lines, the slow breathing of the
@@ -266,9 +266,8 @@ class _AmbientHolo extends CustomPainter {
       old.accent != accent || old.clock != clock;
 }
 
-/// Brings [child] up like a hologram of the cockpit: a bright line of light
-/// runs down and leaves the panel behind it, flickering a few times before it
-/// holds. Give it a new key to play it again, e.g. the id of the page.
+/// Brings [child] up like a hologram of the cockpit: it flickers a few times
+/// before it holds. Give it a new key to play it again, e.g. the id of the page.
 class HoloReveal extends StatefulWidget {
   const HoloReveal({
     super.key,
@@ -315,97 +314,15 @@ class _HoloRevealState extends State<HoloReveal>
   }
 
   @override
-  Widget build(final BuildContext context) {
-    final accent = Theme.of(context).colorScheme.primary;
-    return AnimatedBuilder(
-      animation: _controller,
-      child: KeyedSubtree(key: _childKey, child: widget.child),
-      builder: (final context, final child) {
-        final t = _controller.value;
-        if (t >= 1) return child!;
-        final sweep = Curves.easeOutCubic.transform(t);
-        return Stack(
-          fit: StackFit.passthrough,
-          children: [
-            Opacity(
-              opacity: HudFx.flicker(t).clamp(0, 1),
-              child: ShaderMask(
-                blendMode: BlendMode.dstIn,
-                shaderCallback: (final bounds) => LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: const [
-                    Colors.white,
-                    Colors.white,
-                    Colors.transparent,
-                  ],
-                  stops: [0, sweep, math.min(1, sweep + 0.08)],
-                ).createShader(bounds),
-                child: child,
-              ),
-            ),
-            Positioned.fill(
-              child: IgnorePointer(
-                child: CustomPaint(painter: _RevealLine(accent, sweep, 1 - t)),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _RevealLine extends CustomPainter {
-  const _RevealLine(this.accent, this.position, this.strength);
-
-  final Color accent;
-  final double position;
-  final double strength;
-
-  @override
-  void paint(final Canvas canvas, final Size size) {
-    final y = size.height * position;
-    final glow = Rect.fromLTWH(0, y - 36, size.width, 40);
-    canvas
-      ..drawRect(
-        glow,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              accent.withValues(alpha: 0),
-              accent.withValues(alpha: 0.18 * strength),
-            ],
-          ).createShader(glow),
-      )
-      ..drawLine(
-        Offset(0, y),
-        Offset(size.width, y),
-        Paint()
-          ..color = accent.withValues(alpha: 0.6 * strength)
-          ..strokeWidth = 3
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
-      )
-      ..drawLine(
-        Offset(0, y),
-        Offset(size.width, y),
-        Paint()
-          ..color = Color.lerp(
-            accent,
-            Colors.white,
-            0.5,
-          )!.withValues(alpha: strength)
-          ..strokeWidth = 1,
-      );
-  }
-
-  @override
-  bool shouldRepaint(final _RevealLine old) =>
-      old.position != position ||
-      old.strength != strength ||
-      old.accent != accent;
+  Widget build(final BuildContext context) => AnimatedBuilder(
+    animation: _controller,
+    child: KeyedSubtree(key: _childKey, child: widget.child),
+    builder: (final context, final child) {
+      final t = _controller.value;
+      if (t >= 1) return child!;
+      return Opacity(opacity: HudFx.flicker(t).clamp(0, 1), child: child);
+    },
+  );
 }
 
 /// The transition of pages pushed over others, such as the preferences: the
@@ -608,45 +525,14 @@ class _DeployLines extends CustomPainter {
 }
 
 /// The app bar of the cockpit: [child] with a band of the HUD colour fading
-/// down behind it and a lit rule below, along which a pulse of light runs now
-/// and then.
-class HudAppBar extends StatefulWidget implements PreferredSizeWidget {
+/// down behind it and a lit rule below.
+class HudAppBar extends StatelessWidget implements PreferredSizeWidget {
   const HudAppBar({super.key, required this.child});
 
   final PreferredSizeWidget child;
 
   @override
   Size get preferredSize => child.preferredSize;
-
-  @override
-  State<HudAppBar> createState() => _HudAppBarState();
-}
-
-class _HudAppBarState extends State<HudAppBar>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 7),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (HudFx.animate(context)) {
-      if (!_pulse.isAnimating) _pulse.repeat();
-    } else {
-      // Repaints the rule without the pulse, rather than freezing it.
-      _pulse
-        ..stop()
-        ..value = 0;
-    }
-  }
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(final BuildContext context) {
@@ -676,35 +562,25 @@ class _HudAppBarState extends State<HudAppBar>
               shape: const Border(),
             ),
           ),
-          child: widget.child,
+          child: child,
         ),
         Positioned(
           left: 0,
           right: 0,
           bottom: 0,
           height: 12,
-          child: IgnorePointer(
-            // The pulse runs in from beyond the edges: clipped, so that it
-            // does not light up what lies beside the bar, e.g. the
-            // navigation panel of wide windows.
-            child: ClipRect(
-              child: RepaintBoundary(
-                child: CustomPaint(painter: _LitRule(accent, _pulse)),
-              ),
-            ),
-          ),
+          child: IgnorePointer(child: CustomPaint(painter: _LitRule(accent))),
         ),
       ],
     );
   }
 }
 
-/// The lit rule below the app bar, with a pulse of light running along it.
+/// The lit rule below the app bar.
 class _LitRule extends CustomPainter {
-  _LitRule(this.accent, this.pulse) : super(repaint: pulse);
+  const _LitRule(this.accent);
 
   final Color accent;
-  final Animation<double> pulse;
 
   @override
   void paint(final Canvas canvas, final Size size) {
@@ -747,29 +623,6 @@ class _LitRule extends CustomPainter {
       );
     }
     canvas.restore();
-    // The pulse runs along the rule in the first 1.6 s of the period.
-    final p = pulse.value * 7 / 1.6;
-    if (pulse.isAnimating && p <= 1) {
-      final x = -120 + (size.width + 240) * Curves.easeInOutSine.transform(p);
-      final spot = Rect.fromCenter(
-        center: Offset(x, y),
-        width: 240,
-        height: size.height * 2,
-      );
-      canvas.drawRect(
-        Rect.fromLTRB(spot.left, y - 1.5, spot.right, y + 1.5),
-        Paint()
-          ..blendMode = BlendMode.plus
-          ..shader = LinearGradient(
-            colors: [
-              Colors.white.withValues(alpha: 0),
-              Color.lerp(accent, Colors.white, 0.6)!,
-              Colors.white.withValues(alpha: 0),
-            ],
-          ).createShader(spot)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
-      );
-    }
   }
 
   @override
@@ -777,10 +630,8 @@ class _LitRule extends CustomPainter {
 }
 
 /// A short upright rule between groups of controls, e.g. in the app bar: a
-/// faint lit line, fading out at its ends, down which a glint of light runs
-/// now and then - like the [_LitRule] below the bar, and only while
-/// [HudFx.animate]. It runs down all of them at once.
-class HudVerticalRule extends StatefulWidget {
+/// faint lit line, fading out at its ends.
+class HudVerticalRule extends StatelessWidget {
   const HudVerticalRule({super.key, this.height = 24, this.gap = 8});
 
   final double height;
@@ -789,62 +640,21 @@ class HudVerticalRule extends StatefulWidget {
   final double gap;
 
   @override
-  State<HudVerticalRule> createState() => _HudVerticalRuleState();
-}
-
-class _HudVerticalRuleState extends State<HudVerticalRule>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _glint = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 9),
-  );
-
-  @visibleForTesting
-  double get debugGlint => _glint.value;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (HudFx.animate(context)) {
-      if (_glint.isAnimating) return;
-      // By the clock of the frames, not from when this rule was first shown.
-      final period = _glint.duration!.inMicroseconds;
-      final now = SchedulerBinding.instance.currentSystemFrameTimeStamp;
-      _glint
-        ..value = now.inMicroseconds % period / period
-        ..repeat();
-    } else {
-      _glint
-        ..stop()
-        ..value = 0;
-    }
-  }
-
-  @override
-  void dispose() {
-    _glint.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(final BuildContext context) => Padding(
-    padding: EdgeInsets.symmetric(horizontal: widget.gap),
+    padding: EdgeInsets.symmetric(horizontal: gap),
     child: IgnorePointer(
-      child: RepaintBoundary(
-        child: CustomPaint(
-          size: Size(3, widget.height),
-          painter: _UprightRule(Theme.of(context).colorScheme.primary, _glint),
-        ),
+      child: CustomPaint(
+        size: Size(3, height),
+        painter: _UprightRule(Theme.of(context).colorScheme.primary),
       ),
     ),
   );
 }
 
 class _UprightRule extends CustomPainter {
-  _UprightRule(this.accent, this.glint) : super(repaint: glint);
+  const _UprightRule(this.accent);
 
   final Color accent;
-  final Animation<double> glint;
 
   @override
   void paint(final Canvas canvas, final Size size) {
@@ -875,38 +685,6 @@ class _UprightRule extends CustomPainter {
           ..shader = fade
           ..strokeWidth = 1,
       );
-    // The glint runs down in the first 1.2 s of the period.
-    final p = glint.value * 9 / 1.2;
-    if (glint.isAnimating && p <= 1) {
-      final y =
-          -size.height / 2 +
-          size.height * 2 * Curves.easeInOutSine.transform(p);
-      final spot = Rect.fromCenter(
-        center: Offset(x, y),
-        width: size.width,
-        height: size.height * 0.6,
-      );
-      canvas
-        ..save()
-        // It comes in from above and leaves below: only on the rule.
-        ..clipRect(rect)
-        ..drawRect(
-          spot,
-          Paint()
-            ..blendMode = BlendMode.plus
-            ..shader = LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Colors.white.withValues(alpha: 0),
-                Color.lerp(accent, Colors.white, 0.5)!.withValues(alpha: 0.65),
-                Colors.white.withValues(alpha: 0),
-              ],
-            ).createShader(spot)
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5),
-        )
-        ..restore();
-    }
   }
 
   @override

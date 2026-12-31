@@ -3,28 +3,31 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  testWidgets('the pulse of the app bar stays within the bar', (tester) async {
+  testWidgets('the rules of the app bar are lit, but no light runs along '
+      'them', (tester) async {
+    HudFx.still = false;
+    addTearDown(() => HudFx.still = true);
     await tester.pumpWidget(
       MaterialApp(
-        home: Row(
-          children: [
-            const SizedBox(width: 280, key: ValueKey('sidebar')),
-            Expanded(
-              child: Scaffold(
-                appBar: HudAppBar(child: AppBar(title: const Text('Page'))),
-              ),
+        home: Scaffold(
+          appBar: HudAppBar(
+            child: AppBar(
+              title: const Text('Page'),
+              actions: const [HudVerticalRule()],
             ),
-          ],
+          ),
         ),
       ),
     );
-    final rule = find.byWidgetPredicate(
-      (w) => w is CustomPaint && '${w.painter.runtimeType}' == '_LitRule',
-    );
-    expect(rule, findsOneWidget);
-    final clip = find.ancestor(of: rule, matching: find.byType(ClipRect));
-    expect(clip, findsWidgets);
-    // The clip starts where the bar starts, right of the sidebar.
-    expect(tester.getTopLeft(clip.first).dx, 280);
+    await tester.pump(const Duration(seconds: 1));
+    for (final painter in ['_LitRule', '_UprightRule']) {
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is CustomPaint && '${w.painter.runtimeType}' == painter,
+        ),
+        findsOneWidget,
+      );
+    }
+    expect(tester.hasRunningAnimations, isFalse);
   });
 }
