@@ -148,7 +148,7 @@ void main() {
       await db.close();
       // Reproduce the released v5 schema, before either Spansh table existed.
       final seed = sqlite3.open(db.databaseFile.path);
-      expect(seed.userVersion, 22);
+      expect(seed.userVersion, VisitedSystems.schemaVersion);
       const newer = [
         'game_state',
         'carrier_name',
@@ -198,7 +198,7 @@ void main() {
         db.databaseFile.path,
         mode: OpenMode.readOnly,
       );
-      expect(reader.userVersion, 22);
+      expect(reader.userVersion, VisitedSystems.schemaVersion);
       for (final table in newer) {
         expect(reader.select('SELECT * FROM $table'), isEmpty);
       }

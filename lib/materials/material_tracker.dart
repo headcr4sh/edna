@@ -1,4 +1,5 @@
 import 'package:edna/materials/material_catalogue.dart';
+import 'package:edna/player_state/state_table.dart';
 
 /// A stack of one material.
 class MaterialStack {
@@ -56,7 +57,37 @@ class MaterialStack {
 /// technology broker, mission rewards, research and engineer contributions
 /// change them.
 class MaterialTracker {
+  static const tables = [
+    StateTable('commander_material', {
+      'c': 'category INTEGER',
+      'n': 'name TEXT',
+      'k': 'count INTEGER',
+      'l': 'localised TEXT',
+    }, index: 'position'),
+  ];
+
+  static const events = {
+    'Materials',
+    'MaterialCollected',
+    'MaterialDiscarded',
+    'MaterialTrade',
+    'EngineerCraft',
+    'Synthesis',
+    'TechnologyBroker',
+    'MissionCompleted',
+    'ScientificResearch',
+    'EngineerContribution',
+  };
+
   final Map<String, MaterialStack> _stacks = {};
+
+  /// Goes on from what [toJson] told.
+  void restore(final Object? json) {
+    _stacks.clear();
+    for (final s in listFromJson(json)) {
+      _stacks[_key(s.category, s.name)] = s;
+    }
+  }
 
   static String _key(final MaterialCategory c, final String n) =>
       '${c.index}:$n';

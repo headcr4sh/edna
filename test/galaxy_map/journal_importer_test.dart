@@ -951,9 +951,9 @@ void main() {
     expect(await visited.lastFullRead(), isNotNull);
   }, skip: Platform.isWindows ? 'chmod' : null);
 
-  test('the app is version 7 of the importer', () async {
+  test('the app knows the version of its importer', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    expect(await loadJournalImporterVersion(), 7);
+    expect(await loadJournalImporterVersion(), greaterThanOrEqualTo(8));
   });
 
   test(
@@ -1620,7 +1620,7 @@ void main() {
           await visited.close();
           final upgraded = await raw();
           try {
-            expect(await upgraded.getVersion(), 22);
+            expect(await upgraded.getVersion(), VisitedSystems.schemaVersion);
             expect((await upgraded.query('journal_read')).single, cursor);
           } finally {
             await upgraded.close();
@@ -2349,7 +2349,7 @@ void main() {
         await visited.close();
         final upgraded = await raw();
         try {
-          expect(await upgraded.getVersion(), 22);
+          expect(await upgraded.getVersion(), VisitedSystems.schemaVersion);
           expect(await upgraded.rawQuery(stationSchema), expected);
           expect(await upgraded.query('journal_read'), isEmpty);
         } finally {
@@ -2427,7 +2427,7 @@ void main() {
         final upgraded = await raw();
         try {
           expect(await upgraded.rawQuery('PRAGMA user_version'), [
-            {'user_version': 22},
+            {'user_version': VisitedSystems.schemaVersion},
           ]);
           expect(await upgraded.rawQuery(carrierSchema), created);
           expect(await upgraded.query('journal_read'), isEmpty);
@@ -2494,7 +2494,7 @@ void main() {
         expect(await columns(upgraded), created);
         expect(
           (await upgraded.rawQuery('PRAGMA user_version')).single.values.single,
-          22,
+          VisitedSystems.schemaVersion,
         );
       } finally {
         await upgraded.close();

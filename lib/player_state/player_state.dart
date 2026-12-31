@@ -1,0 +1,232 @@
+import 'package:edna/materials/locker_tracker.dart';
+import 'package:edna/materials/material_tracker.dart';
+import 'package:edna/missions/mission_tracker.dart';
+import 'package:edna/player_state/state_table.dart';
+
+/// What a [PlayerState] is made of.
+enum PlayerPart { materials, locker, missions }
+
+/// Folds the journal into a part of the state, and says in which tables it
+/// is kept.
+final class StatePart {
+  const StatePart({
+    required this.tables,
+    required this.events,
+    required this.apply,
+    required this.toJson,
+    required this.restore,
+    required this.clear,
+  });
+
+  final List<StateTable> tables;
+
+  /// The journal events [apply] makes something of.
+  final Set<String> events;
+
+  /// Takes an event, returns whether there is something new to show.
+  final bool Function(Map<String, dynamic> json, Map<String, dynamic>? file)
+  apply;
+
+  /// All that is needed to go on after a restart, see [restore].
+  final Object? Function() toJson;
+  final void Function(Object? json) restore;
+  final void Function() clear;
+}
+
+/// What the journal says about one commander: each part is kept in tables of
+/// `galaxy.db`, and goes on from there after a restart.
+class PlayerState {
+  final MaterialTracker materials = MaterialTracker();
+  final LockerTracker locker = LockerTracker();
+  final MissionTracker missions = MissionTracker();
+
+  late final Map<PlayerPart, StatePart> parts = {
+    PlayerPart.materials: StatePart(
+      tables: MaterialTracker.tables,
+      events: MaterialTracker.events,
+      apply: (json, _) => materials.apply(json),
+      toJson: materials.toJson,
+      restore: materials.restore,
+      clear: materials.clear,
+    ),
+    PlayerPart.locker: StatePart(
+      tables: LockerTracker.tables,
+      events: LockerTracker.events,
+      apply: (json, file) => locker.apply(json, companion: file),
+      toJson: () => locker.state.toJson(),
+      restore: locker.restore,
+      clear: locker.clear,
+    ),
+    PlayerPart.missions: StatePart(
+      tables: MissionTracker.tables,
+      events: MissionTracker.events,
+      apply: (json, _) => missions.apply(json),
+      toJson: missions.toJson,
+      restore: missions.restore,
+      clear: missions.clear,
+    ),
+  };
+
+  /// The events any part makes something of.
+  static final Set<String> events = {
+    for (final part in PlayerState().parts.values) ...part.events,
+  };
+
+  /// All tables, in the order of the parts.
+  static final List<StateTable> tables = [
+    for (final part in PlayerState().parts.values) ...part.tables,
+  ];
+
+  /// When what this is made from was first read, see `PlayerStates.since`.
+  int? built;
+
+  /// The times of the first and the last event taken: what adds up over many
+  /// sessions - data not sold yet - counts since the first.
+  DateTime? first;
+  DateTime? last;
+
+  /// The parts to save: an event told something about them.
+  final Set<PlayerPart> _pending = {};
+
+  /// The rows in the database.
+  final Map<PlayerPart, StateRows> _saved = {};
+
+  /// Takes the event [json], with the content of the file it announces;
+  /// returns the parts which have something new to show.
+  Set<PlayerPart> apply(
+    final Map<String, dynamic> json, [
+    final Map<String, dynamic>? file,
+  ]) {
+    final event = json['event'];
+    if (!events.contains(event)) return const {};
+    if (DateTime.tryParse('${json['timestamp']}')?.toUtc() case final at?) {
+      first ??= at;
+      last = at;
+    }
+    final changed = <PlayerPart>{};
+    for (final MapEntry(key: name, value: part) in parts.entries) {
+      if (!part.events.contains(event)) continue;
+      _pending.add(name);
+      if (part.apply(json, file)) changed.add(name);
+    }
+    return changed;
+  }
+
+  /// Forgets everything; what is saved goes with the next save.
+  void clear() {
+    for (final part in parts.values) {
+      part.clear();
+    }
+    first = last = null;
+    _pending.addAll(parts.keys);
+  }
+
+  /// Goes on from the [rows] of the database, by table.
+  void restore(final StateRows rows) {
+    _pending.clear();
+    for (final MapEntry(key: name, value: part) in parts.entries) {
+      final own = _saved[name] = {
+        for (final table in part.tables)
+          for (final (t, _) in table.withKeys()) t.name: {...?rows[t.name]},
+      };
+      part.restore(decode(part.tables, own));
+    }
+  }
+
+  /// What is to be written, `null` if nothing is. The state goes on meanwhile:
+  /// it is saved once [StateChanges.saved] is called.
+  StateChanges? get changes {
+    if (_pending.isEmpty) return null;
+    final names = Set.of(_pending);
+    _pending.clear();
+    final next = {for (final name in names) name: _encode(parts[name]!)};
+    final changes = StateChanges._(
+      onSaved: () => _saved.addAll(next),
+      onFailed: () => _pending.addAll(names),
+    );
+    for (final MapEntry(key: name, value: rows) in next.entries) {
+      for (final table in parts[name]!.tables) {
+        for (final (t, keys) in table.withKeys()) {
+          changes._compare(t, keys, _saved[name]?[t.name], rows[t.name]!);
+        }
+      }
+    }
+    return changes;
+  }
+
+  static StateRows _encode(final StatePart part) {
+    final json = part.toJson();
+    final rows = <String, Map<String, List<Object?>>>{
+      for (final table in part.tables)
+        for (final (t, _) in table.withKeys()) t.name: {},
+    };
+    for (final table in part.tables) {
+      table.encode(json, rows);
+    }
+    return rows;
+  }
+
+  /// The JSON of the [rows]: that of the only table, or of all together.
+  static Object? decode(final List<StateTable> tables, final StateRows rows) {
+    if (tables.length == 1) return tables.single.decode(rows);
+    final json = <String, Object?>{};
+    for (final table in tables) {
+      final value = table.decode(rows);
+      if (value == null) continue;
+      if (table.at.isEmpty) {
+        json.addAll((value as Map).cast());
+      } else {
+        json[table.at] = value;
+      }
+    }
+    return json;
+  }
+}
+
+/// The rows which make the tables say what a [PlayerState] does.
+final class StateChanges {
+  StateChanges._({required this._onSaved, required this._onFailed});
+
+  final void Function() _onSaved;
+  final void Function() _onFailed;
+
+  /// The statements, each with its values but for the commander, who comes
+  /// first.
+  final List<(String, List<Object?>)> statements = [];
+
+  void saved() => _onSaved();
+
+  /// Nothing was written: all of it is told again next time.
+  void failed() => _onFailed();
+
+  void _compare(
+    final StateTable table,
+    final List<String> keys,
+    final Map<String, List<Object?>>? before,
+    final Map<String, List<Object?>> after,
+  ) {
+    for (final MapEntry(:key, value: row) in {...?before}.entries) {
+      if (after.containsKey(key)) continue;
+      statements.add((
+        'DELETE FROM ${table.name} WHERE commander_id = ?'
+            '${[for (final k in keys) ' AND $k = ?'].join()}',
+        row.sublist(0, keys.length),
+      ));
+    }
+    final names = table.names(keys);
+    final insert =
+        'INSERT OR REPLACE INTO ${table.name} (commander_id, '
+        '${names.join(', ')}) VALUES (?${', ?' * names.length})';
+    for (final MapEntry(:key, value: row) in after.entries) {
+      if (!_same(before?[key], row)) statements.add((insert, row));
+    }
+  }
+
+  static bool _same(final List<Object?>? a, final List<Object?> b) {
+    if (a == null) return false;
+    for (var i = 0; i < b.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+}

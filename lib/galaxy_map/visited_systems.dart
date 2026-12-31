@@ -37,8 +37,14 @@ import 'package:edna/network/response_cache.dart' show ednaDataFile;
 import 'package:edna/player_journal/companion_file.dart';
 import 'package:edna/player_journal/companion_files.dart';
 import 'package:edna/player_journal/event_record/player_journal_event_record.dart';
+import 'package:edna/player_journal/journal_event_catalogue.dart'
+    show journalEventDefinition;
 import 'package:edna/player_journal/journal_log_file.dart';
 import 'package:edna/player_journal/telepresence.dart';
+import 'package:edna/player_state/player_state.dart'
+    show PlayerState, StateChanges;
+import 'package:edna/player_state/player_state_store.dart';
+import 'package:edna/player_state/player_states.dart';
 import 'package:edna/status/game_state_store.dart';
 import 'package:edna/system_map/body_store.dart';
 import 'package:edna/system_map/scan_events.dart';
@@ -47,7 +53,8 @@ import 'package:edna/system_map/station_store.dart';
 import 'package:edna/system_map/system_body.dart'
     show SystemBody, SystemScanRows, resourceReserveLevels;
 import 'package:edna/system_map/system_station.dart';
-import 'package:flutter/foundation.dart' show ValueNotifier, debugPrint;
+import 'package:flutter/foundation.dart'
+    show ValueNotifier, debugPrint, visibleForTesting;
 import 'package:sqlite3/sqlite3.dart' show jsonb, sqlite3;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show Database, OpenDatabaseOptions, SqfliteDatabaseExecutorExt, Transaction;
@@ -130,7 +137,8 @@ class VisitedSystems {
 
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
-  static const _schemaVersion = 22;
+  @visibleForTesting
+  static const schemaVersion = 23;
 
   final File Function() _file;
   final bool _startup;
@@ -148,6 +156,9 @@ class VisitedSystems {
   int importerVersion = 0;
   final _stationTypes = <(int, String), String?>{};
   (String, int)? _stationCursor;
+
+  /// The states of the commanders, as far as the journal is read.
+  PlayerStates? _players;
 
   /// Counts the imports which kept Resource Extraction Sites, see
   /// [resSightings].
@@ -376,6 +387,7 @@ class VisitedSystems {
         onFriends: onFriends,
       ),
     );
+    _players = null;
     resChanges.value++;
     return added;
   }
@@ -474,6 +486,7 @@ class VisitedSystems {
     }
 
     var resKept = false;
+    var complete = false;
     final companions = CompanionFiles(directory);
     try {
       final stored = (await db.rawQuery(
@@ -498,6 +511,15 @@ class VisitedSystems {
       var readAll = true;
       final cursor = _cursorFile(row);
       final offset = row?['offset'] as int? ?? 0;
+      final reached = cursor == null ? null : (cursor.toString(), offset);
+      if (_players?.position != reached) _players = null;
+      final players = _players ??= await PlayerStateStore.load(
+        db,
+        current: row?['fid'] as String?,
+        position: reached,
+      );
+      players.since = fullReadStarted;
+      final announced = await _announcedFiles(companions);
       // The cursor covers the active commander. Restore anyone else lazily
       // on their first Location, then keep their position across sessions.
       final lastAddresses = <int, int>{
@@ -612,6 +634,8 @@ class VisitedSystems {
           knownEnd: end,
           until: isActive ? position!.end : null,
           onBytes: pending ? report : null,
+          onPlayer: (fid, json) =>
+              players.apply(fid, json, _announced(json, announced)),
           fid: sameSession ? fid : null,
           scanAddress: sameSession ? scanAddress : null,
           resDrop: sameSession ? resDrop : null,
@@ -627,6 +651,7 @@ class VisitedSystems {
         if (!atCursor || read.end != offset) {
           // The file is read outside the transaction. Only its changes and
           // the matching cursor are committed together.
+          final states = <StateChanges>[];
           final (count, cells, scans) = await writeFile((txn) async {
             if (resetCarrier) FleetCarrierStore.resetJournal(txn);
             final commanders = <String, int>{};
@@ -683,6 +708,13 @@ class VisitedSystems {
             for (final fid in read.carriers) {
               FleetCarrierStore.write(txn, commanders[fid]!, carriers[fid]!);
             }
+            for (final MapEntry(:key, value: id) in commanders.entries) {
+              final state = players.commanders[key];
+              if (state == null) continue;
+              if (PlayerStateStore.write(txn, id, state) case final changes?) {
+                states.add(changes);
+              }
+            }
             final current = commanders[read.fid];
             txn.execute(
               'INSERT OR REPLACE INTO journal_read '
@@ -733,6 +765,10 @@ class VisitedSystems {
             final count = results.fold<int>(0, (sum, count) => sum + count);
             return (count, changedCells, changedScans);
           }, withState: isActive);
+          for (final changes in states) {
+            changes.saved();
+          }
+          players.position = (file.toString(), read.end);
           resetCarrier = false;
           for (final fid in read.carriers) {
             carriers[fid]!.clearWritten();
@@ -805,14 +841,41 @@ class VisitedSystems {
           await txn.flush();
         });
       }
+      complete = true;
     } on Object catch (error) {
       debugPrint('E.D.N.A. galaxy: the journal cannot be imported: $error');
     } finally {
+      // Ahead of what is saved: read again from there.
+      if (!complete) _players = null;
       companions.dispose();
       startup?.close();
     }
     if (resKept) resChanges.value++;
     return added;
+  }
+
+  /// The files next to the journal: they belong to the last event of their
+  /// kind, all earlier contents are gone.
+  static Future<Map<CompanionFile, Map<String, dynamic>>> _announcedFiles(
+    final CompanionFiles companions,
+  ) async => {
+    for (final file in const [
+      CompanionFile.cargo,
+      CompanionFile.modulesInfo,
+      CompanionFile.backpack,
+      CompanionFile.shipLocker,
+    ])
+      file: ?await companions.read(file),
+  };
+
+  /// The one of [files] the event [json] announced.
+  static Map<String, dynamic>? _announced(
+    final Map<String, dynamic> json,
+    final Map<CompanionFile, Map<String, dynamic>> files,
+  ) {
+    final file =
+        files[journalEventDefinition('${json['event']}')?.companionFile];
+    return file != null && file['timestamp'] == json['timestamp'] ? file : null;
   }
 
   /// Serialize user edits with journal imports so a late depot update cannot
@@ -1725,8 +1788,8 @@ class VisitedSystems {
       _db ?? await (_opening ??= _open().whenComplete(() => _opening = null));
 
   static void _verifySchema(final int found) {
-    if (found > _schemaVersion) {
-      throw GalaxySchemaTooNew(found, _schemaVersion);
+    if (found > schemaVersion) {
+      throw GalaxySchemaTooNew(found, schemaVersion);
     }
   }
 
@@ -1737,7 +1800,7 @@ class VisitedSystems {
         _file(),
         inWorker: _startup,
         OpenDatabaseOptions(
-          version: _schemaVersion,
+          version: schemaVersion,
           onConfigure: (db) async {
             _verifySchema(await db.getVersion());
             await db.execute('PRAGMA busy_timeout = 10000');
@@ -1823,6 +1886,7 @@ class VisitedSystems {
             }
             if (from < 19) await StationStore.createCarrierNames(db);
             if (from < 21) await GameStateStore.create(db);
+            if (from < 23) await PlayerStateStore.create(db);
             if (from < 22) {
               await KeptStateStore.create(db);
               await KeptStateStore.takeFiles(db, _file().parent);
@@ -1956,6 +2020,7 @@ class VisitedSystems {
     await ConstructionStore.create(db);
     await PlanStore.create(db);
     await GameStateStore.create(db);
+    await PlayerStateStore.create(db);
     await KeptStateStore.create(db);
     await ScanProgressStore.create(db);
     await ResStore.create(db);
@@ -2138,6 +2203,7 @@ final _journalEvents = _eventPattern({
   ...ColonisationTracker.events,
   ...storedScanEvents,
   ...storedStationEvents,
+  ...PlayerState.events,
   'StartJump',
   'FSDTarget',
   'Friends',
@@ -2230,6 +2296,7 @@ _readJournal(
   Map<String, FleetCarrierJournal>? carriers,
   Map<String, ColonisationTracker>? colonies,
   _CarrierMarketReads? marketReads,
+  void Function(String fid, Map<String, dynamic> json)? onPlayer,
   bool fleetOnly = false,
   bool stationContextOnly = false,
   int? scanAddress,
@@ -2310,6 +2377,9 @@ _readJournal(
           }
         }
         final commander = fid;
+        if (commander != null && PlayerState.events.contains(event)) {
+          onPlayer?.call(commander, json);
+        }
         if (commander != null &&
             (event == 'Commander' || FleetManifest.events.contains(event))) {
           fleets.putIfAbsent(commander, FleetManifest.new).apply(json);

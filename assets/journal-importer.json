@@ -1,6 +1,11 @@
 {
-  "version": 7,
+  "version": 8,
   "history": [
+    {
+      "version": 8,
+      "date": "2026-12-31",
+      "reason": "Build the state of each commander - materials, ship locker, missions - from all journals, in tables of their own"
+    },
     {
       "version": 7,
       "date": "2026-12-29",

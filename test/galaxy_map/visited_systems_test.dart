@@ -997,7 +997,7 @@ void main() {
     try {
       expect(
         (await upgraded.rawQuery('PRAGMA user_version')).single.values.single,
-        22,
+        VisitedSystems.schemaVersion,
       );
       expect(await upgraded.query('system', columns: ['name']), [
         {'name': 'Sol'},
@@ -1156,7 +1156,7 @@ void main() {
       try {
         expect(
           (await db.rawQuery('PRAGMA user_version')).single.values.single,
-          22,
+          VisitedSystems.schemaVersion,
         );
         for (final table in [
           'system',
