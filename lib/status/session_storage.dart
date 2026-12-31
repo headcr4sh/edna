@@ -90,7 +90,7 @@ import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/cargo/cargo_model.dart'
     show CargoHold, CargoItem, CargoTracker, OpenedMarket;
 import 'package:edna/frontier/capi_model.dart' show CapiState;
-import 'package:edna/commander/commander.dart' show Commander, CommanderTracker;
+import 'package:edna/commander/commander.dart' show Commander;
 import 'package:edna/galaxy_map/galaxy_model.dart'
     show GalaxyMap, GalaxySystem, JumpLog;
 import 'package:edna/chat/chat_model.dart';
@@ -195,6 +195,13 @@ class SessionStorage with ChangeNotifier {
     if (parts.isEmpty) return;
     for (final part in parts) {
       switch (part) {
+        case PlayerPart.commander:
+          _publish(_setCmdr, () {
+            final fid = cmdr?.fid;
+            _setCmdr(_player.commander.commander);
+            // The map of the system shows what this one scanned.
+            if (cmdr?.fid != fid && !_isLoading) trackerChanges.value++;
+          });
         case PlayerPart.materials:
           _publish(
             _setShipMaterials,
@@ -215,6 +222,8 @@ class SessionStorage with ChangeNotifier {
   void _clearPlayer() {
     _players = PlayerStates();
     _player = PlayerState();
+    _fid = null;
+    _setCmdr(null);
     _setShipMaterials(const []);
     _setLocker(const LockerState());
     _setMissions(const []);
@@ -278,12 +287,16 @@ class SessionStorage with ChangeNotifier {
     notifyListeners();
   }
 
-  /// What the journal says about the commander, see [CommanderTracker].
-  /// Only filled where the journal is read.
-  final CommanderTracker commanderTracker = CommanderTracker();
+  /// The Frontier ID of the commander the journal read now tells of, `null`
+  /// until it does.
+  String? _fid;
+
+  /// Whether the journal read now tells of a commander: until then the one
+  /// who played last is shown.
+  bool get hasCommander => _fid != null;
 
   /// The commander - ranks, credits, ship, reputation, Powerplay, squadron,
-  /// engineers: taken from [commanderTracker], and from the server on clients.
+  /// engineers: from the [player], and from the server on clients.
   Commander? get cmdr => _cmdrBlock.value;
   @visibleForTesting
   set cmdr(final Commander? value) => _cmdrBlock.value = value;
@@ -1879,8 +1892,6 @@ class SessionStorage with ChangeNotifier {
     jumpLog.clear();
     _serverGalaxyPosition = null;
     cargoTracker.clear();
-    commanderTracker.clear();
-    _setCmdr(null);
     _clearPlayer();
     shipTracker.clear();
     _fleetManifest = null;
@@ -2242,14 +2253,10 @@ class SessionStorage with ChangeNotifier {
       mapChanged = true;
     }
     if (_store(event)) updated = true;
-    final identifying =
-        event.event == 'Commander' ||
-        event.event == 'NewCommander' ||
-        event.event == 'LoadGame';
-    final oldFid = identifying ? commanderTracker.commander?.fid : null;
-    if (commanderTracker.apply(event.rawJson)) {
-      if (identifying && oldFid != commanderTracker.commander?.fid) {
-        if (oldFid != null) {
+    if (const {'Commander', 'NewCommander', 'LoadGame'}.contains(event.event)) {
+      final fid = event.rawJson['FID'];
+      if (fid is String && fid.isNotEmpty && fid != _fid) {
+        if (_fid != null) {
           _hyperspace.clear();
           tracker.clear();
           carrierTracker.clear();
@@ -2261,10 +2268,22 @@ class SessionStorage with ChangeNotifier {
           reported.reset();
           _store(event);
         }
+        _fid = fid;
         mapChanged = true;
       }
-      _publish(_setCmdr, () => _setCmdr(commanderTracker.commander));
       updated = true;
+    }
+    if (!_playerIsKept) {
+      final changed = _players.apply(
+        _fid ?? '',
+        event.rawJson,
+        event.companion,
+      );
+      final state = _players.state!;
+      showPlayer(
+        state,
+        identical(state, _player) ? changed : state.parts.keys.toSet(),
+      );
     }
     if (carrierTracker.apply(event.rawJson) &&
         _journalSource is! LocalPlayerJournalEventRecordSource) {
@@ -2305,18 +2324,6 @@ class SessionStorage with ChangeNotifier {
       _publish(_setLocalNews, () => _setLocalNews(localNewsTracker.state));
       updated = true;
     }
-    if (!_playerIsKept) {
-      final changed = _players.apply(
-        commanderTracker.commander?.fid ?? '',
-        event.rawJson,
-        event.companion,
-      );
-      final state = _players.state!;
-      showPlayer(
-        state,
-        identical(state, _player) ? changed : state.parts.keys.toSet(),
-      );
-    }
     final surveyChanged = surveyTracker.apply(event.rawJson);
     if (surveyChanged) {
       _publish(_setSurvey, () => _setSurvey(surveyTracker.survey));
@@ -2341,9 +2348,7 @@ class SessionStorage with ChangeNotifier {
       event.rawJson,
       ownCarrierMarketId:
           carrierTracker.state.id ??
-          (cmdr?.fid == commanderTracker.commander?.fid
-              ? fleetCarrier?.carrier.id
-              : null),
+          (cmdr?.fid == _fid ? fleetCarrier?.carrier.id : null),
     )) {
       _publish(_setEarnings, () => _setEarnings(earningsTracker.state));
       updated = true;
@@ -2591,7 +2596,9 @@ class SessionStorage with ChangeNotifier {
       ? _serverAsOf
       : _isLoading
       ? null
-      : _restoredAt ?? (_isGameRunning ? null : _reportedAt);
+      : _restoredAt ??
+            (_playerIsKept && !hasCommander ? _player.last : null) ??
+            (_isGameRunning ? null : _reportedAt);
   DateTime? _serverAsOf;
 
   /// Whether the state shown is the one saved when the game last ran, see
@@ -2606,11 +2613,10 @@ class SessionStorage with ChangeNotifier {
   /// It goes past the trackers, which know of the journal only: nothing is
   /// reported to other services or in the feed because of it.
   void restore(final Map<String, SavedBlock> saved) {
-    if (_isLoading || cmdr != null || !saved.containsKey('cmdr')) return;
+    if (_isLoading || hasCommander || saved.isEmpty) return;
     _restoredAt = saved.values
         .map((final b) => b.at)
         .reduce((final a, final b) => a.isAfter(b) ? a : b);
-    _setCmdr(Commander.tryFromJson(saved['cmdr']!.json));
     _cargoBlock.value = CargoHold.tryFromJson(saved['cargo']?.json);
     PlayerJournalEventRecord? place;
     for (final MapEntry(:key, :value) in saved.entries) {
@@ -2665,7 +2671,6 @@ class SessionStorage with ChangeNotifier {
     _serverGalaxyPosition = null;
     tracker.clear();
     surveyTracker.clear();
-    _setCmdr(null);
     _cargoBlock.value = null;
     for (final name in _restoredSections) {
       StateSections.instance.apply(name, null);
@@ -2719,17 +2724,13 @@ class SessionStorage with ChangeNotifier {
           records: List.of(_unsaved),
           recordsFrom: _unsavedFrom,
           onRead: _onSaved,
-          fid: switch (cmdr?.fid) {
-            final fid? when fid.isNotEmpty => fid,
-            _ => null,
-          },
+          fid: _fid,
           at: _reportedAt,
           changes: reported.changes,
           onSaved: reported.saved,
         );
 
   void _watchBlocks() => reported
-    ..watch('cmdr', _cmdrBlock, events: const {'LoadGame'})
     ..watch('ship', _shipBlock, events: const {'Loadout'})
     ..watch('cargo', _cargoBlock, events: const {'Cargo'})
     // The file tells of the route, too: known without any event.
@@ -2783,8 +2784,6 @@ class SessionStorage with ChangeNotifier {
     jumpLog.clear();
     cargoTracker.clear();
     _cargoBlock.value = null;
-    commanderTracker.clear();
-    _setCmdr(null);
     _clearPlayer();
     shipTracker.clear();
     _fleetManifest = null;

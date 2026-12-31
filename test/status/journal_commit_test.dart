@@ -225,7 +225,12 @@ void main() {
   List<int> shown() => [for (final m in session.missions) m.id];
 
   test('a journal which does not mention it shows what was saved', () async {
-    log(10).writeAsStringSync(_login() + _missions + _mission(7));
+    log(10).writeAsStringSync(
+      _login() +
+          _missions +
+          _mission(7) +
+          _line('MarketSell', {'TotalSale': 90}),
+    );
     follow();
     await until(() => !session.isLoading);
     expect(shown(), [7]);
@@ -236,6 +241,9 @@ void main() {
     follow();
     await until(() => !session.isLoading);
     expect(shown(), [7]);
+    expect(session.cmdr?.name, 'Jameson');
+    expect(session.cmdr?.credits, 100, reason: 'not those of the last login');
+    expect(session.asOf, DateTime.utc(2026, 12, 31, 10));
 
     next.writeAsStringSync(_login() + _mission(8), mode: FileMode.append);
     await until(() => session.missions.length == 2);
@@ -244,6 +252,8 @@ void main() {
     // Another commander has missions of their own; the first one keeps theirs.
     next.writeAsStringSync(_login('F2'), mode: FileMode.append);
     await until(() => session.missions.isEmpty);
+    expect(session.cmdr?.fid, 'F2');
+    expect(session.asOf, isNull);
     next.writeAsStringSync(_login(), mode: FileMode.append);
     await until(() => session.missions.isNotEmpty);
     expect(shown(), [7, 8]);

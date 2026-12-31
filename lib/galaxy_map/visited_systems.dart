@@ -137,7 +137,7 @@ class VisitedSystems {
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
   @visibleForTesting
-  static const schemaVersion = 23;
+  static const schemaVersion = 24;
 
   final File Function() _file;
   final bool _startup;
@@ -1976,7 +1976,15 @@ class VisitedSystems {
             }
             if (from < 19) await StationStore.createCarrierNames(db);
             if (from < 21) await GameStateStore.create(db);
-            if (from < 23) await PlayerStateStore.create(db);
+            if (from < 24) {
+              await PlayerStateStore.create(db);
+              // New tables of the state are made from all journals.
+              if (from >= 23) {
+                await db.execute(
+                  'UPDATE journal_read SET importer_version = 7',
+                );
+              }
+            }
             if (from < 22) {
               await KeptStateStore.create(db);
               await KeptStateStore.takeFiles(db, _file().parent);
@@ -2308,7 +2316,7 @@ final _journalEvents = _eventPattern({
 
 /// Who the event [json] says is playing.
 String? _commanderOf(final Map<String, dynamic> json) => switch (json) {
-  {'event': 'Commander' || 'LoadGame', 'FID': final String id}
+  {'event': 'Commander' || 'NewCommander' || 'LoadGame', 'FID': final String id}
       when id.isNotEmpty =>
     id,
   _ => null,
@@ -2474,13 +2482,13 @@ _readJournal(
           }
         }
         if (remote) return;
-        if (event == 'Commander' || event == 'LoadGame') {
+        if (event == 'Commander' ||
+            event == 'NewCommander' ||
+            event == 'LoadGame') {
           if (_commanderOf(json) case final id?) {
             if (id != fid) scanAddress = null;
             fid = id;
-            final name = event == 'Commander'
-                ? json['Name']
-                : json['Commander'];
+            final name = json[event == 'LoadGame' ? 'Commander' : 'Name'];
             commanders[id] = name is String && name.isNotEmpty
                 ? name
                 : commanders[id];
@@ -2490,8 +2498,7 @@ _readJournal(
           }
         }
         final commander = fid;
-        if (commander != null &&
-            (event == 'Commander' || PlayerState.events.contains(event))) {
+        if (commander != null && PlayerState.events.contains(event)) {
           onPlayer?.call(commander, json, companion);
         }
         if (commander != null &&

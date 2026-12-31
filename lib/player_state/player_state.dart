@@ -1,10 +1,11 @@
+import 'package:edna/commander/commander.dart' show CommanderTracker;
 import 'package:edna/materials/locker_tracker.dart';
 import 'package:edna/materials/material_tracker.dart';
 import 'package:edna/missions/mission_tracker.dart';
 import 'package:edna/player_state/state_table.dart';
 
 /// What a [PlayerState] is made of.
-enum PlayerPart { materials, locker, missions }
+enum PlayerPart { commander, materials, locker, missions }
 
 /// Folds the journal into a part of the state, and says in which tables it
 /// is kept.
@@ -36,11 +37,20 @@ final class StatePart {
 /// What the journal says about one commander: each part is kept in tables of
 /// `galaxy.db`, and goes on from there after a restart.
 class PlayerState {
+  final CommanderTracker commander = CommanderTracker();
   final MaterialTracker materials = MaterialTracker();
   final LockerTracker locker = LockerTracker();
   final MissionTracker missions = MissionTracker();
 
   late final Map<PlayerPart, StatePart> parts = {
+    PlayerPart.commander: StatePart(
+      tables: CommanderTracker.tables,
+      events: CommanderTracker.events,
+      apply: (json, _) => commander.apply(json),
+      toJson: () => commander.commander?.toJson(),
+      restore: (json) => commander.restore(json, name: _name, fid: _fid),
+      clear: commander.clear,
+    ),
     PlayerPart.materials: StatePart(
       tables: MaterialTracker.tables,
       events: MaterialTracker.events,
@@ -121,8 +131,14 @@ class PlayerState {
     _pending.addAll(parts.keys);
   }
 
-  /// Goes on from the [rows] of the database, by table.
-  void restore(final StateRows rows) {
+  String? _name;
+  String? _fid;
+
+  /// Goes on from the [rows] of the database, by table, for the commander with
+  /// this [name] and [fid].
+  void restore(final StateRows rows, {final String? name, final String? fid}) {
+    _name = name;
+    _fid = fid;
     _pending.clear();
     for (final MapEntry(key: name, value: part) in parts.entries) {
       final own = _saved[name] = {

@@ -1,6 +1,8 @@
 import 'package:edna/commander/ranks.dart';
 import 'package:edna/frontier/capi_model.dart' show shipTypeName;
 
+import 'package:edna/player_state/state_table.dart';
+
 export 'package:edna/commander/ranks.dart';
 
 /// A rank of the commander and how far it is to the next one.
@@ -356,6 +358,116 @@ final class Commander {
 /// Reads the raw journal documents, so that it does not depend on the parsed
 /// records.
 class CommanderTracker {
+  /// The name and the Frontier ID are in the table `commander`.
+  static const tables = [
+    StateTable('commander_state', {
+      'gameMode': 'game_mode TEXT',
+      'group': 'player_group TEXT',
+      'credits': 'credits INTEGER',
+      'loan': 'loan INTEGER',
+      'wealth': 'wealth INTEGER',
+      'ship.type': 'ship_type TEXT',
+      'ship.typeName': 'ship_type_name TEXT',
+      'ship.id': 'ship_id INTEGER',
+      'ship.name': 'ship_name TEXT',
+      'ship.ident': 'ship_ident TEXT',
+      'ship.fuelLevel': 'fuel_level REAL',
+      'ship.fuelCapacity': 'fuel_capacity REAL',
+      'powerplay.power': 'power TEXT',
+      'powerplay.rank': 'power_rank INTEGER',
+      'powerplay.merits': 'power_merits INTEGER',
+      'powerplay.timePledged': 'power_seconds INTEGER',
+      'squadron.name': 'squadron TEXT',
+      'squadron.id': 'squadron_id INTEGER',
+      'squadron.rank': 'squadron_rank INTEGER',
+      'squadron.rankName': 'squadron_rank_name TEXT',
+    }),
+    StateTable(
+      'commander_rank',
+      {
+        '#': 'kind TEXT',
+        'rank': 'rank INTEGER',
+        'progress': 'progress INTEGER',
+      },
+      at: 'ranks',
+      index: 'position',
+    ),
+    StateTable(
+      'commander_reputation',
+      {'#': 'superpower TEXT', '': 'reputation REAL'},
+      at: 'reputation',
+      index: 'position',
+    ),
+    StateTable(
+      'commander_engineer',
+      {
+        'name': 'name TEXT',
+        'stage': 'stage TEXT',
+        'id': 'engineer_id INTEGER',
+        'rank': 'rank INTEGER',
+        'rankProgress': 'rank_progress INTEGER',
+      },
+      at: 'engineers',
+      index: 'position',
+    ),
+  ];
+
+  static const events = {
+    'Commander',
+    'NewCommander',
+    'LoadGame',
+    'Loadout',
+    'ShipyardSwap',
+    'ShipyardNew',
+    'SetUserShipName',
+    'FuelScoop',
+    'Rank',
+    'Progress',
+    'Promotion',
+    'Reputation',
+    'Powerplay',
+    'PowerplayJoin',
+    'PowerplayDefect',
+    'PowerplayLeave',
+    'PowerplayRank',
+    'PowerplayMerits',
+    'SquadronStartup',
+    'JoinedSquadron',
+    'SquadronCreated',
+    'LeftSquadron',
+    'KickedFromSquadron',
+    'DisbandedSquadron',
+    'SquadronPromotion',
+    'SquadronDemotion',
+    'EngineerProgress',
+    'Statistics',
+    'CarrierBankTransfer',
+    ...creditEvents,
+  };
+
+  /// Goes on from the [json] of the [commander] with this [name] and [fid].
+  void restore(final Object? json, {final String? name, final String? fid}) {
+    final saved = Commander.tryFromJson(json);
+    clear();
+    if (saved == null) return;
+    _known = name != null || fid != null;
+    _name = name;
+    _fid = fid;
+    _gameMode = saved.gameMode;
+    _group = saved.group;
+    _credits = saved.credits;
+    _loan = saved.loan;
+    _wealth = saved.wealth;
+    _ship = saved.ship;
+    _ranks.addAll(saved.ranks);
+    _reputation.addAll(saved.reputation);
+    _powerplay = saved.powerplay;
+    _squadron = saved.squadron;
+    for (final engineer in saved.engineers) {
+      _engineers[engineer.name] = engineer;
+    }
+  }
+
   String? _name;
   String? _fid;
   String? _gameMode;
@@ -690,6 +802,60 @@ class CommanderTracker {
     _known = false;
   }
 }
+
+/// The events which cost or pay credits, see [creditChange].
+const creditEvents = {
+  'BookDropship',
+  'BookTaxi',
+  'BuyAmmo',
+  'BuyDrones',
+  'BuyExplorationData',
+  'BuyMicroResources',
+  'BuySuit',
+  'BuyTradeData',
+  'BuyWeapon',
+  'CancelDropship',
+  'CancelTaxi',
+  'CarrierBuy',
+  'CommunityGoalReward',
+  'CrewHire',
+  'FetchRemoteModule',
+  'MarketBuy',
+  'MarketSell',
+  'MissionCompleted',
+  'ModuleBuy',
+  'ModuleRetrieve',
+  'ModuleSell',
+  'ModuleSellRemote',
+  'ModuleStore',
+  'MultiSellExplorationData',
+  'NpcCrewPaidWage',
+  'PayBounties',
+  'PayFines',
+  'PayLegacyFines',
+  'PowerplayFastTrack',
+  'PowerplaySalary',
+  'RedeemVoucher',
+  'RefuelAll',
+  'RefuelPartial',
+  'Repair',
+  'RepairAll',
+  'RestockVehicle',
+  'Resurrect',
+  'SearchAndRescue',
+  'SellDrones',
+  'SellExplorationData',
+  'SellMicroResources',
+  'SellOrganicData',
+  'SellShipOnRebuy',
+  'SellSuit',
+  'SellWeapon',
+  'ShipyardBuy',
+  'ShipyardSell',
+  'ShipyardTransfer',
+  'UpgradeSuit',
+  'UpgradeWeapon',
+};
 
 /// What the journal event [json] made the credits of the commander change
 /// by, `null` if it does not tell about credits.

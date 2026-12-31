@@ -49,11 +49,15 @@ abstract final class PlayerStateStore {
     return PlayerStates(
       commanders: {
         for (final row in await db.rawQuery(
-          'SELECT s.*, c.fid FROM player_state s '
+          'SELECT s.*, c.fid, c.name FROM player_state s '
           'JOIN commander c ON c.id = s.commander_id',
         ))
           row['fid']! as String: PlayerState()
-            ..restore(rows[row['commander_id']] ?? const {})
+            ..restore(
+              rows[row['commander_id']] ?? const {},
+              name: row['name'] as String?,
+              fid: row['fid']! as String,
+            )
             ..built = row['built'] as int?
             ..first = _time(row['first_at'])
             ..last = _time(row['last_at']),

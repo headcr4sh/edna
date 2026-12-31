@@ -46,7 +46,12 @@ void main() {
         // What is saved bit by bit is the same as all at once.
         _save(before, rows);
       }
-      final after = PlayerState()..restore(rows);
+      final after = PlayerState()
+        ..restore(
+          rows,
+          name: before.commander.commander?.name,
+          fid: before.commander.commander?.fid,
+        );
       expect(_all(after), _all(before), reason: 'restored after $stop');
       expect(after.changes, isNull);
       for (final event in journal.skip(stop)) {

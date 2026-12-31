@@ -90,7 +90,6 @@ void main() {
     await recorder.save();
     var saved = await store.gameState('F1');
     expect(saved['mining']!.at, DateTime.utc(2026, 12, 31, 10));
-    expect(saved['cmdr']!.json, containsPair('fid', 'F1'));
     expect(saved['journal/Commander']!.json, containsPair('Name', 'Jameson'));
     expect(saved.keys, isNot(contains('ship')), reason: 'no Loadout');
 
@@ -129,7 +128,6 @@ void main() {
     await pumpEventQueue();
     await recorder.save();
     final other = await store.gameState('F2');
-    expect(other['cmdr']!.json, containsPair('fid', 'F2'));
     expect(other['journal/Commander']!.json, containsPair('FID', 'F2'));
     expect('${other['mining']?.json}', isNot(contains('latinum')));
     expect(await store.gameState('F1'), contains('mining'));
@@ -143,7 +141,6 @@ void main() {
     });
     await recorder.save();
     final saved = await store.gameState('F2');
-    expect(saved['cmdr']!.json, containsPair('fid', 'F2'));
     expect('${saved['mining']?.json}', isNot(contains('latinum')));
   });
 
@@ -228,7 +225,6 @@ void main() {
     await untilRestored();
     expect(session.isRestored, isTrue);
     expect(session.asOf, DateTime.utc(2026, 12, 31, 10));
-    expect(session.cmdr?.fid, 'F1');
     expect(session.commander?.name, 'Jameson');
     expect(session.mining.totalRefined, 1);
     expect(session.currentGalaxySystem?.name, 'Leesti');

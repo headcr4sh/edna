@@ -316,10 +316,10 @@ void main() {
   test('the session combines both, but not those of two commanders', () {
     final session = SessionStorage();
     addTearDown(session.clear);
-    session.commanderTracker.apply(
+    session.player.commander.apply(
       ev('Commander', {'FID': 'F1', 'Name': 'Jameson'}),
     );
-    session.cmdr = session.commanderTracker.commander;
+    session.cmdr = session.player.commander.commander;
     CapiState capi(final String name) => CapiState(
       status: CapiStatus.ok,
       commander: name,

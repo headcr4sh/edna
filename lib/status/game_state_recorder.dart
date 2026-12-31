@@ -150,10 +150,10 @@ class GameStateRecorder {
   /// Reads what was saved last, once the journal is read.
   Future<void> _restore() async {
     _restored = true;
-    if (_session.cmdr != null) return;
+    if (_session.hasCommander) return;
     try {
       final saved = await _store.gameState();
-      if (!_running || _session.cmdr != null) return;
+      if (!_running || _session.hasCommander) return;
       _session.restore(saved);
       if (saved['status'] case (
         :final Map<Object?, Object?> json,
@@ -192,8 +192,8 @@ class GameStateRecorder {
   }
 
   Future<void> _save() async {
-    final fid = _session.cmdr?.fid;
-    if (_session.isLoading || fid == null || fid.isEmpty) return;
+    final fid = _session.journalState?.fid;
+    if (_session.isLoading || fid == null) return;
     final status = _readStatus();
     // One which says nothing is no news about the commander.
     if (status != null && status.isKnown) {

@@ -41,6 +41,36 @@ List<Map<String, dynamic>> playerJournal([final String fid = 'F1']) {
       'FuelLevel': 32.0,
       'FuelCapacity': 32.0,
     }),
+    event('Rank', {'Combat': 3, 'Trade': 5}),
+    event('Progress', {'Combat': 40, 'Trade': 0}),
+    event('Reputation', {'Empire': 12.5, 'Federation': -3.0}),
+    event('EngineerProgress', {
+      'Engineers': [
+        {
+          'Engineer': 'Felicity Farseer',
+          'EngineerID': 300100,
+          'Progress': 'Unlocked',
+          'Rank': 4,
+          'RankProgress': 0,
+        },
+        {
+          'Engineer': 'Elvira Martuuk',
+          'EngineerID': 300160,
+          'Progress': 'Known',
+        },
+      ],
+    }),
+    event('Powerplay', {
+      'Power': 'Aisling Duval',
+      'Rank': 2,
+      'Merits': 1500,
+      'TimePledged': 86400,
+    }),
+    event('SquadronStartup', {
+      'SquadronID': 1,
+      'SquadronName': 'Test Squadron',
+      'CurrentRank': 2,
+    }),
     event('Missions', {
       'Active': [
         {
@@ -89,6 +119,8 @@ List<Map<String, dynamic>> playerJournal([final String fid = 'F1']) {
     }),
     event('Undocked', {'StationName': 'Abraham Lincoln'}),
     event('MaterialCollected', {'Category': 'Raw', 'Name': 'iron', 'Count': 3}),
+    event('FuelScoop', {'Scooped': 2.5, 'Total': 30.5}),
+    event('RefuelAll', {'Cost': 150, 'Amount': 1.5}),
     event('Synthesis', {
       'Name': 'Repair Basic',
       'Materials': [
