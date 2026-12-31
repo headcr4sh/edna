@@ -339,10 +339,8 @@ class _WebShellState extends State<WebShell> {
     super.dispose();
   }
 
-  /// Where the player is, unknown while no game runs.
-  PlayerLocation get _location => SessionStorage().isGameRunning
-      ? PlayerJournal().status.location
-      : PlayerLocation.unknown;
+  /// Where the player is, or was when the game last ran.
+  PlayerLocation get _location => PlayerJournal().lastKnownStatus.location;
 
   /// The page for [id]: where the player is decides what the controls page
   /// of the vehicle section shows.

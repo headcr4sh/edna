@@ -9,6 +9,8 @@ const Map<String, String> deNetwork = {
   'Frontier login failed': 'Frontier-Anmeldung fehlgeschlagen',
   'Error in E.D.N.A.': 'Fehler in E.D.N.A.',
   'See Info > Debug': 'Siehe Info > Debug',
+  'No commander in the game yet': 'Noch kein Kommandant im Spiel',
+  'As of {time}': 'Stand {time}',
   'Elite Dangerous is not running': 'Elite Dangerous läuft nicht',
   '{service}: key of another commander': '{service}: Key eines anderen Kommandanten',
   '{service}: commander name not set': '{service}: Kommandantenname fehlt',

@@ -24,7 +24,7 @@ class OnFootPage extends StatelessWidget {
           if (session.isLoading) {
             return const EliteSpinner(size: 80);
           }
-          final status = journal.status;
+          final status = journal.lastKnownStatus;
           final location = session.location;
           final station = location?.localised('StationName');
           final where = station?.isNotEmpty == true

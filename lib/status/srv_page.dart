@@ -24,7 +24,7 @@ class SrvPage extends StatelessWidget {
           if (session.isLoading) {
             return const EliteSpinner(size: 80);
           }
-          final status = journal.status;
+          final status = journal.lastKnownStatus;
           final body = session.location?.body ?? tr('Unknown');
           return ListView(
             padding: const EdgeInsets.all(16),

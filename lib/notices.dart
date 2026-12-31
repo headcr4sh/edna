@@ -3,6 +3,7 @@ import 'package:edna/debug/error_log.dart' show ErrorLog;
 import 'package:edna/edsm/edsm_account.dart' show EdsmAccount;
 import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
 import 'package:edna/inara/inara.dart' show Inara;
+import 'package:edna/l10n/dates.dart' show formatDateTime;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/network/protocol.dart' show FrontierAuthStatus;
 import 'package:edna/network/service_health.dart' show ServiceHealth;
@@ -65,11 +66,19 @@ List<Notice> currentNotices({final Notice? offline}) {
         text: tr('Error in E.D.N.A.'),
         detail: tr('See Info > Debug'),
       ),
-    if (offline == null && !session.isLoading && !session.isGameRunning)
+    // What the pages show then is what was known last: said here, once.
+    if (offline == null &&
+        !session.isLoading &&
+        (!session.isGameRunning || session.asOf != null))
       (
         level: NoticeLevel.warning,
-        text: tr('Elite Dangerous is not running'),
-        detail: null,
+        text: session.isGameRunning
+            ? tr('No commander in the game yet')
+            : tr('Elite Dangerous is not running'),
+        detail: switch (session.asOf) {
+          final at? => tr('As of {time}', {'time': formatDateTime(at)}),
+          null => null,
+        },
       ),
   ];
 }

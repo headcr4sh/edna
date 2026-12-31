@@ -11,14 +11,19 @@ import 'package:edna/status/session_storage.dart' show SessionStorage;
 /// Saves the state of the game to `galaxy.db` whenever it changes - what the
 /// journal says as well as `Status.json` -, on the instance which reads the
 /// journal. Changes which come together are written together.
+///
+/// After a start it gives the session what was saved last, for as long as the
+/// journal does not tell of any commander.
 class GameStateRecorder {
   GameStateRecorder({
     final SessionStorage? session,
     final Status? Function()? status,
     final VisitedSystems? store,
+    final void Function(Status status)? onStatus,
   }) : _session = session ?? SessionStorage(),
        _readStatus = status ?? _localStatus,
-       _store = store ?? VisitedSystems.instance;
+       _store = store ?? VisitedSystems.instance,
+       _restoreStatus = onStatus ?? PlayerJournal().restoreStatus;
 
   static final GameStateRecorder instance = GameStateRecorder();
 
@@ -33,16 +38,19 @@ class GameStateRecorder {
   final SessionStorage _session;
   final Status? Function() _readStatus;
   final VisitedSystems _store;
+  final void Function(Status status) _restoreStatus;
 
   final _status = StateBlock<Status?>(null, (v) => v?.toJson());
   late final _reported = ReportedBlocks()..watch('status', _status);
   Timer? _timer;
   bool _running = false;
+  bool _restored = false;
   Future<void>? _writing;
 
   void start() {
     stop();
     _running = true;
+    _restored = false;
     _session.addListener(_schedule);
     PlayerJournal().addListener(_schedule);
     _schedule();
@@ -59,7 +67,46 @@ class GameStateRecorder {
   }
 
   void _schedule() {
-    if (_running) _timer ??= Timer(delay, () => unawaited(save()));
+    if (!_running) return;
+    if (_session.isLoading) {
+      // Another journal: looked at anew once it is read.
+      _restored = false;
+    } else if (!_restored) {
+      unawaited(_restore());
+    }
+    _timer ??= Timer(delay, () => unawaited(save()));
+  }
+
+  /// Reads what was saved last, once the journal is read.
+  Future<void> _restore() async {
+    _restored = true;
+    if (_session.cmdr != null) return;
+    try {
+      final saved = await _store.gameState();
+      if (!_running || _session.cmdr != null) return;
+      _session.restore(saved);
+      if (saved['status'] case (
+        :final Map<Object?, Object?> json,
+        :final at,
+        revision: _,
+      )) {
+        _restoreStatus(
+          Status.fromJson({
+            ...json.cast<String, dynamic>(),
+            'timestamp': at.toIso8601String(),
+            'event': 'Status',
+          }),
+        );
+      }
+    } on Object catch (error, stack) {
+      app.log(
+        'The last state of the game cannot be read',
+        name: 'GameState',
+        level: 900,
+        error: error,
+        stackTrace: stack,
+      );
+    }
   }
 
   /// Saves what changed; again a little later if that fails.
@@ -78,9 +125,8 @@ class GameStateRecorder {
     final fid = _session.cmdr?.fid;
     if (_session.isLoading || fid == null || fid.isEmpty) return;
     final status = _readStatus();
-    // In the main menu and when it ends, the game writes a status without any
-    // flag: that is no news about the commander.
-    if (status != null && (status.flags != 0 || status.flags2 != 0)) {
+    // One which says nothing is no news about the commander.
+    if (status != null && status.isKnown) {
       _status.update(status);
     }
     final journal = _session.reported.changes;

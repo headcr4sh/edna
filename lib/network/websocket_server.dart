@@ -1071,8 +1071,10 @@ class WebsocketServer {
   /// The complete state of the game as this instance knows it right now.
   GameStateMessage currentGameState() {
     final session = SessionStorage();
-    final status = PlayerJournal().status;
     final running = gameRunning;
+    final status = running
+        ? PlayerJournal().status
+        : PlayerJournal().lastKnownStatus;
     return GameStateMessage(
       loading: session.isLoading,
       running: running,

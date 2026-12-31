@@ -1,13 +1,9 @@
 import 'dart:convert' show jsonDecode;
 
-import 'package:edna/data/reported_blocks.dart' show BlockChange;
+import 'package:edna/data/reported_blocks.dart' show BlockChange, SavedBlock;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show DatabaseExecutor, Transaction;
 import 'package:sqlite3/sqlite3.dart' show sqlite3;
-
-/// A block as it was saved: its JSON, when the game reported it, and how
-/// often it changed.
-typedef SavedBlock = ({Object? json, DateTime at, int revision});
 
 /// What the game reported until [at].
 typedef GameStateChanges = ({DateTime at, List<BlockChange> blocks});
@@ -50,15 +46,16 @@ abstract final class GameStateStore {
     return written;
   }
 
-  /// The blocks saved for the commander [fid], by name.
+  /// The blocks saved for the commander [fid], by name - without one, for the
+  /// commander who played last.
   static Future<Map<String, SavedBlock>> read(
     final DatabaseExecutor db,
-    final String fid,
+    final String? fid,
   ) async => {
     for (final row in await db.rawQuery(
       'SELECT block, json(json) AS json, at, revision FROM game_state '
-      'WHERE commander_id = (SELECT id FROM commander WHERE fid = ?)',
-      [fid],
+      'WHERE commander_id = (${fid == null ? 'SELECT commander_id FROM game_state ORDER BY at DESC LIMIT 1' : 'SELECT id FROM commander WHERE fid = ?'})',
+      [?fid],
     ))
       row['block']! as String: (
         json: jsonDecode(row['json']! as String),

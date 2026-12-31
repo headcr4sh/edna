@@ -15,6 +15,7 @@ import 'package:edna/colonisation/construction_store.dart';
 import 'package:edna/colonisation/plan_store.dart';
 import 'package:edna/data/edna_database.dart' show EdnaDatabase;
 import 'package:edna/data/edna_database_native.dart' show EdnaDatabaseNative;
+import 'package:edna/data/reported_blocks.dart' show SavedBlock;
 import 'package:edna/data/kept_json_file.dart';
 import 'package:edna/frontier/capi_model.dart' show CapiCarrier;
 import 'package:edna/fleet/fleet.dart' show OwnedShip;
@@ -986,8 +987,9 @@ class VisitedSystems {
     );
   }
 
-  /// The state of the game last saved for the commander [fid], by block.
-  Future<Map<String, SavedBlock>> gameState(final String fid) async {
+  /// The state of the game last saved for the commander [fid], by block;
+  /// without one, for the commander who played last.
+  Future<Map<String, SavedBlock>> gameState([final String? fid]) async {
     final db = await _database();
     return db == null ? const {} : GameStateStore.read(db, fid);
   }

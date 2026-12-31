@@ -115,6 +115,32 @@ class PlayerJournal with ChangeNotifier {
     return (_status?.model) ?? _unknownStatus;
   }
 
+  /// The status as the game last wrote it for a commander. In the main menu
+  /// and when it ends, the game writes one which says nothing: this is what
+  /// was known before, offline. Set by [restoreStatus] after a start.
+  Status get lastKnownStatus {
+    final now = status;
+    return _followsServer || now.isKnown
+        ? now
+        : _lastKnownStatus?.asOffline ?? now;
+  }
+
+  Status? _lastKnownStatus;
+
+  /// Takes the status saved when the game last ran, unless the game told of
+  /// a later one.
+  void restoreStatus(final Status saved) {
+    if (_lastKnownStatus != null || status.isKnown) return;
+    _lastKnownStatus = saved;
+    notifyListeners();
+  }
+
+  void _onLocalStatus() {
+    final now = _status?.model;
+    if (now != null && now.isKnown) _lastKnownStatus = now;
+    notifyListeners();
+  }
+
   static final Status _unknownStatus = Status(
     timestamp: DateTime.fromMillisecondsSinceEpoch(0),
     event: 'Status',
@@ -170,7 +196,8 @@ class PlayerJournal with ChangeNotifier {
     }
     if (_status != null) {
       // The journal moved: what the old directory said is not the status.
-      _status!.removeListener(notifyListeners);
+      _status!.removeListener(_onLocalStatus);
+      _lastKnownStatus = null;
       _status!.close();
       _status = null;
       _statusDir = null;
@@ -184,7 +211,7 @@ class PlayerJournal with ChangeNotifier {
       file: File(path.join(dir, 'Status.json')),
       decoder: Status.fromJson,
     );
-    _status!.addListener(notifyListeners);
+    _status!.addListener(_onLocalStatus);
     return true;
   }
 

@@ -17,7 +17,7 @@ import 'package:edna/l10n/tr.dart';
 ///
 /// Only clients have this page: they send the key presses to their server,
 /// see [EdnaActions.canTriggerFromUserInterface]. Without a running
-/// game it shows the controls, but neither states nor telemetry.
+/// game it shows the ship as it was last known, its controls disabled.
 class ShipControlsPage extends StatefulWidget {
   const ShipControlsPage({super.key});
 
@@ -89,7 +89,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
             _buildSystemStatusBanner(),
             const SizedBox(height: 16),
 
-            if (_running) ...[
+            if (_known) ...[
               // Mode Banner (Combat Mode vs Analysis Mode)
               _buildHudModeBanner(status),
               const SizedBox(height: 16),
@@ -107,6 +107,9 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
   }
 
   bool get _running => _sessionStorage.isGameRunning;
+
+  /// Whether there is a state of the ship to show.
+  bool get _known => _running || _playerJournal.status.isKnown;
 
   Widget _buildSystemStatusBanner() {
     final bannerColor = EdnaTheme.orange;
@@ -449,9 +452,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
     String? onText,
     String? offText,
   }) {
-    // What the status file says without a game is no state of the ship.
-    isActive = isActive && _running;
-    final state = !_running
+    final state = !_known
         ? '–'
         : isActive
         ? onText ?? tr('DEPLOYED')

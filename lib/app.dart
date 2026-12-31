@@ -155,11 +155,9 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   /// The last page of each section of the navigation, see [SectionMemory].
   final SectionMemory _sectionMemory = SectionMemory();
 
-  /// Where the player is: it names the vehicle section of the navigation.
-  /// Unknown while no game runs.
-  PlayerLocation get _location => _sessionStorage.isGameRunning
-      ? PlayerJournal().status.location
-      : PlayerLocation.unknown;
+  /// Where the player is, or was when the game last ran: it names the vehicle
+  /// section of the navigation.
+  PlayerLocation get _location => PlayerJournal().lastKnownStatus.location;
 
   /// The page shown instead of the pages which need the server while a client
   /// has no connection to it.
@@ -218,7 +216,9 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
       serverLinkState.value == ServerLinkState.connected;
 
   /// The pages showing the state of the game: the ship, an SRV and on foot.
-  /// Without a running game they stay as the last session left them.
+  /// A stopped game takes none of them away: they stay as the last session
+  /// left them, also after a restart, see `GameStateRecorder`. The header says
+  /// once of when that is, see `currentNotices`.
   static const _statusPages = {
     'ship_controls',
     'ship_status',
@@ -243,7 +243,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
 
   /// The page to show for [page]. Where the player is decides which of the
   /// location pages can be shown: on foot and in an SRV those pages, in a ship
-  /// - or while no game session tells where the player is - the ship pages.
+  /// - or while it was never told where the player is - the ship pages.
   String _effectivePage(final String page) {
     if (_followsServer && !_serverReachable && _serverPages.contains(page)) {
       return _linkSettled ? _connectionLostPage : _startingPage;

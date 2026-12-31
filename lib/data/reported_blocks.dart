@@ -6,6 +6,10 @@ typedef _Entry = ({StateBlock<Object?> block, Set<String> events, bool gated});
 /// [ReportedBlocks.reset] it was reported.
 typedef BlockChange = ({String name, String text, int revision, int epoch});
 
+/// A block as it was saved: its JSON, when the game reported it, and how
+/// often it changed.
+typedef SavedBlock = ({Object? json, DateTime at, int revision});
+
 /// Tells which blocks of the state of the game have something to save.
 ///
 /// At the start every block is empty, and stays so if the journal read does
@@ -43,6 +47,12 @@ class ReportedBlocks {
     _epoch++;
     _restated.clear();
     _seen.clear();
+    ignoreCurrent();
+  }
+
+  /// Whatever the blocks say now did not come from the journal: a state which
+  /// was read back, or is gone again. It is nothing to save.
+  void ignoreCurrent() {
     for (final MapEntry(:key, :value) in _blocks.entries) {
       _saved[key] = value.block.revision;
     }

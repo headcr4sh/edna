@@ -48,6 +48,10 @@ class StateSections {
     for (final section in _sections.values) section.name: ?section.produce(),
   };
 
+  /// Hands the block [name] what is known of it, see [StateSection.apply].
+  void apply(final String name, final Object? json) =>
+      _sections[name]?.apply(json);
+
   /// Hands every registered block its part of [sections] - `null` for the
   /// blocks which are missing, as the server knows nothing about them.
   void applyAll(final Map<String, Object?>? sections) {
