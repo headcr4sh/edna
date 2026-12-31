@@ -105,7 +105,8 @@ void main() {
     };
     // The cache of the answers is a file: it needs real time.
     Future<void> settle() async {
-      for (var i = 0; i < 10; i++) {
+      final list = find.text('1.  Shop: 16 Cygni');
+      for (var i = 0; i < 10 || (i < 200 && list.evaluate().isEmpty); i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 20)),
         );
