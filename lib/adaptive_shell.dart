@@ -3,7 +3,6 @@ import 'package:edna/hostile/hostile_alert.dart' show HostileAlert;
 import 'package:edna/feed/feed_toasts.dart';
 import 'package:edna/l10n/tr.dart' show tr;
 import 'package:edna/theme/hud_fx.dart';
-import 'package:edna/widgets/hud_navigation.dart' show HudStaggerScope;
 import 'package:edna/window/fullscreen.dart' show FullscreenKey;
 import 'package:edna/window/fullscreen_button.dart';
 import 'package:material_ui/material_ui.dart';
@@ -30,8 +29,8 @@ class AdaptiveShell extends StatefulWidget {
     this.pageKey,
   });
 
-  /// Identifies the page shown: when it changes, the new page comes up like
-  /// a hologram, see [HoloReveal].
+  /// Identifies the page shown: when it changes, the new page flickers into
+  /// view, see [HoloReveal].
   final Object? pageKey;
 
   final Widget title;
@@ -106,7 +105,7 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
                   elevation: 0,
                 ),
               ),
-              child: HudStaggerScope(enabled: false, child: navigation),
+              child: navigation,
             ),
           )
         : null;

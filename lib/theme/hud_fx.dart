@@ -41,6 +41,10 @@ abstract final class HudFx {
     Shadow(color: color.withValues(alpha: 0.35 * strength), blurRadius: 14),
   ];
 
+  /// How long a panel takes to come up. An estimate, like the steps of
+  /// [flicker]: nobody wrote down those of the game.
+  static const Duration revealTime = Duration(milliseconds: 520);
+
   /// How bright a hologram is while it comes up, for the progress [t] from 0
   /// to 1: it flickers a few times before it holds.
   static double flicker(final double t) {
@@ -266,13 +270,13 @@ class _AmbientHolo extends CustomPainter {
       old.accent != accent || old.clock != clock;
 }
 
-/// Brings [child] up like a hologram of the cockpit: it flickers a few times
-/// before it holds. Give it a new key to play it again, e.g. the id of the page.
+/// Brings [child] up as the game does with the panels of the cockpit, which
+/// flicker into view when the pilot turns to them. Give it a new key to play it again, e.g. the id of the page.
 class HoloReveal extends StatefulWidget {
   const HoloReveal({
     super.key,
     required this.child,
-    this.duration = const Duration(milliseconds: 520),
+    this.duration = HudFx.revealTime,
   });
 
   final Widget child;
@@ -325,11 +329,9 @@ class _HoloRevealState extends State<HoloReveal>
   );
 }
 
-/// The transition of pages pushed over others, such as the preferences: the
-/// way the panels of the cockpit deploy. The page below dims away while a lit
-/// line draws out from the middle of the screen; the line opens up into the
-/// new page, its edges glowing, and the content comes up behind them. Going
-/// back plays it backwards, and the page below comes up again.
+/// The transition of pages pushed over others, such as the preferences: like
+/// any other panel, see [HoloReveal], the new page flickers into view while
+/// the one below is gone at once. Going back, the page below does.
 class HudPageTransitionsBuilder extends PageTransitionsBuilder {
   const HudPageTransitionsBuilder();
 
@@ -337,7 +339,7 @@ class HudPageTransitionsBuilder extends PageTransitionsBuilder {
   /// old one. Asked for when a page is pushed or popped.
   @override
   Duration get transitionDuration =>
-      HudFx.still ? Duration.zero : const Duration(milliseconds: 520);
+      HudFx.still ? Duration.zero : HudFx.revealTime;
 
   @override
   Widget buildTransitions<T>(
@@ -347,181 +349,28 @@ class HudPageTransitionsBuilder extends PageTransitionsBuilder {
     final Animation<double> secondaryAnimation,
     final Widget child,
   ) {
-    if (!HudFx.animate(context)) {
-      return _Cut(
-        animation: animation,
-        secondaryAnimation: secondaryAnimation,
-        child: child,
-      );
-    }
-    return _PanelDeploy(
-      animation: animation,
-      secondaryAnimation: secondaryAnimation,
-      child: child,
-    );
-  }
-}
-
-/// No transition: the page leaving and the page covered are hidden at once,
-/// rather than drawn over each other until the transition's time is up (it
-/// still takes time when only the system asks for less motion).
-class _Cut extends StatelessWidget {
-  const _Cut({
-    required this.animation,
-    required this.secondaryAnimation,
-    required this.child,
-  });
-
-  final Animation<double> animation;
-  final Animation<double> secondaryAnimation;
-  final Widget child;
-
-  @override
-  Widget build(final BuildContext context) => AnimatedBuilder(
-    animation: Listenable.merge([animation, secondaryAnimation]),
-    child: child,
-    builder: (final context, final child) => Offstage(
-      offstage:
-          animation.status == AnimationStatus.reverse ||
-          secondaryAnimation.status == AnimationStatus.forward ||
-          secondaryAnimation.status == AnimationStatus.completed,
-      child: child,
-    ),
-  );
-}
-
-class _PanelDeploy extends StatelessWidget {
-  const _PanelDeploy({
-    required this.animation,
-    required this.secondaryAnimation,
-    required this.child,
-  });
-
-  final Animation<double> animation;
-  final Animation<double> secondaryAnimation;
-  final Widget child;
-
-  /// The line draws out ...
-  static const _line = Interval(0, 0.35, curve: Curves.easeOutCubic);
-
-  /// ... opens up into the page ...
-  static const _open = Interval(0.3, 0.75, curve: Curves.easeInOutCubic);
-
-  /// ... and the content comes up.
-  static const _content = Interval(0.55, 1, curve: Curves.easeOut);
-
-  /// A page covered by another dims away before the line appears.
-  static const _covered = Interval(0, 0.3, curve: Curves.easeIn);
-
-  @override
-  Widget build(final BuildContext context) {
-    final accent = Theme.of(context).colorScheme.primary;
+    final flicker = HudFx.animate(context);
     return AnimatedBuilder(
       animation: Listenable.merge([animation, secondaryAnimation]),
       child: child,
-      builder: (final context, final child) {
-        final t = animation.value;
-        final covered = _covered.transform(secondaryAnimation.value);
-        Widget page = child!;
-        if (t < 1) {
-          final line = _line.transform(t);
-          final open = _open.transform(t);
-          final content = _content.transform(t);
-          page = Stack(
-            fit: StackFit.passthrough,
-            children: [
-              ClipRect(
-                clipper: _MiddleBand(open),
-                child: Opacity(opacity: content, child: page),
-              ),
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: CustomPaint(
-                    painter: _DeployLines(accent, line, open, 1 - content),
-                  ),
-                ),
-              ),
-            ],
-          );
-        }
-        if (covered > 0) {
-          page = Opacity(opacity: 1 - covered, child: page);
-        }
-        return page;
-      },
+      // The page leaving and the page covered are hidden at once, rather than
+      // drawn over each other until the time of the transition is up.
+      builder: (final context, final child) => Offstage(
+        offstage:
+            animation.status == AnimationStatus.reverse ||
+            secondaryAnimation.status == AnimationStatus.forward ||
+            secondaryAnimation.status == AnimationStatus.completed,
+        child: Opacity(
+          opacity: flicker
+              ? HudFx.flicker(
+                  math.min(animation.value, 1 - secondaryAnimation.value),
+                ).clamp(0, 1)
+              : 1,
+          child: child,
+        ),
+      ),
     );
   }
-}
-
-/// The band around the middle of the screen, [fraction] of its height high.
-class _MiddleBand extends CustomClipper<Rect> {
-  const _MiddleBand(this.fraction);
-
-  final double fraction;
-
-  @override
-  Rect getClip(final Size size) => Rect.fromCenter(
-    center: size.center(Offset.zero),
-    width: size.width,
-    height: size.height * fraction,
-  );
-
-  @override
-  bool shouldReclip(final _MiddleBand old) => old.fraction != fraction;
-}
-
-/// The lit edges of a deploying panel: one line drawing out from the middle,
-/// then two moving apart to the top and the bottom, fading as the content
-/// comes up.
-class _DeployLines extends CustomPainter {
-  const _DeployLines(this.accent, this.line, this.open, this.strength);
-
-  final Color accent;
-  final double line;
-  final double open;
-  final double strength;
-
-  @override
-  void paint(final Canvas canvas, final Size size) {
-    if (strength <= 0 || line <= 0) return;
-    final mid = size.height / 2;
-    final half = size.width * line / 2;
-    final cx = size.width / 2;
-    final glow = Paint()
-      ..color = accent.withValues(alpha: 0.7 * strength)
-      ..strokeWidth = 4
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5);
-    final core = Paint()
-      ..color = Color.lerp(
-        accent,
-        Colors.white,
-        0.45,
-      )!.withValues(alpha: strength)
-      ..strokeWidth = 1.5;
-    final gap = size.height * open / 2;
-    for (final y in {mid - gap, mid + gap}) {
-      final a = Offset(cx - half, y);
-      final b = Offset(cx + half, y);
-      canvas
-        ..drawLine(a, b, glow)
-        ..drawLine(a, b, core);
-    }
-    // While the panel opens, its inside is lit faintly.
-    if (open > 0) {
-      final band = Rect.fromLTRB(0, mid - gap, size.width, mid + gap);
-      canvas.drawRect(
-        band,
-        Paint()..color = accent.withValues(alpha: 0.06 * strength),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(final _DeployLines old) =>
-      old.line != line ||
-      old.open != open ||
-      old.strength != strength ||
-      old.accent != accent;
 }
 
 /// The app bar of the cockpit: [child] with a band of the HUD colour fading

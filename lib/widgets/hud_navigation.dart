@@ -76,7 +76,6 @@ class HudNavTile extends StatefulWidget {
     required this.selected,
     required this.onTap,
     this.alert = false,
-    this.index = 0,
   });
 
   final IconData icon;
@@ -87,9 +86,6 @@ class HudNavTile extends StatefulWidget {
 
   /// Drawn in the colour of danger, e.g. the emergency services.
   final bool alert;
-
-  /// Where the entry is in its list: the entries come up one after another.
-  final int index;
 
   @override
   State<HudNavTile> createState() => _HudNavTileState();
@@ -136,173 +132,86 @@ class _HudNavTileState extends State<HudNavTile> {
         ? EdnaTheme.label
         : fg;
     const duration = Duration(milliseconds: 160);
-    return HudStaggerIn(
-      index: widget.index,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-        child: Semantics(
-          selected: selected,
-          enabled: enabled,
-          button: true,
-          child: InkWell(
-            onTap: widget.onTap,
-            onHover: (final h) => setState(() => _hover = h),
-            onFocusChange: (final f) => setState(() => _focused = f),
-            hoverColor: Colors.transparent,
-            highlightColor: accent.withValues(alpha: 0.2),
-            focusColor: Colors.transparent,
-            customBorder: const HudBorder(),
-            child: AnimatedContainer(
-              duration: duration,
-              curve: Curves.easeOut,
-              padding: const EdgeInsets.fromLTRB(14, 9, 12, 9),
-              decoration: ShapeDecoration(
-                shape: const HudBorder(),
-                color: selected
-                    ? accent
-                    : accent.withValues(alpha: lit ? 0.22 : 0.06),
-                shadows: selected
-                    ? HudFx.bloom(accent, strength: 0.6)
-                    : const [],
-              ),
-              child: Row(
-                children: [
-                  Icon(widget.icon, size: 22, color: fg),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        AnimatedDefaultTextStyle(
-                          duration: duration,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+      child: Semantics(
+        selected: selected,
+        enabled: enabled,
+        button: true,
+        child: InkWell(
+          onTap: widget.onTap,
+          onHover: (final h) => setState(() => _hover = h),
+          onFocusChange: (final f) => setState(() => _focused = f),
+          hoverColor: Colors.transparent,
+          highlightColor: accent.withValues(alpha: 0.2),
+          focusColor: Colors.transparent,
+          customBorder: const HudBorder(),
+          child: AnimatedContainer(
+            duration: duration,
+            curve: Curves.easeOut,
+            padding: const EdgeInsets.fromLTRB(14, 9, 12, 9),
+            decoration: ShapeDecoration(
+              shape: const HudBorder(),
+              color: selected
+                  ? accent
+                  : accent.withValues(alpha: lit ? 0.22 : 0.06),
+              shadows: selected ? HudFx.bloom(accent, strength: 0.6) : const [],
+            ),
+            child: Row(
+              children: [
+                Icon(widget.icon, size: 22, color: fg),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AnimatedDefaultTextStyle(
+                        duration: duration,
+                        style: TextStyle(
+                          fontFamily: EdnaTheme.fontFamily,
+                          fontSize: EdnaTheme.fontLarge,
+                          letterSpacing: 1,
+                          color: fg,
+                        ),
+                        child: Text(
+                          widget.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (widget.subtitle case final subtitle?)
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontFamily: EdnaTheme.fontFamily,
-                            fontSize: EdnaTheme.fontLarge,
-                            letterSpacing: 1,
-                            color: fg,
-                          ),
-                          child: Text(
-                            widget.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            fontSize: EdnaTheme.fontSmall,
+                            letterSpacing: 0.3,
+                            color: sub,
                           ),
                         ),
-                        if (widget.subtitle case final subtitle?)
-                          Text(
-                            subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: EdnaTheme.fontFamily,
-                              fontSize: EdnaTheme.fontSmall,
-                              letterSpacing: 0.3,
-                              color: sub,
-                            ),
-                          ),
-                      ],
-                    ),
+                    ],
                   ),
-                  // The chevron of the chosen entry, pointing at the page.
-                  AnimatedOpacity(
-                    duration: duration,
-                    opacity: selected ? 1 : 0,
-                    child: const Icon(
-                      Icons.chevron_right,
-                      size: 18,
-                      color: Colors.black,
-                    ),
+                ),
+                // The chevron of the chosen entry, pointing at the page.
+                AnimatedOpacity(
+                  duration: duration,
+                  opacity: selected ? 1 : 0,
+                  child: const Icon(
+                    Icons.chevron_right,
+                    size: 18,
+                    color: Colors.black,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
       ),
     );
   }
-}
-
-/// Whether the [HudStaggerIn]s below play: they do in a drawer, which comes
-/// and goes, but not in a navigation which is always there - it would play
-/// again on every change of page.
-class HudStaggerScope extends InheritedWidget {
-  const HudStaggerScope({
-    super.key,
-    required this.enabled,
-    required super.child,
-  });
-
-  final bool enabled;
-
-  static bool enabledFor(final BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<HudStaggerScope>()?.enabled ??
-      true;
-
-  @override
-  bool updateShouldNotify(final HudStaggerScope old) => old.enabled != enabled;
-}
-
-/// Lets [child] come up after those before it: it slides in from the left
-/// and flickers on, [index] steps late. Not below a [HudStaggerScope] which
-/// is not enabled.
-class HudStaggerIn extends StatefulWidget {
-  const HudStaggerIn({super.key, required this.index, required this.child});
-
-  final int index;
-  final Widget child;
-
-  @override
-  State<HudStaggerIn> createState() => _HudStaggerInState();
-}
-
-class _HudStaggerInState extends State<HudStaggerIn>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: Duration(milliseconds: 320 + 45 * widget.index),
-  );
-  bool _started = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-    if (HudFx.animate(context) && HudStaggerScope.enabledFor(context)) {
-      _controller.forward();
-    } else {
-      _controller.value = 1;
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  // The child keeps its state when the animation ends, see `HoloReveal`.
-  final GlobalKey _childKey = GlobalKey();
-
-  @override
-  Widget build(final BuildContext context) => AnimatedBuilder(
-    animation: _controller,
-    child: KeyedSubtree(key: _childKey, child: widget.child),
-    builder: (final context, final child) {
-      final total = _controller.duration!.inMilliseconds;
-      final delay = 45 * widget.index / total;
-      final t = ((_controller.value - delay) / (1 - delay)).clamp(0.0, 1.0);
-      if (t >= 1) return child!;
-      return Opacity(
-        opacity: HudFx.flicker(t).clamp(0, 1),
-        child: Transform.translate(
-          offset: Offset(-16 * (1 - Curves.easeOutCubic.transform(t)), 0),
-          child: child,
-        ),
-      );
-    },
-  );
 }
 
 /// A destination of the [HudTabBar].

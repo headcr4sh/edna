@@ -222,10 +222,9 @@ class EdnaSectionNavigation extends StatelessWidget {
     return HudNavigationPanel(
       children: [
         header,
-        for (final (i, section) in NavSection.values.indexed)
+        for (final section in NavSection.values)
           HudNavTile(
             key: ValueKey('nav-section-${section.name}'),
-            index: i,
             selected:
                 section == current &&
                 (hasCarrier || section != NavSection.carrier),
