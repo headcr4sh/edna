@@ -7,7 +7,7 @@ import 'dart:convert' show jsonEncode;
 /// they travel: so a model needs no `==` over all its fields, which would
 /// miss the next one added. The JSON is made once per [update], and kept for
 /// those who pass it on.
-final class StateBlock<T> {
+base class StateBlock<T> {
   StateBlock(this._value, this._toJson);
 
   final Object? Function(T value) _toJson;
