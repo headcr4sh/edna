@@ -1,0 +1,36 @@
+{
+    "$schema": "https://json.schemastore.org/tsconfig",
+    "compileOnSave": true,
+    "compilerOptions": {
+        "allowImportingTsExtensions": true,
+        "declaration": true,
+        "forceConsistentCasingInFileNames": true,
+        "jsx": "react-jsx",
+        "jsxImportSource": "@kayahr/harmless",
+        "lib": [
+            "DOM",
+            "ES2022",
+            "ES2024.Promise",
+            "ESNext.Disposable"
+        ],
+        "module": "node20",
+        "newLine": "lf",
+        "noEmitOnError": false,
+        "noFallthroughCasesInSwitch": true,
+        "noImplicitAny": true,
+        "noImplicitOverride": true,
+        "noImplicitReturns": true,
+        "noImplicitThis": true,
+        "noUnusedLocals": true,
+        "noUnusedParameters": false,
+        "outDir": "lib",
+        "preserveSymlinks": true,
+        "rewriteRelativeImportExtensions": true,
+        "rootDir": "src",
+        "skipLibCheck": true,
+        "sourceMap": true,
+        "strict": true,
+        "target": "es2022",
+        "types": [ "node" ]
+    }
+}

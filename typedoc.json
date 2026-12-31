@@ -1,0 +1,21 @@
+{
+    "$schema": "https://typedoc.org/schema.json",
+    "entryPoints": [
+        "src/main/index.ts"
+    ],
+    "basePath": "src/main",
+    "entryPointStrategy": "resolve",
+    "out": "lib/apidoc",
+    "excludePrivate": true,
+    "excludeExternals": true,
+    "externalPattern": [ "**/node_modules/**", "**/src/main/ed-journal/**" ],
+    "excludeInternal": true,
+    "treatWarningsAsErrors": true,
+    "intentionallyNotExported": [ "JournalReader", "JournalReaderOptions", "JournalPosition", "JournalProgress" ],
+    "validation": true,
+    "plugin": [
+        "@kayahr/typedoc/github-theme",
+        "@kayahr/typedoc/mdn-links"
+    ],
+    "gitRevision": "main"
+}

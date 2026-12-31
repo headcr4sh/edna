@@ -1,0 +1,91 @@
+<?xml version="1.0"?>
+<!-- SPDX-FileCopyrightText: 2026 Klaus Reimer <k@ailis.de> -->
+<!-- SPDX-License-Identifier: MIT -->
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="510" viewBox="0 0 720 510">
+ <defs>
+  <radialGradient id="sun">
+   <stop stop-color="#fffaca"/>
+   <stop offset=".08" stop-color="#ffce6b"/>
+   <stop offset=".3" stop-color="#fe7600" stop-opacity=".5"/>
+   <stop offset="1" stop-color="#fd6200" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="sky">
+   <stop offset=".42" stop-color="#f85c04" stop-opacity=".08"/>
+   <stop offset=".6" stop-color="#ff7606" stop-opacity=".24"/>
+   <stop offset=".71" stop-color="#fb5700" stop-opacity=".08"/>
+   <stop offset="1" stop-color="#fb5700" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="surface" cx=".8" cy=".77" r=".92">
+   <stop stop-color="#070b0f"/>
+   <stop offset=".62" stop-color="#170f0b"/>
+   <stop offset=".83" stop-color="#43230e"/>
+   <stop offset=".955" stop-color="#c4641d"/>
+   <stop offset="1" stop-color="#ffbf5b"/>
+  </radialGradient>
+  <linearGradient id="rim" x1="0" x2=".85" y1=".15" y2=".84">
+   <stop stop-color="#fff6ad"/>
+   <stop offset=".26" stop-color="#ff8f26"/>
+   <stop offset=".75" stop-color="#d56615" stop-opacity=".4"/>
+   <stop offset="1" stop-color="#eb7100" stop-opacity=".08"/>
+  </linearGradient>
+  <pattern id="grid" width="44" height="44" patternUnits="userSpaceOnUse">
+   <path d="M44 0H0V44" fill="none" stroke="#fd9c40" stroke-opacity=".16"/>
+  </pattern>
+  <pattern id="dots" width="4" height="4" patternUnits="userSpaceOnUse">
+   <circle cx="2" cy="2" r="1" fill="#ffb557"/>
+  </pattern>
+  <filter id="terrain" x="0" y="0" width="100%" height="100%">
+   <feTurbulence type="fractalNoise" baseFrequency=".019 .026" numOctaves="5" seed="38"/>
+   <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 .45  0 0 0 0 .05  0 9 0 0 -4.55"/>
+  </filter>
+  <mask id="land"><path fill="white" filter="url(#terrain)" d="M-166-166H166V166H-166Z"/></mask>
+  <clipPath id="disc"><circle r="160"/></clipPath>
+  <g id="cross" fill="none" stroke="#ffa046"><path d="M-6 0H6M0-6V6"/></g>
+  <g id="beacon">
+   <circle r="43" fill="url(#sun)" opacity=".8"/>
+   <circle r="11" fill="none" stroke="#ff9d35" stroke-width="1.3"/>
+   <circle r="5" fill="#ffe5aa"/>
+  </g>
+ </defs>
+ <rect width="720" height="510" fill="url(#grid)" opacity=".5"/>
+ <g transform="translate(417 255)">
+  <circle r="269" fill="url(#sky)"/>
+  <g fill="none" stroke="#eb8438">
+   <circle r="295" opacity=".27"/>
+   <circle r="217" stroke-dasharray="2 6" opacity=".6"/>
+   <circle r="207" opacity=".36"/>
+   <circle r="197" stroke-width="6" stroke-dasharray="1 9.313" opacity=".62"/>
+   <circle r="183" stroke-width="2" stroke-dasharray="80 35 4 25 139 480 158 130" opacity=".62"/>
+   <path d="M-390 0H320M0-300V300" opacity=".23"/>
+   <path d="M-229-171v-28h28m402 0h28v28m0 342v28h-28m-402 0h-28v-28" stroke-width="1.5" opacity=".74"/>
+   <ellipse rx="306" ry="78" transform="rotate(-20)" opacity=".6"/>
+   <ellipse rx="275" ry="65" transform="rotate(-20)" stroke-dasharray="5 6" opacity=".4"/>
+   <ellipse rx="246" ry="83" transform="rotate(58)" opacity=".5"/>
+  </g>
+  <use href="#cross" x="-208"/><use href="#cross" y="-207"/><use href="#cross" x="208"/><use href="#cross" y="207"/>
+  <circle r="160" fill="url(#surface)"/>
+  <g transform="rotate(-20)" clip-path="url(#disc)">
+   <circle r="160" fill="url(#dots)" mask="url(#land)" opacity=".69"/>
+   <g fill="none" stroke="url(#rim)" opacity=".56" stroke-width="1.05">
+    <ellipse rx="152" ry="160"/><ellipse rx="129" ry="160"/><ellipse rx="94" ry="160"/><ellipse rx="49" ry="160"/>
+    <path d="M0-160V160M-160 0H160M-152-50Q0-12 152-50M-152 50Q0 88 152 50
+     M-129-95Q0-57 129-95M-129 95Q0 133 129 95M-95-130Q0-104 95-130M-95 130Q0 156 95 130"/>
+   </g>
+  </g>
+  <circle r="160" fill="none" stroke="url(#rim)" stroke-width="2.4"/>
+  <g fill="none" stroke-linecap="round">
+   <path d="M246 0a246 83 0 0 1-492 0" transform="rotate(58)" stroke="#ff9027" stroke-width="1.2" opacity=".8"/>
+   <g transform="rotate(-20)">
+    <path d="M306 0a306 78 0 0 1-612 0" stroke="#ff6900" stroke-opacity=".19" stroke-width="8"/>
+    <path d="M306 0a306 78 0 0 1-612 0" stroke="#ffab46" stroke-width="2"/>
+    <path d="M275 0a275 65 0 0 1-550 0" stroke="#ff973e" stroke-dasharray="5 6" opacity=".75"/>
+    <path d="M-360 0H360" stroke="#e3782d" stroke-dasharray="1 7" opacity=".4"/>
+   </g>
+  </g>
+  <use href="#beacon" x="174" y="6"/>
+  <use href="#beacon" transform="translate(-207 131) scale(.72)"/>
+  <use href="#beacon" transform="translate(72 -194) scale(.63)"/>
+  <circle cx="-108" cy="-118" r="58" fill="url(#sun)"/>
+  <path d="M-232-118H16M-108-144v52" stroke="url(#rim)" stroke-width="1.5" opacity=".65"/>
+ </g>
+</svg>

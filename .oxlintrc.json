@@ -1,0 +1,26 @@
+{
+    "$schema": "node_modules/oxlint/configuration_schema.json",
+    "extends": [
+        "node_modules/@kayahr/oxlint-config/.oxlintrc.json"
+    ],
+    "env": {
+        "node": true
+    },
+    "settings": {
+        "jsdoc": {
+            "tagNamePreference": { "asType": "asType" }
+        }
+    },
+    "overrides": [
+        {
+            "files": [ "src/main/ed-journal/JournalReader.ts" ],
+            "rules": {
+                "no-duplicate-imports": [ "error", { "allowSeparateTypeImports": true } ]
+            }
+        },
+        {
+            "files": [ "src/main/client/**/*.ts", "src/main/client/**/*.tsx" ],
+            "env": { "browser": true }
+        }
+    ]
+}

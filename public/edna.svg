@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The logo of E.D.N.A.: an orrery in a diamond. Drawn by lib/widgets/edna_logo.dart
+     as well, which animates it; keep both alike. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<title>E.D.N.A. Logo</title>
+<defs>
+ <radialGradient id="core"><stop offset="0" stop-color="#FFDB66"/><stop offset="1" stop-color="#FDB52A"/></radialGradient>
+ <filter id="glow" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="9"/></filter>
+</defs>
+<path d="M512 60 964 512 512 964 60 512Z" fill="none" stroke="#FE6400" stroke-width="30" stroke-miterlimit="4"/>
+<g fill="none" stroke="#FE6400" stroke-width="5.5">
+ <ellipse cx="512" cy="518" rx="282" ry="166" transform="rotate(-15.5 512 518)"/>
+ <ellipse cx="512" cy="515" rx="209" ry="121" transform="rotate(-15.5 512 515)"/>
+ <ellipse cx="512" cy="513" rx="139" ry="81" transform="rotate(-15.5 512 513)"/>
+</g>
+<circle cx="512.0" cy="512.0" r="64.5" fill="#FE6400" opacity="0.75" filter="url(#glow)"/>
+<circle cx="512.0" cy="512.0" r="43" fill="#FE6400"/>
+<circle cx="512.0" cy="512.0" r="36.1" fill="url(#core)"/>
+<circle cx="663.7" cy="349.3" r="36.0" fill="#FE6400" opacity="0.75" filter="url(#glow)"/>
+<circle cx="663.7" cy="349.3" r="24" fill="#FE6400"/>
+<circle cx="663.7" cy="349.3" r="19.5" fill="url(#core)"/>
+<circle cx="328.9" cy="602.5" r="35.2" fill="#FE6400" opacity="0.75" filter="url(#glow)"/>
+<circle cx="328.9" cy="602.5" r="23.5" fill="#FE6400"/>
+<circle cx="328.9" cy="602.5" r="19.0" fill="url(#core)"/>
+<circle cx="384.3" cy="507.8" r="20.2" fill="#FE6400" opacity="0.75" filter="url(#glow)"/>
+<circle cx="384.3" cy="507.8" r="13.5" fill="#FE6400"/>
+<circle cx="384.3" cy="507.8" r="9.0" fill="url(#core)"/>
+<circle cx="628.8" cy="534.4" r="27.0" fill="#FE6400" opacity="0.75" filter="url(#glow)"/>
+<circle cx="628.8" cy="534.4" r="18" fill="#FE6400"/>
+<circle cx="628.8" cy="534.4" r="13.5" fill="url(#core)"/>
+</svg>

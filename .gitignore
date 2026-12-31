@@ -1,0 +1,6 @@
+/lib
+/node_modules
+/*.tgz
+/.codex
+/data/
+/importmap.json
