@@ -11,6 +11,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show OpenDatabaseOptions, databaseFactoryFfi, sqfliteFfiInit;
 
 import 'catalogue_fixture.dart';
+import 'live_journal.dart';
 
 String _jump(
   final String time,
@@ -334,7 +335,10 @@ void main() {
         '${_scan(1)}',
         mode: FileMode.append,
       );
-      expect(await visited.importJournals(journal, activeFile: file.path), 0);
+      expect(
+        await visited.importJournals(journal, live: () => readTo(file)),
+        0,
+      );
       await visited.close();
       log('$base.02.log').writeAsStringSync(
         '{"event":"Fileheader","part":2}\n'
@@ -1027,10 +1031,16 @@ void main() {
       log(
         'Journal.2026-12-01T110000.01.log',
       ).writeAsStringSync(_scan(5) + _scan(6, address: sol));
-      expect(await visited.importJournals(journal, activeFile: file.path), 0);
+      expect(
+        await visited.importJournals(journal, live: () => readTo(file)),
+        0,
+      );
       expect((await visited.scans(sol, 'F1')).bodies.single.id, 2);
       final next = log('Journal.2026-12-01T110000.01.log');
-      expect(await visited.importJournals(journal, activeFile: next.path), 0);
+      expect(
+        await visited.importJournals(journal, live: () => readTo(next)),
+        0,
+      );
       expect(await visited.importJournals(journal), 0);
       expect(changes, [
         {remote},

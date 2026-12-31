@@ -15,6 +15,8 @@ import 'package:edna/system_map/system_station.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'live_journal.dart';
+
 const _kuang = 2869708727649;
 const _other = 1000000000;
 
@@ -681,7 +683,7 @@ void main() {
     await visited.close();
     visited = VisitedSystems(file: () => File('${dir.path}/galaxy.db'));
     file.writeAsStringSync(exit(8), mode: FileMode.append);
-    await visited.importJournals(journal, activeFile: file.path);
+    await visited.importJournals(journal, live: () => readTo(file));
     final stations = (await visited.scans(_kuang, null)).stations;
     expect(
       {for (final s in stations) s.name: (s.stationType, s.parentId)},

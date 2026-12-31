@@ -1,4 +1,6 @@
 import 'package:edna/data/state_block.dart' show StateBlock;
+import 'package:edna/player_journal/event_record/player_journal_event_record.dart'
+    show JournalPosition;
 
 typedef _Entry = ({StateBlock<Object?> block, Set<String> events, bool gated});
 
@@ -9,6 +11,32 @@ typedef BlockChange = ({String name, String text, int revision, int epoch});
 /// A block as it was saved: its JSON, when the game reported it, and how
 /// often it changed.
 typedef SavedBlock = ({Object? json, DateTime at, int revision});
+
+/// What the session knows from the journal up to [position], and has not saved
+/// yet: the importer reads just as far, and saves both in one transaction, see
+/// `VisitedSystems.importJournals`.
+final class JournalState {
+  const JournalState({
+    this.position,
+    this.fid,
+    this.at,
+    this.changes = const [],
+    this.onSaved,
+  });
+
+  /// `null` if the journal does not come from files.
+  final JournalPosition? position;
+
+  /// The commander whose state it is.
+  final String? fid;
+
+  /// When the last event was written.
+  final DateTime? at;
+  final List<BlockChange> changes;
+  final void Function(BlockChange change)? onSaved;
+
+  bool get isSaved => fid == null || at == null || changes.isEmpty;
+}
 
 /// Tells which blocks of the state of the game have something to save.
 ///

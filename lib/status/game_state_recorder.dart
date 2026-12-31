@@ -1,4 +1,5 @@
 import 'dart:async' show Timer, unawaited;
+import 'dart:io' show File;
 
 import 'package:edna/data/reported_blocks.dart';
 import 'package:edna/data/state_block.dart' show StateBlock;
@@ -10,7 +11,8 @@ import 'package:edna/status/session_storage.dart' show SessionStorage;
 
 /// Saves the state of the game to `galaxy.db` whenever it changes - what the
 /// journal says as well as `Status.json` -, on the instance which reads the
-/// journal. Changes which come together are written together.
+/// journal. Changes which come together are written together, those of the
+/// journal along with how far it is read, see [VisitedSystems.importJournals].
 ///
 /// After a start it gives the session what was saved last, for as long as the
 /// journal does not tell of any commander.
@@ -129,16 +131,18 @@ class GameStateRecorder {
     if (status != null && status.isKnown) {
       _status.update(status);
     }
-    final journal = _session.reported.changes;
+    final journal = _session.journalState;
     final telemetry = _reported.changes;
-    final at = _session.reportedAt;
-    if (journal.isEmpty && telemetry.isEmpty) return;
+    if (journal == null) return;
+    final position = journal.position;
     try {
-      await _store.saveGameState(fid, [
-        if (at != null) (at: at, blocks: journal),
-        if (_status.value case final status?)
+      final changes = [
+        if (position == null && !journal.isSaved)
+          (at: journal.at!, blocks: journal.changes),
+        if (_status.value case final status? when telemetry.isNotEmpty)
           (at: status.timestamp, blocks: telemetry),
-      ]);
+      ];
+      if (changes.isNotEmpty) await _store.saveGameState(fid, changes);
     } on Object catch (error, stack) {
       app.log(
         'The state of the game cannot be saved',
@@ -149,7 +153,14 @@ class GameStateRecorder {
       );
       return;
     }
-    if (at != null) journal.forEach(_session.reported.saved);
     telemetry.forEach(_reported.saved);
+    if (position == null) {
+      if (!journal.isSaved) journal.changes.forEach(_session.reported.saved);
+    } else if (!journal.isSaved) {
+      await _store.importJournals(
+        File(position.path).parent,
+        live: () => _running ? _session.journalState : null,
+      );
+    }
   }
 }

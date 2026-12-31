@@ -7,7 +7,8 @@ import 'package:edna/app_mode.dart' show EdnaAppMode;
 import 'package:edna/carrier/fleet_carrier_snapshot.dart';
 import 'package:edna/debug/app_log.dart' as app;
 import 'package:edna/data/remote_data.dart' show RemoteData;
-import 'package:edna/data/reported_blocks.dart' show ReportedBlocks, SavedBlock;
+import 'package:edna/data/reported_blocks.dart'
+    show JournalState, ReportedBlocks, SavedBlock;
 import 'package:edna/data/state_block.dart' show StateBlock;
 import 'package:edna/network/protocol.dart'
     show
@@ -129,9 +130,6 @@ class SessionStorage with ChangeNotifier {
   PlayerJournalFSDJumpEventRecord? fsdJump;
   StreamSubscription<PlayerJournalEventRecord>? _subscription;
   PlayerJournalEventRecordSource? _journalSource;
-
-  /// The file the live reader follows, if it is reading a local journal.
-  String? get activeJournalFile => _journalSource?.activeFile;
 
   final _hyperspace = HyperspaceTracker();
 
@@ -1944,6 +1942,7 @@ class SessionStorage with ChangeNotifier {
     _anyEvent = false;
     reported.reset();
     _reportedAt = null;
+    _position = null;
     _restoredAt = null;
     _replayMarked = source is LocalPlayerJournalEventRecordSource;
     _deferred.clear();
@@ -1963,7 +1962,13 @@ class SessionStorage with ChangeNotifier {
 
     PlayerJournal().removeListener(_onStatus);
     PlayerJournal().addListener(_onStatus);
-    final events = source.commanderEvents(onSkippedReplayEnd: _finishLoading);
+    final events = source.commanderEvents(
+      onSkipped: (record) {
+        _position = record.position;
+        // The final line of a replay can itself be a remote Location.
+        if (record.endsReplay) _finishLoading();
+      },
+    );
     _subscription = events.listen(
       _onEvent,
       onError: (error) {
@@ -2125,6 +2130,7 @@ class SessionStorage with ChangeNotifier {
   /// unexpected shape must not stop the session: whatever it breaks is
   /// reported once per event name, and the next event is taken as usual.
   void _onEvent(final PlayerJournalEventRecord event) {
+    _position = event.position;
     try {
       _applyEvent(event);
     } on Object catch (error, stack) {
@@ -2648,8 +2654,25 @@ class SessionStorage with ChangeNotifier {
   final ReportedBlocks reported = ReportedBlocks();
 
   /// When the last event was written.
-  DateTime? get reportedAt => _reportedAt;
   DateTime? _reportedAt;
+
+  /// Where the last event taken - or left out, see `commanderEvents` - ends.
+  JournalPosition? _position;
+
+  /// What is to be saved with the position in the journal; `null` while that
+  /// is still caught up on.
+  JournalState? get journalState => _isLoading
+      ? null
+      : JournalState(
+          position: _position,
+          fid: switch (cmdr?.fid) {
+            final fid? when fid.isNotEmpty => fid,
+            _ => null,
+          },
+          at: _reportedAt,
+          changes: reported.changes,
+          onSaved: reported.saved,
+        );
 
   void _watchBlocks() => reported
     ..watch('cmdr', _cmdrBlock, events: const {'LoadGame'})

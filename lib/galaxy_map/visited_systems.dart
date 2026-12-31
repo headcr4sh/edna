@@ -15,7 +15,7 @@ import 'package:edna/colonisation/construction_store.dart';
 import 'package:edna/colonisation/plan_store.dart';
 import 'package:edna/data/edna_database.dart' show EdnaDatabase;
 import 'package:edna/data/edna_database_native.dart' show EdnaDatabaseNative;
-import 'package:edna/data/reported_blocks.dart' show SavedBlock;
+import 'package:edna/data/reported_blocks.dart' show JournalState, SavedBlock;
 import 'package:edna/data/kept_json_file.dart';
 import 'package:edna/frontier/capi_model.dart' show CapiCarrier;
 import 'package:edna/fleet/fleet.dart' show OwnedShip;
@@ -343,13 +343,18 @@ class VisitedSystems {
   /// Adds visits since the last saved offset, returning the number added.
   /// [onBytes] snapshots the pending byte ranges for the startup display.
   /// Live updates skip this preflight and only report [progress] per file.
+  ///
+  /// With [live] the journals are read just as far as the session has: what it
+  /// knows by then is saved in the transaction which moves the position there,
+  /// so the state of the game and the position never tell of different events.
   Future<int> importJournals(
     final Directory directory, {
-    final String? activeFile,
+    final JournalState? Function()? live,
     final void Function(JournalImport progress)? progress,
     final void Function(JournalByteProgress progress)? onBytes,
   }) async {
-    return _queued(() => _import(directory, activeFile, progress, onBytes));
+    // Asked once it is its turn: the session went on meanwhile.
+    return _queued(() => _import(directory, live?.call(), progress, onBytes));
   }
 
   /// Reads every journal again from the first one, as Preferences > General
@@ -428,7 +433,7 @@ class VisitedSystems {
 
   Future<int> _import(
     final Directory directory,
-    final String? activeFile,
+    final JournalState? live,
     final void Function(JournalImport)? progress,
     final void Function(JournalByteProgress)? onBytes, {
     final bool fromStart = false,
@@ -438,9 +443,23 @@ class VisitedSystems {
     friendEvents.clear();
     var added = 0;
     StartupJournalWriter? startup;
-    Future<T> writeFile<T>(Future<T> Function(JournalWriter) write) async {
+    var stateSaved = live == null || live.isSaved;
+    Future<T> writeFile<T>(
+      Future<T> Function(JournalWriter) write, {
+      final bool withState = false,
+    }) async {
       if (!_startup) {
-        return db.transaction((txn) => write(JournalWriter.live(txn)));
+        final saves = withState && !stateSaved;
+        final result = await db.transaction((txn) async {
+          final result = await write(JournalWriter.live(txn));
+          if (saves) await _writeState(txn, live!);
+          return result;
+        });
+        if (saves) {
+          stateSaved = true;
+          live!.changes.forEach(live.onSaved ?? (_) {});
+        }
+        return result;
       }
       // Use the ordinary schema and cursor handling. Switch connections
       // only if there is actually a file to write, never in a transaction.
@@ -475,7 +494,7 @@ class VisitedSystems {
           ? DateTime.now().millisecondsSinceEpoch
           : row['full_read_started'] as int?;
       final fullReadAt = stored?['full_read_at'] as int?;
-      var reachedNewest = true;
+      var readAll = true;
       final cursor = _cursorFile(row);
       final offset = row?['offset'] as int? ?? 0;
       // The cursor covers the active commander. Restore anyone else lazily
@@ -490,9 +509,10 @@ class VisitedSystems {
       // FSS can emit many bursts in one system. When the live reader is
       // still on our cursor file, only its tail needs reading. On rotation
       // always discover and sort every intervening file.
-      final active = activeFile == null
+      final position = live?.position;
+      final active = position == null
           ? null
-          : JournalLogFileName.of(File(activeFile));
+          : JournalLogFileName.of(File(position.path));
       final restoreTypes =
           cursor != null && _stationCursor != (cursor.toString(), offset);
       final journals =
@@ -516,9 +536,13 @@ class VisitedSystems {
         companions,
         resetCarrier ? await FleetCarrierStore.observations(db) : {},
       );
+      // Not ahead of the session, which may not have gone on to a newer file.
       final files = journals
           .skipWhile((file) => cursor != null && file.compareTo(cursor) < 0)
+          .takeWhile((file) => active == null || !file.isNewerThan(active))
           .toList();
+      final reachesNewest =
+          active == null || !journals.any((f) => f.isNewerThan(active));
       var previous = cursor;
       var fid = row?['fid'] as String?;
       var scanAddress = row?['scan_system_address'] as int?;
@@ -557,6 +581,7 @@ class VisitedSystems {
         final from = atCursor ? offset : 0;
         final end = ends.isEmpty ? null : ends[index];
         final pending = end != null && end > from;
+        final isActive = active != null && file.compareTo(active) == 0;
         void report(final int bytes) => onBytes?.call((
           file: file.toString(),
           index: fileNumber,
@@ -584,6 +609,7 @@ class VisitedSystems {
           marketReads: marketReads,
           from: from,
           knownEnd: end,
+          until: isActive ? position!.end : null,
           onBytes: pending ? report : null,
           fid: sameSession ? fid : null,
           scanAddress: sameSession ? scanAddress : null,
@@ -593,7 +619,7 @@ class VisitedSystems {
         );
         // Keep the cursor before a file that could not be read, so it is retried.
         if (read == null) {
-          reachedNewest = false;
+          readAll = false;
           break;
         }
         friendEvents.addAll(read.friends);
@@ -705,7 +731,7 @@ class VisitedSystems {
             await txn.flush();
             final count = results.fold<int>(0, (sum, count) => sum + count);
             return (count, changedCells, changedScans);
-          });
+          }, withState: isActive);
           resetCarrier = false;
           for (final fid in read.carriers) {
             carriers[fid]!.clearWritten();
@@ -729,7 +755,11 @@ class VisitedSystems {
           processed += end - from;
         }
       }
-      if (reachedNewest && fullReadStarted != null) {
+      // Nothing new to read, but what the session made of it may be.
+      if (readAll && !stateSaved) {
+        await writeFile((_) async {}, withState: true);
+      }
+      if (readAll && reachesNewest && fullReadStarted != null) {
         await writeFile((txn) async {
           txn.execute(
             'UPDATE journal_read SET full_read_at = ?, full_read_started = NULL '
@@ -973,8 +1003,8 @@ class VisitedSystems {
     return changed;
   }
 
-  /// Saves what the game reported about the commander [fid], see
-  /// [GameStateStore].
+  /// Saves what the game reported about the commander [fid] apart from the
+  /// journal files, see [GameStateStore]; for those see [importJournals].
   Future<void> saveGameState(
     final String fid,
     final List<GameStateChanges> changes,
@@ -986,6 +1016,13 @@ class VisitedSystems {
           GameStateStore.write(txn, await _commanderId(txn, fid), changes),
     );
   }
+
+  static Future<void> _writeState(
+    final Transaction txn,
+    final JournalState state,
+  ) async => GameStateStore.write(txn, await _commanderId(txn, state.fid!), [
+    (at: state.at!, blocks: state.changes),
+  ]);
 
   /// The state of the game last saved for the commander [fid], by block;
   /// without one, for the commander who played last.

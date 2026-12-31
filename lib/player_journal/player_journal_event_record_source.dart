@@ -1,7 +1,6 @@
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'dart:async' show Completer, Stream, Timer, unawaited;
 import 'dart:io' show Directory, File, FileSystemException, WebSocket;
-import 'dart:convert' show LineSplitter, Utf8Decoder;
 
 import 'package:edna/network/device_os.dart' show ednaOperatingSystem;
 import 'package:edna/input/action_emitter.dart'
@@ -42,6 +41,7 @@ import './player_journal.dart' show PlayerJournal;
 import './event_record/player_journal_event_record.dart';
 import './companion_files.dart' show CompanionFiles;
 import 'journal_log_file.dart' as journal_log_file;
+import 'journal_log_file.dart' show journalLines;
 import 'telepresence.dart';
 
 abstract class PlayerJournalEventRecordSource {
@@ -51,13 +51,12 @@ abstract class PlayerJournalEventRecordSource {
   /// Travel, scans and docking on another pilot's ship must not move this
   /// commander in E.D.N.A. or in travel logs shared with other services.
   Stream<PlayerJournalEventRecord> commanderEvents({
-    VoidCallback? onSkippedReplayEnd,
+    void Function(PlayerJournalEventRecord record)? onSkipped,
   }) {
     final crew = JournalTelepresence();
     return stream().where((record) {
       if (!crew.ignores(record.rawJson)) return true;
-      // The final line of a replay can itself be a remote Location.
-      if (record.endsReplay) onSkippedReplayEnd?.call();
+      onSkipped?.call(record);
       return false;
     });
   }
@@ -284,12 +283,9 @@ class LocalPlayerJournalEventRecordSource
       }
       PlayerJournalEventRecord? held;
       var ended = false;
-      final lines = journalFile
-          .openRead(0, from)
-          .transform(const Utf8Decoder(allowMalformed: true))
-          .transform(const LineSplitter());
-      await for (final line in lines) {
-        final record = await _record(line, journalFile);
+      final lines = journalFile.openRead(0, from).transform(journalLines());
+      await for (final (line, end) in lines) {
+        final record = await _record(line, end, journalFile);
         if (record == null) continue;
         record.replayed = true;
         if (held != null) yield held;
@@ -337,13 +333,10 @@ class LocalPlayerJournalEventRecordSource
       }
       unawaited(tailer.cancel(pos: end));
     });
-    final lines = tailer
-        .stream()
-        .transform(const Utf8Decoder(allowMalformed: true))
-        .transform(const LineSplitter());
+    final lines = tailer.stream().transform(journalLines(from));
     try {
-      await for (final line in lines) {
-        final record = await _record(line, journalFile);
+      await for (final (line, end) in lines) {
+        final record = await _record(line, end, journalFile);
         if (record == null) continue;
         final ends = _endsSession(record);
         if (ends) {
@@ -363,10 +356,11 @@ class LocalPlayerJournalEventRecordSource
       record.event == PlayerJournalContinuedEventRecord.type ||
       record.event == PlayerJournalShutdownEventRecord.type;
 
-  /// The record of [line] of [journalFile], with its companion file; `null`
-  /// for lines which are no event E.D.N.A. knows.
+  /// The record of [line] of [journalFile], which ends at [end], with its
+  /// companion file; `null` for lines which are no event E.D.N.A. knows.
   Future<PlayerJournalEventRecord?> _record(
     final String line,
+    final int end,
     final File journalFile,
   ) async {
     final record = PlayerJournalEventRecord.tryParse(line);
@@ -385,6 +379,7 @@ class LocalPlayerJournalEventRecordSource
     // dropped: nothing reading the journal has to cope with it. Its name was
     // reported once when it was parsed.
     if (!record.isKnown) return null;
+    record.position = (path: journalFile.path, end: end);
     await companionFiles?.attach(record);
     return record;
   }

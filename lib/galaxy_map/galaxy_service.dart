@@ -178,7 +178,7 @@ class GalaxyService {
       var shown = 0;
       await _visited.importJournals(
         directory,
-        activeFile: refreshMap ? null : session.activeJournalFile,
+        live: () => _session == session ? session.journalState : null,
         progress: (final p) {
           // Told now and then while many files are read, not for each.
           if (p.files < 20 || p.done - shown < 25 || p.done == p.files) return;

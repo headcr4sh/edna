@@ -10,6 +10,8 @@ import 'package:edna/status/session_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' show databaseFactoryFfi;
 
+import 'live_journal.dart';
+
 void main() {
   test('only a confirmed move of this carrier moves its stored ships', () {
     final fleet = FleetManifest()
@@ -225,7 +227,7 @@ void main() {
             '{"ships":[{"id":9,"type":"adder","system":"Diso"}],"activeId":4}',
       });
       await old.close();
-      await visited.importJournals(dir, activeFile: journal.path);
+      await visited.importJournals(dir, live: () => readTo(journal));
       final fleet = (await visited.fleetManifest('F1'))!;
       expect(fleet.active!.type, 'Asp');
       expect(fleet.active!.at, DateTime.utc(2026, 12, 1, 12));

@@ -1,0 +1,255 @@
+import 'dart:convert' show jsonEncode, utf8;
+import 'dart:io' show Directory, File, FileMode;
+
+import 'package:edna/data/reported_blocks.dart';
+import 'package:edna/galaxy_map/visited_systems.dart';
+import 'package:edna/player_journal/journal_log_file.dart' show journalLines;
+import 'package:edna/player_journal/player_journal_event_record_source.dart';
+import 'package:edna/status/game_state_recorder.dart';
+import 'package:edna/status/session_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqlite3/sqlite3.dart' show Database, sqlite3;
+
+String _line(
+  final String event, [
+  final Map<String, Object?> fields = const {},
+]) =>
+    '${jsonEncode({'timestamp': '2026-12-31T10:00:00Z', 'event': event, ...fields})}\n';
+
+String _jump(final int address) => _line('FSDJump', {
+  'StarSystem': 'System $address',
+  'SystemAddress': address,
+  'StarPos': [address, 0, 0],
+}).replaceFirst(':00:00Z', ':00:0${address}Z');
+
+String _login([final String fid = 'F1']) =>
+    _line('Commander', {'FID': fid, 'Name': 'Jameson'}) +
+    _line('LoadGame', {'FID': fid, 'Commander': 'Jameson', 'Credits': 10});
+
+final _missions = _line('Missions', {
+  'Active': <Object?>[],
+  'Failed': <Object?>[],
+  'Complete': <Object?>[],
+});
+String _mission(final int id) =>
+    _line('MissionAccepted', {'MissionID': id, 'Name': 'Mission_Courier'});
+
+/// The journal position and the state of the game are saved together.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory dir;
+  late Directory journal;
+  late VisitedSystems store;
+  final session = SessionStorage();
+
+  File log(final int hour) =>
+      File('${journal.path}/Journal.2026-12-31T${hour}0000.01.log');
+
+  setUp(() {
+    dir = Directory.systemTemp.createTempSync('edna_journal_commit');
+    journal = Directory('${dir.path}/journal')..createSync();
+    store = VisitedSystems(file: () => File('${dir.path}/galaxy.db'));
+    SessionStorage.gameProcessCheck = () async => null;
+  });
+  tearDown(() async {
+    session.clear();
+    await store.close();
+    dir.deleteSync(recursive: true);
+  });
+
+  /// What another connection sees: only what is committed.
+  T committed<T>(final T Function(Database db) read) {
+    final db = sqlite3.open('${dir.path}/galaxy.db');
+    try {
+      return read(db);
+    } finally {
+      db.close();
+    }
+  }
+
+  (String, int)? position() => committed((db) {
+    final row = db.select('SELECT file, offset FROM journal_read').firstOrNull;
+    return row == null ? null : (row['file'] as String, row['offset'] as int);
+  });
+  List<int> visits() => committed(
+    (db) => [
+      for (final row in db.select(
+        'SELECT system_address FROM visit ORDER BY at',
+      ))
+        row.values.single! as int,
+    ],
+  );
+  Object? block([final String name = 'missions']) => committed(
+    (db) => db
+        .select('SELECT json(json) FROM game_state WHERE block = ?', [name])
+        .firstOrNull
+        ?.values
+        .single,
+  );
+
+  /// A session which knows the missions [text] and has read [file] to [end].
+  JournalState state(
+    final File file,
+    final int end,
+    final String text, [
+    final List<BlockChange>? saved,
+  ]) => JournalState(
+    position: (path: file.path, end: end),
+    fid: 'F1',
+    at: DateTime.utc(2026, 12, 31, 10),
+    changes: [(name: 'missions', text: text, revision: 1, epoch: 1)],
+    onSaved: saved?.add,
+  );
+
+  test(
+    'the importer goes just as far as the session, and saves both',
+    () async {
+      final read = _login() + _jump(1);
+      final file = log(10)..writeAsStringSync(read + _jump(2));
+      final saved = <BlockChange>[];
+      await store.importJournals(
+        journal,
+        live: () => state(file, read.length, '[1]', saved),
+      );
+      expect(position(), (file.uri.pathSegments.last, read.length));
+      expect(visits(), [1]);
+      expect(block(), '[1]');
+      expect(saved, hasLength(1));
+
+      await store.importJournals(
+        journal,
+        live: () => state(file, file.lengthSync(), '[1,2]'),
+      );
+      expect(position()!.$2, file.lengthSync());
+      expect(visits(), [1, 2]);
+      expect(block(), '[1,2]');
+    },
+  );
+
+  test('neither is saved if one of them cannot be', () async {
+    final file = log(10)..writeAsStringSync(_login() + _jump(1));
+    final first = file.lengthSync();
+    await store.importJournals(journal, live: () => state(file, first, '[1]'));
+    file.writeAsStringSync(_jump(2), mode: FileMode.append);
+    committed(
+      (db) => db.execute(
+        'CREATE TRIGGER broken BEFORE UPDATE ON game_state '
+        "BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+      ),
+    );
+    final saved = <BlockChange>[];
+    JournalState next() => state(file, file.lengthSync(), '[1,2]', saved);
+    await store.importJournals(journal, live: next);
+    expect(position()!.$2, first);
+    expect(visits(), [1]);
+    expect(block(), '[1]');
+    expect(saved, isEmpty);
+
+    // Once it can be, nothing is missing.
+    committed((db) => db.execute('DROP TRIGGER broken'));
+    await store.importJournals(journal, live: next);
+    expect(position()!.$2, file.lengthSync());
+    expect(visits(), [1, 2]);
+    expect(block(), '[1,2]');
+    expect(saved, hasLength(1));
+  });
+
+  test(
+    'a session behind the position saves its state and leaves that',
+    () async {
+      final file = log(10)..writeAsStringSync(_login() + _jump(1) + _jump(2));
+      await store.importJournals(journal);
+      final before = position();
+      await store.importJournals(
+        journal,
+        live: () => state(file, _login().length, '[1]'),
+      );
+      expect(position(), before);
+      expect(visits(), [1, 2]);
+      expect(block(), '[1]');
+    },
+  );
+
+  test('a newer file waits until the session gets to it', () async {
+    final old = log(10)..writeAsStringSync(_login() + _jump(1));
+    final next = log(11)..writeAsStringSync(_login() + _jump(2));
+    await store.importJournals(
+      journal,
+      live: () => state(old, old.lengthSync(), '[1]'),
+    );
+    expect(visits(), [1]);
+    expect(await store.lastFullRead(), isNull);
+    // What was written to the old one last is not skipped.
+    old.writeAsStringSync(_jump(3), mode: FileMode.append);
+    await store.importJournals(
+      journal,
+      live: () => state(next, next.lengthSync(), '[2]'),
+    );
+    expect(position(), (next.uri.pathSegments.last, next.lengthSync()));
+    expect(visits(), unorderedEquals([1, 2, 3]));
+    expect(block(), '[2]');
+    expect(await store.lastFullRead(), isNotNull);
+  });
+
+  test('the recorder saves a followed journal with its position', () async {
+    final file = log(10)
+      ..writeAsStringSync(_login() + _jump(1) + _missions + _mission(7));
+    final recorder = GameStateRecorder(
+      store: store,
+      status: () => null,
+      onStatus: (_) {},
+    );
+    final source = LocalPlayerJournalEventRecordSource(
+      journal,
+      pollInterval: const Duration(milliseconds: 10),
+      readCompanionFiles: false,
+    );
+    addTearDown(recorder.stop);
+    Future<void> until(final bool Function() done) async {
+      for (var i = 0; i < 200 && !done(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(done(), isTrue);
+    }
+
+    session.listenTo(source);
+    recorder.start();
+    await until(() => !session.isLoading);
+    await recorder.save();
+    expect(position()!.$2, file.lengthSync());
+    expect(visits(), [1]);
+    expect(block(), contains('"id":7'));
+    expect(session.reported.changes, isEmpty);
+
+    // On another pilot's ship the position goes on, too. Half a line does not
+    // count.
+    file.writeAsStringSync(
+      _mission(8) +
+          _line('JoinACrew', {'Captain': 'Other', 'Telepresence': true}) +
+          _jump(2),
+      mode: FileMode.append,
+    );
+    final complete = file.lengthSync();
+    file.writeAsStringSync('{"timestamp":', mode: FileMode.append);
+    await until(() => session.journalState?.position?.end == complete);
+    await recorder.save();
+    expect(position()!.$2, complete);
+    expect(visits(), [1]);
+    expect(block(), contains('"id":8'));
+  });
+
+  test('lines tell where they end', () async {
+    final bytes = utf8.encode('{"a":"é"}\r\n\n{"b":"ü"}\n{"c"');
+    for (final size in [1, 3, 100]) {
+      final lines = await Stream<List<int>>.fromIterable([
+        for (var i = 0; i < bytes.length; i += size)
+          bytes.sublist(i, (i + size).clamp(0, bytes.length)),
+      ]).transform(journalLines(100)).toList();
+      expect(lines.where((l) => l.$1.isNotEmpty), [
+        ('{"a":"é"}', 112),
+        ('{"b":"ü"}', 124),
+        ('{"c"', 124),
+      ], reason: 'blocks of $size');
+    }
+  });
+}

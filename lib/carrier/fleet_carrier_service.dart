@@ -36,10 +36,7 @@ final class FleetCarrierService {
           final writer = store ?? _store;
           final directory = PlayerJournal.localJournalPath();
           if (directory != null) {
-            await writer.importJournals(
-              directory,
-              activeFile: session.activeJournalFile,
-            );
+            await writer.importJournals(directory);
           }
           if (session.cmdr?.fid != fid) return;
           await publish(session, fid, store: writer);
@@ -79,10 +76,7 @@ final class FleetCarrierService {
     }
     final directory = PlayerJournal.localJournalPath();
     if (directory != null) {
-      await _store.importJournals(
-        directory,
-        activeFile: session.activeJournalFile,
-      );
+      await _store.importJournals(directory);
     }
     final revision = await _store.fleetCarrierRevision(fid);
     if (revision == null || !stillActive()) {
@@ -102,10 +96,7 @@ final class FleetCarrierService {
       return FleetCarrierRefresh.unavailable;
     }
     if (directory != null) {
-      await _store.importJournals(
-        directory,
-        activeFile: session.activeJournalFile,
-      );
+      await _store.importJournals(directory);
     }
     if (!stillActive()) return FleetCarrierRefresh.unavailable;
     final saved = await _store.storeFrontierCarrier(
