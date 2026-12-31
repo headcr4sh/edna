@@ -1,3 +1,4 @@
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/theme/hud_shapes.dart';
 import 'package:edna/emergency/emergency_logo.dart';
 import 'package:edna/emergency/emergency_services.dart';
@@ -7,7 +8,6 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/ship/ship_fuel.dart';
 import 'package:edna/ship/ship_hull.dart' show hullEstimateHint;
-import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_heading.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -110,13 +110,21 @@ class EmergencyPage extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final session = SessionStorage();
     final journal = PlayerJournal();
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: ListenableBuilder(
-        listenable: Listenable.merge([session, journal]),
-        builder: (final context, _) {
+      body: SessionBuilder(
+        shows: (s) => [
+          s.cmdr,
+          s.commander,
+          s.ship,
+          s.fsdJump,
+          s.location,
+          s.isGameRunning,
+          s.asOf,
+        ],
+        also: journal,
+        builder: (final context, session) {
           final cmdr = session.cmdr;
           return EmergencyView(
             vitals: EmergencyVitals.of(

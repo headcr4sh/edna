@@ -1,8 +1,8 @@
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/app_settings.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/materials/material_catalogue.dart';
 import 'package:edna/materials/material_tracker.dart';
-import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:edna/widgets/hud_search.dart';
@@ -15,13 +15,13 @@ class MaterialsPage extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final session = SessionStorage();
     final settings = EdnaAppSettings();
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: ListenableBuilder(
-        listenable: Listenable.merge([session, settings]),
-        builder: (final context, _) => session.isLoading
+      body: SessionBuilder(
+        shows: (s) => [s.isLoading, s.shipMaterials],
+        also: settings,
+        builder: (final context, session) => session.isLoading
             ? const EliteSpinner(size: 80)
             : MaterialsView(
                 stacks: session.shipMaterials,

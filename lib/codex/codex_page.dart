@@ -1,3 +1,4 @@
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/emergency/open_link.dart';
 import 'package:edna/codex/codex.dart';
 import 'package:edna/codex/codex_detail_page.dart';
@@ -24,12 +25,18 @@ class CodexPage extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final session = SessionStorage();
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: ListenableBuilder(
-        listenable: session,
-        builder: (final context, _) =>
+      body: SessionBuilder(
+        shows: (s) => [
+          s.cmdr,
+          s.fsdJump,
+          s.location,
+          s.systemMap,
+          s.powerplay,
+          s.codexLog,
+        ],
+        builder: (final context, session) =>
             CodexView(now: nowOf(session), log: session.codexLog),
       ),
     );

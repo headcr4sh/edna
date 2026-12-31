@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/location_lamp.dart';
-import 'package:edna/status/session_storage.dart';
 import 'package:edna/status/telemetry_widgets.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
@@ -14,13 +14,13 @@ class OnFootPage extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final session = SessionStorage();
     final journal = PlayerJournal();
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: ListenableBuilder(
-        listenable: Listenable.merge([session, journal]),
-        builder: (final context, _) {
+      body: SessionBuilder(
+        shows: (s) => [s.isLoading, s.commander, s.location],
+        also: journal,
+        builder: (final context, session) {
           if (session.isLoading) {
             return const EliteSpinner(size: 80);
           }

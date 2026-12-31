@@ -1,3 +1,4 @@
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/galaxy_map/bookmark_commands.dart';
 import 'package:edna/galaxy_map/bookmarks.dart';
 import 'package:edna/galaxy_map/view/bookmark_colors.dart';
@@ -132,9 +133,9 @@ class BookmarkButton extends StatelessWidget {
   }
 
   @override
-  Widget build(final BuildContext context) => ListenableBuilder(
-    listenable: SessionStorage(),
-    builder: (context, _) {
+  Widget build(final BuildContext context) => SessionBuilder(
+    shows: (s) => [s.bookmarks],
+    builder: (final context, _) {
       final a = action(context);
       return IconButton(tooltip: a.label, icon: Icon(a.icon), onPressed: a.run);
     },
@@ -217,13 +218,22 @@ class BookmarksPage extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final session = SessionStorage();
     final journal = PlayerJournal();
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: ListenableBuilder(
-        listenable: Listenable.merge([session, journal]),
-        builder: (final context, _) {
+      body: SessionBuilder(
+        shows: (s) => [
+          s.bookmarks,
+          s.bookmarkCategories,
+          s.currentGalaxySystem,
+          s.systemMap,
+          s.survey,
+          s.docked,
+          s.location,
+          s.station,
+        ],
+        also: journal,
+        builder: (final context, session) {
           final status = journal.status;
           return BookmarksView(
             bookmarks: session.bookmarks,

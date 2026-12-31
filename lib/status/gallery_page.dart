@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math' show max;
 import 'dart:typed_data';
 
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/widgets/edna_heading.dart';
 import 'package:edna/app_mode.dart' show EdnaAppMode;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
@@ -76,15 +77,14 @@ class _GalleryPageState extends State<GalleryPage> {
 
   @override
   Widget build(final BuildContext context) {
-    final session = SessionStorage();
     // Other game events should not keep fetching the same thumbnails.
     GalleryView? gallery;
     List<GalleryEntry>? shown;
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: ListenableBuilder(
-        listenable: session,
-        builder: (final context, _) {
+      body: SessionBuilder(
+        shows: (s) => [s.isLoading, s.gallery],
+        builder: (final context, session) {
           if (session.isLoading) return const EliteSpinner(size: 80);
           if (shown != session.gallery) {
             shown = session.gallery;
@@ -869,8 +869,8 @@ class _PhotoViewerState extends State<PhotoViewer> {
   }
 
   @override
-  Widget build(final BuildContext context) => ListenableBuilder(
-    listenable: SessionStorage(),
+  Widget build(final BuildContext context) => SessionBuilder(
+    shows: (s) => [s.gallery],
     builder: (final context, _) => _buildCurrent(context),
   );
 

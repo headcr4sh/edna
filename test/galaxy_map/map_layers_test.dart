@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show Paragraph;
 
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/widgets/hud_toggle.dart';
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/camera/gallery.dart' show GalleryEntry;
@@ -357,8 +358,8 @@ void main() {
               builder: (context) {
                 // Use the real page's session binding with a test map surface.
                 final page =
-                    const GalaxyMapPage().build(context) as ListenableBuilder;
-                final view = page.builder(context, null) as GalaxyMapView;
+                    const GalaxyMapPage().build(context) as SessionBuilder;
+                final view = page.builder(context, session) as GalaxyMapView;
                 return GalaxyMapView(
                   catalogue: db,
                   now: clock.now,

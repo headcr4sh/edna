@@ -1,3 +1,4 @@
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/chat/commander_info.dart' show CommanderDirectory;
 import 'package:edna/commander/commander.dart';
 import 'package:edna/commander/statistics.dart';
@@ -18,12 +19,24 @@ class PilotInformationPage extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final session = SessionStorage();
     return Scaffold(
       appBar: AppBar(title: Text(tr('PILOT DOSSIER')), centerTitle: true),
-      body: ListenableBuilder(
-        listenable: session,
-        builder: (context, _) {
+      body: SessionBuilder(
+        shows: (s) => [
+          s.isLoading,
+          s.isGameRunning,
+          s.cmdr,
+          s.commander,
+          s.rank,
+          s.progress,
+          s.statistics,
+          s.capi,
+          s.earnings,
+          s.exploration,
+          s.ship,
+          s.crime,
+        ],
+        builder: (final context, session) {
           if (session.isLoading) {
             return EliteSpinner(message: tr('READING THE JOURNAL...'));
           }

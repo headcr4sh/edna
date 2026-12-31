@@ -1,3 +1,4 @@
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show pageRequest;
 import 'package:edna/ship/loadout_panel.dart';
@@ -101,9 +102,17 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
         title: Text(tr('SHIP TELEMETRY & INVENTORY')),
         centerTitle: true,
       ),
-      body: ListenableBuilder(
-        listenable: _sessionStorage,
-        builder: (context, _) {
+      body: SessionBuilder(
+        shows: (s) => [
+          s.isLoading,
+          s.materials,
+          s.location,
+          s.fsdJump,
+          s.docked,
+          s.ship,
+          s.wing,
+        ],
+        builder: (final context, _) {
           if (_sessionStorage.isLoading) {
             return EliteSpinner(message: tr('READING THE JOURNAL...'));
           }

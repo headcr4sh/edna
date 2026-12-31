@@ -1,10 +1,10 @@
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/l10n/dates.dart';
 import 'package:edna/app_settings.dart';
 import 'package:edna/feed/feed_model.dart';
 import 'package:edna/feed/feed_text.dart';
 import 'package:edna/feed/feed_toasts.dart' show feedSeverityColor;
 import 'package:edna/l10n/tr.dart';
-import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:edna/widgets/hud_toggle.dart';
@@ -17,12 +17,12 @@ class FeedPage extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final session = SessionStorage();
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: ListenableBuilder(
-        listenable: Listenable.merge([session, EdnaAppSettings()]),
-        builder: (final context, _) {
+      body: SessionBuilder(
+        shows: (s) => [s.isLoading, s.feed],
+        also: EdnaAppSettings(),
+        builder: (final context, session) {
           if (session.isLoading) return const EliteSpinner(size: 80);
           return FeedView(
             entries: session.feed,

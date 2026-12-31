@@ -1,10 +1,10 @@
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/cargo/cargo_model.dart';
 import 'package:edna/codex/codex.dart' show commodityNameOf;
 import 'package:edna/cargo/nearby_markets_list.dart';
 import 'package:edna/cargo/nearby_prices.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
-import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_panel.dart';
 import 'package:edna/widgets/elite_spinner.dart';
@@ -17,12 +17,11 @@ class CargoPage extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final session = SessionStorage();
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: ListenableBuilder(
-        listenable: session,
-        builder: (final context, _) {
+      body: SessionBuilder(
+        shows: (s) => [s.isLoading, s.cargo],
+        builder: (final context, session) {
           if (session.isLoading) return const EliteSpinner(size: 80);
           return CargoView(hold: session.cargo ?? const CargoHold());
         },

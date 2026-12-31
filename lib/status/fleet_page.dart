@@ -1,10 +1,10 @@
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/fleet/fleet.dart';
 import 'package:edna/frontier/capi_model.dart';
 import 'package:edna/l10n/dates.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show showSystemOnGalaxyMap;
-import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/edna_icons.dart';
 import 'package:edna/widgets/edna_panel.dart';
@@ -19,15 +19,18 @@ class FleetPage extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final session = SessionStorage();
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: ListenableBuilder(
-        listenable: session,
-        builder: (final context, _) => FleetView(
-          state: session.capi ?? const CapiState(),
-          fleet: session.fleet,
-          onShowSystem: showSystemOnGalaxyMap,
+      body: SessionBuilder(
+        shows: (s) => [s.capi, s.fleet],
+        builder: (final context, session) => StreamBuilder(
+          // Ships on their way arrive while nothing else happens.
+          stream: Stream.periodic(const Duration(seconds: 30), (i) => i),
+          builder: (final context, _) => FleetView(
+            state: session.capi ?? const CapiState(),
+            fleet: session.fleet,
+            onShowSystem: showSystemOnGalaxyMap,
+          ),
         ),
       ),
     );

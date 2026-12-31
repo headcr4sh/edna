@@ -1,6 +1,6 @@
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/materials/locker_tracker.dart';
-import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_heading.dart';
 import 'package:edna/widgets/elite_spinner.dart';
@@ -13,12 +13,11 @@ class LockerPage extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final session = SessionStorage();
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: ListenableBuilder(
-        listenable: session,
-        builder: (final context, _) => session.isLoading
+      body: SessionBuilder(
+        shows: (s) => [s.isLoading, s.locker],
+        builder: (final context, session) => session.isLoading
             ? const EliteSpinner(size: 80)
             : LockerView(state: session.locker),
       ),

@@ -1,9 +1,9 @@
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/frontier/capi_model.dart' show shipTypeName;
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/ship/module_names.dart';
 import 'package:edna/station/station_services.dart';
-import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_panel.dart';
 import 'package:edna/widgets/hud_search.dart';
@@ -15,12 +15,12 @@ class StationPage extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final session = SessionStorage();
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: ListenableBuilder(
-        listenable: session,
-        builder: (final context, _) => StationView(services: session.station),
+      body: SessionBuilder(
+        shows: (s) => [s.station],
+        builder: (final context, session) =>
+            StationView(services: session.station),
       ),
     );
   }

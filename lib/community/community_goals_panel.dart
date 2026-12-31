@@ -1,11 +1,11 @@
 import 'dart:async';
 
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/community/community_goals.dart';
 import 'package:edna/frontier/capi_model.dart' show CapiGoal;
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/missions/mission_model.dart' show formatRemaining;
-import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_panel.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,10 +17,9 @@ class SessionCommunityGoals extends StatelessWidget {
   const SessionCommunityGoals({super.key});
 
   @override
-  Widget build(final BuildContext context) => ListenableBuilder(
-    listenable: SessionStorage(),
-    builder: (final context, _) {
-      final session = SessionStorage();
+  Widget build(final BuildContext context) => SessionBuilder(
+    shows: (s) => [s.communityGoals, s.capi],
+    builder: (final context, session) {
       final goals = joinedGoals(
         session.communityGoals,
         session.capi?.goals ?? const [],

@@ -1,3 +1,4 @@
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/hostile/gankers_org.dart' show gankersOrgUrl;
 import 'package:edna/emergency/open_link.dart' show openLink;
 import 'package:edna/l10n/dates.dart';
@@ -8,7 +9,6 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show commsFilter;
 import 'package:edna/status/commander_details_page.dart';
 import 'package:edna/status/buddy_list.dart';
-import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/hud_search.dart';
 import 'package:edna/widgets/inara_avatar.dart';
@@ -23,12 +23,11 @@ class ChatPage extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final session = SessionStorage();
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: ListenableBuilder(
-        listenable: session,
-        builder: (final context, _) => ChatView(
+      body: SessionBuilder(
+        shows: (s) => [s.chat, s.hostiles],
+        builder: (final context, session) => ChatView(
           messages: session.chat,
           nearby: session.hostiles,
           directory: directory,
