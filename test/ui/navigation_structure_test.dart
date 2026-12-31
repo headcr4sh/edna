@@ -35,6 +35,7 @@ void main() {
     expect(navSectionOf('route'), NavSection.nav);
     expect(navPageId('colonisation'), 'system_map');
     expect(navSectionOf('colonisation'), NavSection.nav);
+    expect(navPageId('survey'), 'system_map');
     expect(navPageId('mining'), 'system_map');
     expect(navPageId('bounty_hunting'), 'system_map');
     expect(navSectionOf('preferences'), isNull);
@@ -180,7 +181,6 @@ void main() {
     for (final t in [
       'CMDR',
       'ON FOOT',
-      'ACTIVITIES',
       'NAV',
       'COMMS',
       'CAMERA SUITE',

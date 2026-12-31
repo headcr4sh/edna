@@ -70,7 +70,6 @@ String appBarText(final String page, {String? selectedSystem}) {
       if (!session.navRoute.isEmpty && !session.navRoute.arrived)
         tr('{n} jumps', {'n': '${session.navRoute.jumpsLeft}'}),
     ],
-    'survey' => [?pageTitle(page)],
     'powerplay' => [
       ?session.powerplay.system?.system,
       if (session.powerplay.sessionMerits != 0)
@@ -102,7 +101,6 @@ String? pageTitle(final String page) => switch (page) {
   'powerplay' => tr('Powerplay'),
   'codex' => tr('Codex'),
   'emergency' => tr('Emergency'),
-  'survey' => tr('Exploration'),
   'gallery' => tr('Gallery'),
   'bookmarks' => tr('Bookmarks'),
   'carrier' => tr('Fleet Carrier'),

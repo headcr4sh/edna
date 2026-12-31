@@ -11,7 +11,6 @@ import 'package:edna/status/station_page.dart';
 import 'package:edna/codex/codex_page.dart';
 import 'package:edna/status/emergency_page.dart';
 import 'package:edna/status/powerplay_page.dart';
-import 'package:edna/status/survey_page.dart';
 import 'package:edna/status/gallery_page.dart';
 import 'package:edna/status/locker_page.dart';
 import 'package:edna/status/materials_page.dart';
@@ -265,7 +264,7 @@ class _Page {
 
 /// The pages which need no server: help in distress is never out of reach,
 /// and the codex only links to the wiki.
-const _withoutServer = {'emergency', 'codex', 'survey'};
+const _withoutServer = {'emergency', 'codex'};
 
 class _WebShellState extends State<WebShell> {
   late String _selected;
@@ -410,12 +409,6 @@ class _WebShellState extends State<WebShell> {
         tr('Station'),
         Icons.storefront_outlined,
         () => const StationPage(),
-      ),
-      'survey' => _Page(
-        id,
-        tr('Exploration'),
-        Icons.travel_explore,
-        () => const SurveyPage(),
       ),
       'powerplay' => _Page(
         id,

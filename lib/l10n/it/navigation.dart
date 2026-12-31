@@ -377,7 +377,6 @@ const Map<String, String> itNavigation = {
   'Nothing here.': "Qui non c'è nulla.",
   'Cruising': 'Crociera',
   'Current activity': 'Attività attuale',
-  'Activities': 'Attività',
   'Materials': 'Materiali',
   'Raw': 'Raw',
   'Manufactured': 'Manufactured',

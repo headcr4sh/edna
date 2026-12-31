@@ -16,7 +16,6 @@ enum NavSection {
   cmdr,
   vehicle,
   carrier,
-  activities,
   nav,
   comms,
   camera,
@@ -56,9 +55,6 @@ const Map<NavSection, List<NavItem>> navItems = {
     NavItem('cargo', IcarusIcons.cargo, 'Cargo'),
     NavItem('materials', IcarusIcons.materials, 'Materials'),
     NavItem('locker', IcarusIcons.inventory, 'Locker'),
-  ],
-  NavSection.activities: [
-    NavItem('survey', IcarusIcons.scan, 'Exploration'),
   ],
   NavSection.carrier: [
     NavItem('carrier', IcarusIcons.fleetCarrier, 'Overview'),
@@ -107,7 +103,7 @@ NavSection? navSectionOf(final String page) {
 String navPageId(final String page) => switch (page) {
   'srv' || 'on_foot' => 'ship_controls',
   // Part of the system map while their activity is chosen.
-  'colonisation' || 'mining' || 'bounty_hunting' => 'system_map',
+  'colonisation' || 'survey' || 'mining' || 'bounty_hunting' => 'system_map',
   'carrier_services' => 'carrier',
   'carrier_jumps' => 'carrier_history',
   // Remembered from when clients could control the camera.
@@ -157,7 +153,6 @@ String sectionTitle(final NavSection s, final PlayerLocation location) =>
       NavSection.cmdr => tr('CMDR'),
       NavSection.vehicle => vehicleSectionTitle(location),
       NavSection.carrier => tr('Carrier'),
-      NavSection.activities => tr('Activities'),
       NavSection.nav => tr('Nav'),
       NavSection.comms => tr('Comms'),
       NavSection.camera => tr('Camera Suite'),
@@ -175,7 +170,6 @@ String sectionSubtitle(final NavSection s, final PlayerLocation location) =>
         _ => tr('Systems & Flight Controls'),
       },
       NavSection.carrier => tr('Cargo, Market & History'),
-      NavSection.activities => tr('Exploration'),
       NavSection.nav => tr('Galaxy, System, Route & Bookmarks'),
       NavSection.comms => tr('Messages & Feed'),
       NavSection.camera => tr('Gallery'),
@@ -189,7 +183,6 @@ IconData sectionIcon(final NavSection s, final PlayerLocation location) =>
       NavSection.cmdr => Icons.person_outline,
       NavSection.vehicle => vehicleSectionIcon(location),
       NavSection.carrier => IcarusIcons.fleetCarrier,
-      NavSection.activities => Icons.work_outline,
       NavSection.nav => Icons.explore_outlined,
       NavSection.comms => Icons.forum_outlined,
       NavSection.camera => Icons.photo_camera,

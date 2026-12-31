@@ -16,8 +16,6 @@ import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/exploration/survey_value.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
-import 'package:edna/navigation.dart' show pageRequest;
-import 'package:edna/pilot_activity.dart';
 import 'package:edna/player_journal/status.dart';
 import 'package:edna/status/edsm_body_status.dart';
 import 'package:edna/status/session_storage.dart';
@@ -34,44 +32,6 @@ import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/icarus_icons.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
-
-/// Temporary entry point for pilots who still open Activities → Exploration.
-class SurveyPage extends StatelessWidget {
-  const SurveyPage({super.key});
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 20,
-          children: [
-            Text(
-              tr(
-                'This page will be removed soon. The exploration tools have moved to the System Map. Select Exploration in the title bar to show them.',
-              ),
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyLarge,
-            ),
-            FilledButton(
-              onPressed: () {
-                EdnaAppSettings().pilotActivity = PilotActivity.exploration;
-                pageRequest.value = 'system_map';
-              },
-              child: Text(
-                tr('Switch to Exploration activity and open system map'),
-                textAlign: TextAlign.center,
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
 
 /// Shared system map with optional exploration controls and survey panels.
 class SurveyView extends StatefulWidget {

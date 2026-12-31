@@ -379,7 +379,6 @@ const Map<String, String> deNavigation = {
   'Nothing here.': 'Nichts vorhanden.',
   'Cruising': 'Reiseflug',
   'Current activity': 'Aktuelle Aktivität',
-  'Activities': 'Aktivitäten',
   'Materials': 'Materialien',
   'Raw': 'Rohstoffe',
   'Manufactured': 'Gefertigt',

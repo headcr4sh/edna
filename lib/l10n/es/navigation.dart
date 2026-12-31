@@ -382,7 +382,6 @@ const Map<String, String> esNavigation = {
   'Nothing here.': 'Aquí no hay nada.',
   'Cruising': 'Crucero',
   'Current activity': 'Actividad actual',
-  'Activities': 'Actividades',
   'Materials': 'Materiales',
   'Raw': 'Materias primas',
   'Manufactured': 'Manufacturados',

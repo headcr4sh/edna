@@ -84,7 +84,6 @@ import 'package:edna/status/emergency_page.dart';
 import 'package:edna/colonisation/colonisation_commands.dart';
 import 'package:edna/hostile/hostile_commands.dart';
 import 'package:edna/status/powerplay_page.dart';
-import 'package:edna/status/survey_page.dart';
 import 'package:edna/status/gallery_page.dart';
 import 'package:edna/status/locker_page.dart';
 import 'package:edna/status/materials_page.dart';
@@ -127,7 +126,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     'codex': () => const CodexPage(),
     'emergency': () => const EmergencyPage(),
     'wing': () => const WingPage(),
-    'survey': () => const SurveyPage(),
     'gallery': () => const GalleryPage(),
     'bookmarks': () => const BookmarksPage(),
     'carrier': () => const CarrierPage(),

@@ -382,7 +382,6 @@ const Map<String, String> frNavigation = {
   'Nothing here.': 'Rien ici.',
   'Cruising': 'Croisière',
   'Current activity': 'Activité actuelle',
-  'Activities': 'Activités',
   'Materials': 'Matériaux',
   'Raw': 'Bruts',
   'Manufactured': 'Manufacturés',
