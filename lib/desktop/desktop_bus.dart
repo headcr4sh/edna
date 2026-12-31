@@ -89,7 +89,7 @@ class GameStateObject extends DBusObject {
   GameStateObject() : super(DBusObjectPath(objectPath));
 
   static const String objectPath = '/com/cathive/edna/GameState';
-  static const String interface = 'com.cathive.edna.GameState1';
+  static const String interface = 'com.cathive.edna.GameState';
   static const String notKnownError = '$interface.Error.NotKnown';
 
   Map<String, DBusValue> _last = const {};
