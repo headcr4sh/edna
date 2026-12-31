@@ -4,7 +4,6 @@ import 'package:edna/window/fullscreen.dart' show FullscreenKey;
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/player_journal/status.dart' show PlayerLocation;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
-import 'package:edna/status/bounty_hunting_page.dart';
 import 'package:edna/status/cargo_page.dart';
 import 'package:edna/status/bookmarks_page.dart';
 import 'package:edna/status/carrier_page.dart';
@@ -18,7 +17,6 @@ import 'package:edna/status/locker_page.dart';
 import 'package:edna/status/materials_page.dart';
 import 'package:edna/status/missions_page.dart';
 import 'package:edna/status/feed_page.dart';
-import 'package:edna/status/mining_page.dart';
 import 'package:edna/status/route_page.dart';
 import 'package:edna/status/fleet_page.dart';
 import 'package:edna/status/galaxy_map_page.dart';
@@ -480,23 +478,11 @@ class _WebShellState extends State<WebShell> {
         () => const MissionsPage(),
       ),
       'route' => _Page(id, tr('Route'), Icons.route, () => const RoutePage()),
-      'mining' => _Page(
-        id,
-        tr('Mining'),
-        Icons.diamond_outlined,
-        () => const MiningPage(),
-      ),
       'galaxy_map' => _Page(
         id,
         tr('Galaxy Map'),
         Icons.blur_circular,
         () => const GalaxyMapPage(),
-      ),
-      'bounty_hunting' => _Page(
-        id,
-        tr('Bounty Hunting'),
-        Icons.gps_fixed,
-        () => const BountyHuntingPage(),
       ),
       'wing' => _Page(id, tr('Wing'), Icons.groups, () => const WingPage()),
       'pilot_information' => _Page(

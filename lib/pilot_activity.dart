@@ -17,7 +17,6 @@ enum PilotActivity {
 
   const PilotActivity(this.icon);
 
-  /// As the page of the activity has it, if there is one, see `navItems`.
   final IconData icon;
 
   String get label => switch (this) {

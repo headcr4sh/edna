@@ -35,6 +35,8 @@ void main() {
     expect(navSectionOf('route'), NavSection.nav);
     expect(navPageId('colonisation'), 'system_map');
     expect(navSectionOf('colonisation'), NavSection.nav);
+    expect(navPageId('mining'), 'system_map');
+    expect(navPageId('bounty_hunting'), 'system_map');
     expect(navSectionOf('preferences'), isNull);
     expect(navPageId('srv'), 'ship_controls');
     // Earnings moved into the pilot dossier.

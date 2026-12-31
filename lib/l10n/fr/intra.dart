@@ -1,4 +1,4 @@
-/// The French texts of the bounty-hunting page, see `BountyHuntingPage`.
+/// The French texts of the hunting activity, see `HuntingList`.
 const Map<String, String> frIntra = {
   'Bounty Hunting': 'Chasse aux primes',
   'Filters': 'Filtres',

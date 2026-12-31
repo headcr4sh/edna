@@ -173,7 +173,7 @@
   source: https://www.edsm.net/en/nightly-dumps and Elite Dangerous journals via the local galaxy.db
   author: EDSM and its contributors, Frontier Developments
   license: system identifiers and positions matched against the local catalogue, see doc/edsm.md
-- filename: mining/res.json (systems with Resource Extraction Sites, shown on the mining page; unchanged copy of 2023-09-05, bundled on 2026-12-17, see doc/edtools.md)
+- filename: mining/res.json (systems with Resource Extraction Sites, shown on the system map while mining; unchanged copy of 2023-09-05, bundled on 2026-12-17, see doc/edtools.md)
   source: https://edtools.cc/res.json, the data of the RES Distances Calculator https://edtools.cc/res.php, offered there "for your own use as a JSON file"
   author: CMDR VicTic (https://edtools.cc/res.php?a=about)
   license: no licence stated

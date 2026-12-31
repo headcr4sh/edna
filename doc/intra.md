@@ -23,7 +23,7 @@ update this file.
 
 | Endpoint | For | Code |
 |---|---|---|
-| `POST /intra/api/` | bounty hunting page | `lib/intra/intra_lookup.dart`, `lib/intra/intra_model.dart`, `lib/data/direct_fetchers.dart` |
+| `POST /intra/api/` | system map, while the activity is hunting | `lib/intra/hunting_search.dart`, `lib/intra/intra_lookup.dart`, `lib/intra/intra_model.dart`, `lib/data/direct_fetchers.dart` |
 
 Only systems and search criteria go there, nothing about the player. Only the
 instance in server mode asks (`ExternalAccess`).
@@ -35,10 +35,11 @@ instance in server mode asks (`ExternalAccess`).
 - Answers are cached for an hour (`RemoteData`, `DataKind.intraSearch`) -
   the data changes no more often. The same question asked again while it is
   being answered is not sent a second time.
-- Searches run only while the bounty hunting page is open. A jump does not
+- Searches run only while the system map is open and the activity is hunting
+  (`HuntingSearch`). Looking at another system starts none, and a jump does not
   start a new search until the player is more than a quarter of the search
   radius (50 ly with no radius) from where the last one was made
-  (`intraSearchAgainLy`); the page names that place, and the distances are
+  (`intraSearchAgainLy`); the list names that place, and the distances are
   from there.
 - Requests start at least 1 s apart (`RateLimiter`,
   `lib/network/rate_limiter.dart`, the one limiter of every service).

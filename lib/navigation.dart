@@ -53,7 +53,6 @@ String appBarText(final String page, {String? selectedSystem}) {
     'emergency' ||
     'cargo' ||
     'materials' ||
-    'bounty_hunting' ||
     'missions' => [?system],
     'fleet' => [
       if (session.fleet.ships.isNotEmpty)
@@ -70,10 +69,6 @@ String appBarText(final String page, {String? selectedSystem}) {
       if (session.navRoute.destination case final d?) d.system,
       if (!session.navRoute.isEmpty && !session.navRoute.arrived)
         tr('{n} jumps', {'n': '${session.navRoute.jumpsLeft}'}),
-    ],
-    'mining' => [
-      if (session.mining.totalRefined > 0) '${session.mining.totalRefined} t',
-      ?system,
     ],
     'survey' => [?pageTitle(page)],
     'powerplay' => [
@@ -99,13 +94,11 @@ String? pageTitle(final String page) => switch (page) {
   'on_foot' => tr('On Foot'),
   'system_map' => tr('System Map'),
   'galaxy_map' => tr('Galaxy Map'),
-  'bounty_hunting' => tr('Bounty Hunting'),
   'cargo' => tr('Cargo'),
   'materials' => tr('Materials'),
   'locker' => tr('Locker'),
   'missions' => tr('Missions'),
   'route' => tr('Route'),
-  'mining' => tr('Mining'),
   'powerplay' => tr('Powerplay'),
   'codex' => tr('Codex'),
   'emergency' => tr('Emergency'),

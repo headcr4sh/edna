@@ -490,7 +490,7 @@ const List<ThirdPartyCredit> dataServices = [
     license: 'Community measurements',
     url: 'https://wiki.herzbube.ch/wiki/EDColonisation#Strong_and_weak_links',
   ),
-  // The RES nearest to the player, on the mining page, see doc/edtools.md.
+  // The RES nearest to the player, on the system map while mining, see doc/edtools.md.
   ThirdPartyCredit(
     name: 'RES Distances Calculator (edtools.cc)',
     author: 'CMDR VicTic',

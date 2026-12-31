@@ -416,7 +416,6 @@ const Map<String, String> frNavigation = {
       'Vous êtes à pied : les commandes du vaisseau sont désactivées '
       'jusqu’à votre retour à bord.',
   'Overview': 'Vue d’ensemble',
-  'Exploration, Mining & Hunting': 'Exploration, minage et chasse',
   'The carrier changed during the refresh. Try again.':
       'Les données du porte-vaisseaux ont changé pendant l’actualisation. Réessayez.',
   'Tritium depot': 'Dépôt de tritium',

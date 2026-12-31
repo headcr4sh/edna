@@ -40,12 +40,12 @@ void main() {
     final settings = EdnaAppSettings();
     await tester.pumpWidget(EdnaApp());
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.byKey(const ValueKey('nav-section-activities')));
+    await tester.tap(find.byKey(const ValueKey('nav-section-nav')));
     await tester.pump();
-    expect(settings.lastPage, 'survey');
-    await tester.tap(find.byKey(const ValueKey('nav-mining')));
+    expect(settings.lastPage, 'galaxy_map');
+    await tester.tap(find.byKey(const ValueKey('nav-bookmarks')));
     await tester.pump();
-    expect(settings.lastPage, 'mining');
+    expect(settings.lastPage, 'bookmarks');
     await tester.tap(find.byKey(const ValueKey('maximize-content-button')));
     await tester.pump();
     await tester.pumpWidget(const SizedBox());
@@ -56,8 +56,8 @@ void main() {
     await tester.tap(find.byIcon(Icons.close_fullscreen));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.byKey(const ValueKey('nav-mining')), findsOneWidget);
-    expect(tester.widget<HudTabBar>(find.byType(HudTabBar)).selected, 1);
+    expect(find.byKey(const ValueKey('nav-bookmarks')), findsOneWidget);
+    expect(tester.widget<HudTabBar>(find.byType(HudTabBar)).selected, 2);
     await tester.pumpWidget(const SizedBox());
 
     // An explicit --page wins over the page saved on the previous run.
@@ -79,7 +79,6 @@ void main() {
     addTearDown(connection.dispose);
     final browser = MaterialApp(home: WebShell(connection: connection));
     await tester.pumpWidget(browser);
-    expect(find.byKey(const ValueKey('nav-survey')), findsOneWidget);
     expect(settings.pilotActivity, PilotActivity.cruising);
     await tester.tap(
       find.text('Switch to Exploration activity and open system map'),

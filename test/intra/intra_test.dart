@@ -7,7 +7,8 @@ import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
 import 'package:edna/intra/intra_lookup.dart';
 import 'package:edna/intra/intra_model.dart';
 import 'package:edna/network/protocol.dart' show DataKind;
-import 'package:edna/status/bounty_hunting_page.dart';
+import 'package:edna/intra/hunting_panels.dart';
+import 'package:edna/intra/hunting_search.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -95,7 +96,7 @@ void main() {
     expect(IntraResult.listFromJson(data), hasLength(2));
   });
 
-  testWidgets('the page searches around the player and shows the pairs', (
+  testWidgets('the list searches around the player and shows the pairs', (
     tester,
   ) async {
     final asked = <Map<String, Object?>>[];
@@ -108,12 +109,20 @@ void main() {
         },
       ),
     );
+    final search = HuntingSearch(lookup: lookup);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: BountyHuntingView(
-            from: const GalaxySystem(name: 'Sol', x: 0, y: 0, z: 0),
-            lookup: lookup,
+          body: Column(
+            children: [
+              Expanded(
+                child: HuntingList(
+                  from: const GalaxySystem(name: 'Sol', x: 0, y: 0, z: 0),
+                  search: search,
+                ),
+              ),
+              HuntingFilterButton(search: search),
+            ],
           ),
         ),
       ),
@@ -123,16 +132,6 @@ void main() {
     expect(find.text('1.  Shop: 16 Cygni'), findsOneWidget);
     expect(find.text('Arena: Uluri'), findsOneWidget);
     expect(find.text('Hazardous RES  ·  1  ·  651 ls'), findsOneWidget);
-
-    // The search narrows what is shown, without asking again.
-    await tester.enterText(find.byKey(const ValueKey('intra-search')), 'ulu');
-    await tester.pumpAndSettle();
-    expect(find.text('Arena: Uluri'), findsOneWidget);
-    await tester.enterText(find.byKey(const ValueKey('intra-search')), 'xyz');
-    await tester.pumpAndSettle();
-    expect(find.text('Arena: Uluri'), findsNothing);
-    expect(find.text('No matches'), findsOneWidget);
-    expect(asked, hasLength(1));
 
     // Arenas only, with a Compromised Nav Beacon, from the filters.
     await tester.tap(find.byKey(const ValueKey('intra-filters')));
@@ -150,7 +149,7 @@ void main() {
     expect(asked.last.containsKey('shop'), isFalse);
   });
 
-  testWidgets('the page says when I.N.T.R.A. cannot be reached', (
+  testWidgets('the list says when I.N.T.R.A. cannot be reached', (
     tester,
   ) async {
     final lookup = IntraLookup(
@@ -161,7 +160,9 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: BountyHuntingView(from: null, lookup: lookup)),
+        home: Scaffold(
+          body: HuntingList(from: null, search: HuntingSearch(lookup: lookup)),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -181,9 +182,10 @@ void main() {
         },
       ),
     );
-    Widget page(final GalaxySystem from) => MaterialApp(
+    final search = HuntingSearch(lookup: lookup);
+    Widget page(final GalaxySystem from, {final Key? key}) => MaterialApp(
       home: Scaffold(
-        body: BountyHuntingView(from: from, lookup: lookup),
+        body: HuntingList(key: key, from: from, search: search),
       ),
     );
     await tester.pumpWidget(
@@ -200,11 +202,25 @@ void main() {
     expect(asked, hasLength(1));
     expect(find.text('Around Sol, best first.'), findsOneWidget);
 
+    // Looking at another system builds the list anew: still around Sol,
+    // with the filters chosen before.
+    search.requireCnb = true;
+    await tester.pumpWidget(
+      page(
+        const GalaxySystem(name: 'Near', x: 20, y: 0, z: 0),
+        key: UniqueKey(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Around Sol, best first.'), findsOneWidget);
+    expect(search.requireCnb, isTrue);
+    expect(asked, hasLength(2));
+
     await tester.pumpWidget(
       page(const GalaxySystem(name: 'Far', x: 30, y: 0, z: 0)),
     );
     await tester.pumpAndSettle();
-    expect(asked, hasLength(2));
+    expect(asked, hasLength(3));
     expect(asked.last['ref'], {'x': 30.0, 'y': 0.0, 'z': 0.0, 'max': 100.0});
     expect(find.text('Around Far, best first.'), findsOneWidget);
   });

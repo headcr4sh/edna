@@ -416,7 +416,6 @@ const Map<String, String> esNavigation = {
       'Estás a pie: los controles de la nave están desactivados hasta que '
       'vuelvas a una nave.',
   'Overview': 'Resumen',
-  'Exploration, Mining & Hunting': 'Exploración, minería y caza',
   'The carrier changed during the refresh. Try again.':
       'Los datos del portanaves cambiaron durante la actualización. Inténtalo de nuevo.',
   'Tritium depot': 'Depósito de tritio',

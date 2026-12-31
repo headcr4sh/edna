@@ -2,7 +2,7 @@ import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
 import 'package:edna/mining/edtools_res.dart';
 import 'package:edna/mining/mining_tracker.dart';
 import 'package:edna/mining/res_sightings.dart';
-import 'package:edna/status/mining_page.dart';
+import 'package:edna/mining/mining_panels.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -158,7 +158,7 @@ void main() {
     expect(withSightings(_list, [unplaced]), same(_list));
   });
 
-  testWidgets('the mining page names the site and marks journal systems', (
+  testWidgets('mining names the site and marks journal systems', (
     tester,
   ) async {
     final miner = MiningTracker()..apply(drop);
@@ -169,16 +169,22 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: MiningView(
-            mining: miner.session,
-            here: const GalaxySystem(
-              name: 'Kuang',
-              x: 55.0625,
-              y: -93.625,
-              z: 90.5,
-            ),
-            resList: () => Future.error(StateError('offline')),
-            resSightings: t.sightings,
+          body: Column(
+            children: [
+              Expanded(child: RefinedList(mining: miner.session)),
+              Expanded(
+                child: ResNearbyList(
+                  here: const GalaxySystem(
+                    name: 'Kuang',
+                    x: 55.0625,
+                    y: -93.625,
+                    z: 90.5,
+                  ),
+                  ask: () => Future.error(StateError('offline')),
+                  sightings: t.sightings,
+                ),
+              ),
+            ],
           ),
         ),
       ),

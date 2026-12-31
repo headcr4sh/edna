@@ -2,6 +2,7 @@ import 'dart:convert' show jsonDecode;
 import 'dart:math' show sqrt;
 
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
+import 'package:edna/l10n/tr.dart' show tr;
 import 'package:flutter/services.dart' show rootBundle;
 
 /// The RES Distances Calculator of CMDR VicTic: systems with Resource
@@ -27,6 +28,13 @@ enum ResKind {
   const ResKind(this.field);
 
   final String field;
+
+  String get label => switch (this) {
+    hazardous => tr('Hazardous RES'),
+    high => tr('High RES'),
+    medium => tr('Medium RES'),
+    low => tr('Low RES'),
+  };
 }
 
 /// One system of the list: where its RES are, as entered - or as the

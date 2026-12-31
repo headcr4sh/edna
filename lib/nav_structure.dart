@@ -59,8 +59,6 @@ const Map<NavSection, List<NavItem>> navItems = {
   ],
   NavSection.activities: [
     NavItem('survey', IcarusIcons.scan, 'Exploration'),
-    NavItem('mining', Icons.diamond_outlined, 'Mining'),
-    NavItem('bounty_hunting', Icons.gps_fixed, 'Hunting'),
   ],
   NavSection.carrier: [
     NavItem('carrier', IcarusIcons.fleetCarrier, 'Overview'),
@@ -108,7 +106,8 @@ NavSection? navSectionOf(final String page) {
 /// page of the ship controls.
 String navPageId(final String page) => switch (page) {
   'srv' || 'on_foot' => 'ship_controls',
-  'colonisation' => 'system_map',
+  // Part of the system map while their activity is chosen.
+  'colonisation' || 'mining' || 'bounty_hunting' => 'system_map',
   'carrier_services' => 'carrier',
   'carrier_jumps' => 'carrier_history',
   // Remembered from when clients could control the camera.
@@ -176,7 +175,7 @@ String sectionSubtitle(final NavSection s, final PlayerLocation location) =>
         _ => tr('Systems & Flight Controls'),
       },
       NavSection.carrier => tr('Cargo, Market & History'),
-      NavSection.activities => tr('Exploration, Mining & Hunting'),
+      NavSection.activities => tr('Exploration'),
       NavSection.nav => tr('Galaxy, System, Route & Bookmarks'),
       NavSection.comms => tr('Messages & Feed'),
       NavSection.camera => tr('Gallery'),

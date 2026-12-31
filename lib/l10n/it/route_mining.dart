@@ -1,4 +1,4 @@
-/// The Italian texts of the route and mining pages and of community goals.
+/// The Italian texts of the route, of mining and of community goals.
 const Map<String, String> itRouteMining = {
   'Route': 'Rotta',
   'No route plotted. Plot one on the galaxy map of the game: it shows here, '

@@ -75,7 +75,6 @@ import 'package:edna/edsm/edsm_account.dart' show EdsmAccount;
 import 'package:edna/player_journal/journal_format.dart'
     show journalFormatNotice;
 import 'package:edna/galaxy_map/galaxy_service.dart';
-import 'package:edna/status/bounty_hunting_page.dart';
 import 'package:edna/status/cargo_page.dart';
 import 'package:edna/status/bookmarks_page.dart';
 import 'package:edna/status/carrier_page.dart';
@@ -91,7 +90,6 @@ import 'package:edna/status/locker_page.dart';
 import 'package:edna/status/materials_page.dart';
 import 'package:edna/status/missions_page.dart';
 import 'package:edna/status/feed_page.dart';
-import 'package:edna/status/mining_page.dart';
 import 'package:edna/status/route_page.dart';
 import 'package:edna/status/fleet_page.dart';
 import 'package:edna/status/game_state_recorder.dart'
@@ -120,13 +118,11 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     'pilot_information': () => const PilotInformationPage(),
     'system_map': () => const SystemMapPage(),
     'galaxy_map': () => const GalaxyMapPage(),
-    'bounty_hunting': () => const BountyHuntingPage(),
     'cargo': () => const CargoPage(),
     'materials': () => const MaterialsPage(),
     'locker': () => const LockerPage(),
     'missions': () => const MissionsPage(),
     'route': () => const RoutePage(),
-    'mining': () => const MiningPage(),
     'powerplay': () => const PowerplayPage(),
     'codex': () => const CodexPage(),
     'emergency': () => const EmergencyPage(),
@@ -192,13 +188,11 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     'pilot_information',
     'system_map',
     'galaxy_map',
-    'bounty_hunting',
     'cargo',
     'materials',
     'locker',
     'missions',
     'route',
-    'mining',
     'powerplay',
     'wing',
     'gallery',
@@ -242,7 +236,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   /// journal says (where the player is, their depots): shown only once the
   /// journal has been caught up on, or they would ask about places passed
   /// long ago.
-  static const _journalPages = {'bounty_hunting', 'system_map'};
+  static const _journalPages = {'system_map'};
 
   /// The control pages of the ship, of an SRV and on foot. They are mutually
   /// exclusive: only the one of the location the player is at is shown, see

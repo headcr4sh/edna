@@ -411,7 +411,6 @@ const Map<String, String> itNavigation = {
       'Sei a piedi: i comandi della nave sono disattivati finché non torni a '
       'bordo di una nave.',
   'Overview': 'Panoramica',
-  'Exploration, Mining & Hunting': 'Esplorazione, estrazione e caccia',
   'The carrier changed during the refresh. Try again.':
       'I dati del Fleet Carrier sono cambiati durante l’aggiornamento. Riprova.',
   'Tritium depot': 'Tritium Depot',

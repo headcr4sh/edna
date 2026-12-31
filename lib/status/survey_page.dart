@@ -23,15 +23,15 @@ import 'package:edna/status/edsm_body_status.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/status/survey_options_panel.dart';
 import 'package:edna/status/survey_tags.dart';
+import 'package:edna/system_map/activity_panels.dart';
 import 'package:edna/system_map/body_details.dart';
+import 'package:edna/system_map/overlay_list.dart';
 import 'package:edna/system_map/system_bodies_panel.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/system_map/system_editor.dart';
 import 'package:edna/system_map/system_info.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/icarus_icons.dart';
-import 'package:edna/widgets/animated_order_column.dart';
-import 'package:edna/widgets/edna_heading.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
@@ -86,6 +86,7 @@ class SurveyView extends StatefulWidget {
     this.onNews,
     this.live = true,
     this.exploration = true,
+    this.panels,
     this.sites = const [],
     this.colonising = false,
     this.colonyOwned = false,
@@ -100,6 +101,9 @@ class SurveyView extends StatefulWidget {
   final VoidCallback? onNews;
   final bool live;
   final bool exploration;
+
+  /// What the chosen activity shows over the map, unless it is exploration.
+  final ActivityPanels? panels;
   final List<ConstructionDepot> sites;
 
   final bool colonising;
@@ -321,16 +325,19 @@ class _SurveyViewState extends State<SurveyView> {
         colonising: widget.colonising,
         manageColony: manageColony,
         editClassification: widget.colonyOwned,
+        notice: widget.panels?.notice,
+        bottomLeft: widget.panels?.left,
+        aboveBottomRight: widget.panels?.upperRight,
         bottomRight: widget.colonising
             ? signalPanel(ValueKey(address ?? map.name))
-            : null,
+            : widget.panels?.right,
         surveyBodies: [
           for (final body in survey.bodies)
             body.predictedSpecies.isEmpty
                 ? body
                 : body.copyWith(predictedSpecies: const []),
         ],
-        extraTools: systemTools,
+        extraTools: [...?widget.panels?.tools, ...systemTools],
         colonyTools: [
           if (widget.colonising)
             IconButton(
@@ -521,7 +528,7 @@ class _SurveyViewState extends State<SurveyView> {
       },
       bottomLeft: interesting.isEmpty
           ? null
-          : _Targets(
+          : OverlayList(
               key: const ValueKey('survey-map'),
               title: tr('Interesting bodies'),
               sort: _options.sort,
@@ -533,7 +540,7 @@ class _SurveyViewState extends State<SurveyView> {
             ),
       aboveBottomRight: bioTargets.isEmpty
           ? null
-          : _Targets(
+          : OverlayList(
               key: const ValueKey('survey-bio'),
               title: tr('Exobiology'),
               count: bioTargets.where((b) => b.bioDone).length,
@@ -597,7 +604,7 @@ class _BodyPredictions extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 4,
           children: [
-            _OverlayHeading(tr('Body prediction')),
+            OverlayHeading(tr('Body prediction')),
             for (final (label, score, minimum, highlighted, strong) in scores)
               MergeSemantics(
                 child: Row(
@@ -1035,7 +1042,7 @@ class _SystemSignals extends StatelessWidget {
                 (b.name ?? b.label).toLowerCase(),
               );
       });
-    return _Targets(
+    return OverlayList(
       key: const ValueKey('survey-system-signals'),
       title: title,
       systemKey: systemKey,
@@ -1079,174 +1086,6 @@ class _SystemSignals extends StatelessWidget {
       ],
     );
   }
-}
-
-class _OverlayHeading extends StatelessWidget {
-  const _OverlayHeading(this.title, {this.actions, this.trailing});
-
-  final String title;
-  final Widget? actions;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.only(bottom: 4, right: 4),
-    // Separate the fixed heading from rows scrolling over the map.
-    decoration: BoxDecoration(
-      border: Border(bottom: EdnaTheme.frameSide(color: EdnaTheme.headingRule)),
-    ),
-    child: Row(
-      spacing: 8,
-      children: [
-        Expanded(
-          child: Wrap(
-            spacing: 10,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              FittedBox(fit: BoxFit.scaleDown, child: EdnaHeading(title)),
-              if (actions case final buttons?)
-                FittedBox(fit: BoxFit.scaleDown, child: buttons),
-            ],
-          ),
-        ),
-        ?trailing,
-      ],
-    ),
-  );
-}
-
-/// Keep the title and completion count visible as the targets scroll.
-class _Targets extends StatefulWidget {
-  const _Targets({
-    required super.key,
-    required this.title,
-    this.count,
-    this.sort,
-    this.onSort,
-    this.approximateRoute = false,
-    required this.systemKey,
-    required this.rows,
-  });
-
-  final String title;
-  final int? count;
-  final SurveySort? sort;
-  final ValueChanged<SurveySort>? onSort;
-  final bool approximateRoute;
-  final Key systemKey;
-  final List<Widget> rows;
-
-  @override
-  State<_Targets> createState() => _TargetsState();
-}
-
-class _TargetsState extends State<_Targets> {
-  final _horizontal = ScrollController();
-  final _vertical = ScrollController();
-
-  @override
-  void dispose() {
-    _horizontal.dispose();
-    _vertical.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final rows = widget.rows;
-    return IntrinsicWidth(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 5, 6, 2),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _OverlayHeading(
-              widget.title,
-              actions: widget.onSort == null
-                  ? null
-                  : Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: SurveySort.values.map(_sortButton).toList(),
-                    ),
-              trailing: Text(
-                widget.count == null
-                    ? formatNumber(rows.length)
-                    : '${widget.count} / ${rows.length}',
-                style: EdnaTheme.numbers(
-                  fontSize: EdnaTheme.fontBody,
-                  color: widget.count == rows.length
-                      ? EdnaTheme.ok
-                      : EdnaTheme.orange,
-                ),
-              ),
-            ),
-            Flexible(child: _scrollArea(context, rows)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _sortButton(SurveySort sort) {
-    final (icon, tooltip) = switch (sort) {
-      SurveySort.name => (Icons.sort_by_alpha, tr('Sort by name')),
-      SurveySort.route => (
-        Icons.route_outlined,
-        widget.approximateRoute
-            ? tr('Sort by flight route (approximate for large lists)')
-            : tr('Sort by flight route'),
-      ),
-      SurveySort.value => (
-        Icons.payments_outlined,
-        tr('Sort by estimated value'),
-      ),
-    };
-    return IconButton(
-      tooltip: tooltip,
-      isSelected: sort == widget.sort,
-      icon: Icon(icon, color: EdnaTheme.orange),
-      selectedIcon: Icon(icon, color: Colors.white),
-      iconSize: 17,
-      padding: EdgeInsets.zero,
-      constraints: const BoxConstraints.tightFor(width: 26, height: 24),
-      style: const ButtonStyle(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-      onPressed: () {
-        if (_vertical.hasClients) _vertical.jumpTo(0);
-        widget.onSort!(sort);
-      },
-    );
-  }
-
-  // Both thumbs belong to the viewport. Scrolling down must not move the
-  // horizontal thumb out of reach, or vice versa.
-  Widget _scrollArea(BuildContext context, List<Widget> rows) =>
-      ScrollConfiguration(
-        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-        child: Scrollbar(
-          controller: _vertical,
-          notificationPredicate: (n) => n.metrics.axis == Axis.vertical,
-          thickness: 4,
-          child: Scrollbar(
-            controller: _horizontal,
-            notificationPredicate: (n) => n.metrics.axis == Axis.horizontal,
-            thumbVisibility: true,
-            thickness: 4,
-            child: SingleChildScrollView(
-              key: widget.systemKey,
-              controller: _vertical,
-              child: SingleChildScrollView(
-                controller: _horizontal,
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.only(right: 8, bottom: 5),
-                child: IntrinsicWidth(
-                  child: AnimatedOrderColumn(children: rows),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
 }
 
 /// Share the text column widths while keeping each body a single keyed row
