@@ -317,7 +317,7 @@ void main() {
     final previous = (session.colonisation, session.cargo, session.station);
     addTearDown(() {
       session.colonisationPart.state = previous.$1;
-      session.station = previous.$3;
+      session.stationPart.services = previous.$3;
       session.setCargo(previous.$2);
     });
     session.colonisationPart.state = ColonisationState(
@@ -372,7 +372,9 @@ void main() {
     final now = DateTime.now().toUtc().toIso8601String();
     Future<void> update(Map<String, dynamic> event, int count) async {
       tracker.apply({'timestamp': now, 'MarketID': 5, ...event});
-      session.station = StationServices.tryFromJson(tracker.state.toJson())!;
+      session.stationPart.services = StationServices.tryFromJson(
+        tracker.state.toJson(),
+      )!;
       session.setCargo(
         CargoHold(
           items: [CargoItem(symbol: 'steel', name: 'Steel', count: count)],

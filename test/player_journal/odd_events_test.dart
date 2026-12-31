@@ -10,6 +10,7 @@ import 'package:edna/inara/inara.dart' show InaraJournal;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:edna/player_journal/player_journal.dart';
+import 'package:edna/status/session/game_watch.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -164,8 +165,8 @@ void main() {
     final original = PlayerJournalEventRecord.reportProblem;
     PlayerJournalEventRecord.reportProblem = reports.add;
     PlayerJournalEventRecord.resetReports();
-    SessionStorage.gameProcessCheck = () async => true;
-    SessionStorage.statusStale = () => false;
+    GameWatch.processCheck = () async => true;
+    GameWatch.statusStale = () => false;
     final dir = Directory.systemTemp.createTempSync('edna-odd-');
     final session = SessionStorage();
     try {

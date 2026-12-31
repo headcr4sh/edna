@@ -346,7 +346,7 @@ class CapiService {
         !_sameCommander) {
       return;
     }
-    _session.useFrontierShipyard(
+    _session.stationPart.useFrontierShipyard(
       station: station,
       system: _session.currentGalaxySystem?.name,
       modules: shipyard.modules,

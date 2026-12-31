@@ -7,6 +7,7 @@ import 'package:edna/player_journal/event_record/player_journal_event_record.dar
 import 'package:edna/player_journal/player_journal_event_record_source.dart';
 import 'package:edna/player_journal/status.dart';
 import 'package:edna/status/game_state_recorder.dart';
+import 'package:edna/status/session/game_watch.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -43,7 +44,7 @@ void main() {
     store = VisitedSystems(file: () => File('${dir.path}/galaxy.db'));
     status = null;
     restored = null;
-    SessionStorage.gameProcessCheck = () async => null;
+    GameWatch.processCheck = () async => null;
     recorder = GameStateRecorder(
       store: store,
       status: () => status,

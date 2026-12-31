@@ -16,6 +16,7 @@ import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/ship/ship_model.dart';
 import 'package:edna/status/frameshift_route.dart';
 import 'package:edna/status/frameshift_view.dart';
+import 'package:edna/status/session/game_watch.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/system_map/body_glyph.dart';
 import 'package:edna/system_map/system_body.dart';
@@ -377,12 +378,12 @@ void main() {
     (tester) async {
       final session = SessionStorage();
       final source = _LiveJournal();
-      final oldCheck = SessionStorage.gameProcessCheck;
-      SessionStorage.gameProcessCheck = () async => true;
+      final oldCheck = GameWatch.processCheck;
+      GameWatch.processCheck = () async => true;
       addTearDown(() async {
         session.clear();
         await source.controller.close();
-        SessionStorage.gameProcessCheck = oldCheck;
+        GameWatch.processCheck = oldCheck;
       });
       final time = DateTime.now().toUtc();
       final at = time.add(const Duration(minutes: 16));
@@ -515,13 +516,13 @@ void main() {
       final journal = PlayerJournal();
       final session = SessionStorage();
       final source = _LiveJournal();
-      final previousProcessCheck = SessionStorage.gameProcessCheck;
-      SessionStorage.gameProcessCheck = () async => true;
+      final previousProcessCheck = GameWatch.processCheck;
+      GameWatch.processCheck = () async => true;
       addTearDown(() async {
         journal.followLocal();
         session.applyServerState(null);
         await source.controller.close();
-        SessionStorage.gameProcessCheck = previousProcessCheck;
+        GameWatch.processCheck = previousProcessCheck;
       });
       session.listenTo(source);
       source.controller

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:edna/player_journal/player_journal.dart';
+import 'package:edna/status/session/game_watch.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -23,9 +24,9 @@ void main() {
     session = SessionStorage();
     processRuns = true;
     statusStale = false;
-    SessionStorage.gameProcessCheck = () async => processRuns;
-    SessionStorage.statusStale = () => statusStale;
-    SessionStorage.processCheckInterval = const Duration(milliseconds: 100);
+    GameWatch.processCheck = () async => processRuns;
+    GameWatch.statusStale = () => statusStale;
+    GameWatch.interval = const Duration(milliseconds: 100);
   });
 
   tearDown(() {

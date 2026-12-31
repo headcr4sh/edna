@@ -442,7 +442,7 @@ void main() {
     addTearDown(() {
       session.carrierPart.carrier = previousCarrier;
       session.carrierPart.snapshot = previousInventory;
-      session.station = previousStation;
+      session.stationPart.services = previousStation;
       session.colonisationPart.state = previousColonisation;
     });
     const ownCarrier = CarrierState(id: 42, callsign: 'ABC-123');
@@ -465,7 +465,9 @@ void main() {
           },
         )
         ..apply({'event': 'Shipyard', 'StationName': name});
-      session.station = StationServices.tryFromJson(tracker.state.toJson())!;
+      session.stationPart.services = StationServices.tryFromJson(
+        tracker.state.toJson(),
+      )!;
     }
 
     showMarket(42, 'Own carrier');

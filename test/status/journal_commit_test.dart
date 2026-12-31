@@ -6,6 +6,7 @@ import 'package:edna/player_journal/journal_log_file.dart' show journalLines;
 import 'package:edna/player_journal/journal_state.dart' show JournalState;
 import 'package:edna/player_journal/player_journal_event_record_source.dart';
 import 'package:edna/status/game_state_recorder.dart';
+import 'package:edna/status/session/game_watch.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' show Database, sqlite3;
@@ -49,7 +50,7 @@ void main() {
     dir = Directory.systemTemp.createTempSync('edna_journal_commit');
     journal = Directory('${dir.path}/journal')..createSync();
     store = VisitedSystems(file: () => File('${dir.path}/galaxy.db'));
-    SessionStorage.gameProcessCheck = () async => null;
+    GameWatch.processCheck = () async => null;
   });
   tearDown(() async {
     session.clear();

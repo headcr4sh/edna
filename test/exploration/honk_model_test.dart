@@ -7,6 +7,7 @@ import 'package:edna/exploration/honk_model.dart';
 import 'package:edna/exploration/honk_tracker.dart';
 import 'package:edna/network/state_sections.dart';
 import 'package:edna/player_journal/player_journal.dart';
+import 'package:edna/status/session/game_watch.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,9 +27,14 @@ class _Journal extends PlayerJournalEventRecordSource {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  final fixtures = (jsonDecode(
-    File('test/exploration/fixtures/honk_model.json').readAsStringSync(),
-  ) as List).cast<Map<String, dynamic>>();
+  final fixtures =
+      (jsonDecode(
+                File(
+                  'test/exploration/fixtures/honk_model.json',
+                ).readAsStringSync(),
+              )
+              as List)
+          .cast<Map<String, dynamic>>();
   late HonkModel model;
   setUpAll(() async {
     model = HonkModel.fromJson(
@@ -101,7 +107,9 @@ void main() {
   });
 
   test('subtypes require unresolved bodies and no known Earth-like', () {
-    final example = fixtures.firstWhere((e) => e['name'] == 'Planetary auto scan');
+    final example = fixtures.firstWhere(
+      (e) => e['name'] == 'Planetary auto scan',
+    );
     final honk = example['honk'] as Map<String, dynamic>;
     final scans = (example['scans'] as List).cast<Map<String, dynamic>>();
     final world = {...scans.last, 'PlanetClass': 'Earthlike body'};
@@ -172,82 +180,89 @@ void main() {
     },
   );
 
-  test('the session updates the honk estimate for a late barycentre and clears it on completion', () async {
-    final fixture = fixtures.firstWhere((e) => e['name'] == 'Nested multiple');
-    final honk = fixture['honk'] as Map<String, dynamic>;
-    final scans = (fixture['scans'] as List).cast<Map<String, dynamic>>();
-    final address = honk['SystemAddress'] as int;
-    final session = SessionStorage();
-    final source = _Journal();
-    final previous = SessionStorage.gameProcessCheck;
-    SessionStorage.gameProcessCheck = () async => true;
-    final published = Completer<void>();
-    final revised = Completer<void>();
-    final cleared = Completer<void>();
-    HonkPrediction? initial;
-    void observe() {
-      if (session.bodyPrediction != null && !published.isCompleted) {
-        published.complete();
+  test(
+    'the session updates the honk estimate for a late barycentre and clears it on completion',
+    () async {
+      final fixture = fixtures.firstWhere(
+        (e) => e['name'] == 'Nested multiple',
+      );
+      final honk = fixture['honk'] as Map<String, dynamic>;
+      final scans = (fixture['scans'] as List).cast<Map<String, dynamic>>();
+      final address = honk['SystemAddress'] as int;
+      final session = SessionStorage();
+      final source = _Journal();
+      final previous = GameWatch.processCheck;
+      GameWatch.processCheck = () async => true;
+      final published = Completer<void>();
+      final revised = Completer<void>();
+      final cleared = Completer<void>();
+      HonkPrediction? initial;
+      void observe() {
+        if (session.bodyPrediction != null && !published.isCompleted) {
+          published.complete();
+        }
+        if (initial != null &&
+            session.bodyPrediction != null &&
+            !identical(initial, session.bodyPrediction) &&
+            !revised.isCompleted) {
+          revised.complete();
+        }
+        if (published.isCompleted &&
+            session.bodyPrediction == null &&
+            !cleared.isCompleted) {
+          cleared.complete();
+        }
       }
-      if (initial != null &&
-          session.bodyPrediction != null &&
-          !identical(initial, session.bodyPrediction) &&
-          !revised.isCompleted) {
-        revised.complete();
-      }
-      if (published.isCompleted &&
-          session.bodyPrediction == null &&
-          !cleared.isCompleted) {
-        cleared.complete();
-      }
-    }
 
-    addTearDown(() async {
-      session.removeListener(observe);
-      session.clear();
-      SessionStorage.gameProcessCheck = previous;
-      await source.events.close();
-    });
-    session.listenTo(source);
-    session.addListener(observe);
-    source.add({
-      'event': 'Location',
-      'StarSystem': fixture['name'],
-      'SystemAddress': address,
-      'StarPos': [0, 0, 0],
-      'timestamp': scans.first['timestamp'],
-    }, endsReplay: true);
-    final stars = scans.where(isHonkStar);
-    for (final star in stars) {
-      source.add(star);
-    }
-    source.add(honk);
+      addTearDown(() async {
+        session.removeListener(observe);
+        session.clear();
+        GameWatch.processCheck = previous;
+        await source.events.close();
+      });
+      session.listenTo(source);
+      session.addListener(observe);
+      source.add({
+        'event': 'Location',
+        'StarSystem': fixture['name'],
+        'SystemAddress': address,
+        'StarPos': [0, 0, 0],
+        'timestamp': scans.first['timestamp'],
+      }, endsReplay: true);
+      final stars = scans.where(isHonkStar);
+      for (final star in stars) {
+        source.add(star);
+      }
+      source.add(honk);
 
-    await published.future.timeout(const Duration(seconds: 5));
-    initial = session.bodyPrediction;
-    expect(
-      initial!.toJson(),
-      model.predict(honk: honk, scans: stars)!.toJson(),
-    );
-    source.add(scans.singleWhere((scan) => scan['event'] == 'ScanBaryCentre'));
-    await revised.future.timeout(const Duration(seconds: 5));
-    final encoded = StateSections.instance.produceAll()['bodyPrediction'];
-    expect(encoded, model.predict(honk: honk, scans: scans)!.toJson());
-    expect(encoded, contains('ringedElw'));
-    expect(encoded, contains('elwMoon'));
-    source.add({
-      'event': 'FSSAllBodiesFound',
-      'SystemAddress': address,
-      'SystemName': fixture['name'],
-      'Count': honk['BodyCount'],
-      'timestamp': honk['timestamp'],
-    });
-    await cleared.future.timeout(const Duration(seconds: 5));
-    expect(
-      StateSections.instance.produceAll(),
-      isNot(contains('bodyPrediction')),
-    );
-  });
+      await published.future.timeout(const Duration(seconds: 5));
+      initial = session.bodyPrediction;
+      expect(
+        initial!.toJson(),
+        model.predict(honk: honk, scans: stars)!.toJson(),
+      );
+      source.add(
+        scans.singleWhere((scan) => scan['event'] == 'ScanBaryCentre'),
+      );
+      await revised.future.timeout(const Duration(seconds: 5));
+      final encoded = StateSections.instance.produceAll()['bodyPrediction'];
+      expect(encoded, model.predict(honk: honk, scans: scans)!.toJson());
+      expect(encoded, contains('ringedElw'));
+      expect(encoded, contains('elwMoon'));
+      source.add({
+        'event': 'FSSAllBodiesFound',
+        'SystemAddress': address,
+        'SystemName': fixture['name'],
+        'Count': honk['BodyCount'],
+        'timestamp': honk['timestamp'],
+      });
+      await cleared.future.timeout(const Duration(seconds: 5));
+      expect(
+        StateSections.instance.produceAll(),
+        isNot(contains('bodyPrediction')),
+      );
+    },
+  );
   test(
     'the original progress fraction respects journal order within a second',
     () {
@@ -313,8 +328,9 @@ void main() {
         'timestamp': honk['timestamp'],
         'MassEM': 1.0,
       };
-      final later = DateTime.parse(honk['timestamp'] as String)
-          .add(const Duration(seconds: 6));
+      final later = DateTime.parse(
+        honk['timestamp'] as String,
+      ).add(const Duration(seconds: 6));
       final actual = model.predict(
         honk: honk,
         scans: [

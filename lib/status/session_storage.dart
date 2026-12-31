@@ -20,10 +20,13 @@ import 'package:edna/status/session/carrier_part.dart';
 import 'package:edna/status/session/colonisation_part.dart';
 import 'package:edna/status/session/feed_part.dart';
 import 'package:edna/status/session/gallery_part.dart';
+import 'package:edna/status/session/game_watch.dart';
 import 'package:edna/status/session/hostile_part.dart';
 import 'package:edna/status/session/res_part.dart';
 import 'package:edna/status/session/route_part.dart';
+import 'package:edna/status/session/station_part.dart';
 import 'package:edna/status/session/survey_part.dart';
+import 'package:edna/status/session/journal_backlog.dart';
 import 'package:edna/status/session/planner_part.dart';
 import 'package:edna/status/session/player_blocks.dart' show PlayerBlocks;
 import 'package:edna/status/session/session_part.dart';
@@ -68,8 +71,6 @@ import 'package:edna/player_state/place.dart' show Place;
 import 'package:edna/player_state/player_state.dart';
 import 'package:edna/player_state/player_states.dart';
 import 'package:edna/ship/ship_model.dart' show ShipLoadout;
-import 'package:edna/player_journal/game_process.dart'
-    show isGameProcessRunning;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/cargo/cargo_model.dart'
     show CargoHold, CargoItem, OpenedMarket;
@@ -249,7 +250,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
         case PlayerPart.factions:
           publish(_tellFactions, _tellFactions);
         case PlayerPart.station:
-          publish(_showStation, _showStation);
+          stationPart.show();
         case _:
           publish(part, () => _shown.show(part, _player));
       }
@@ -265,8 +266,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
     _atLastPlace = false;
     _place.clear();
     _shown.clear();
-    _frontierStation = null;
-    _setStation(const StationServices());
+    stationPart.clear();
   }
 
   /// Notifies when the hold of the [player] changed - the input of `CargoService`.
@@ -288,27 +288,6 @@ class SessionStorage with ChangeNotifier implements SessionHost {
     _player.cargo.useMarket(market);
     cargoChanges.value++;
   }
-
-  /// Takes what Frontier lists for the outfitting and the shipyard of the
-  /// station the player docked at, see `CapiService` and
-  /// [StationServices.withFrontier].
-  void useFrontierShipyard({
-    required final String station,
-    final String? system,
-    required final List<OutfittingItem> modules,
-    required final List<ShipyardItem> ships,
-  }) {
-    _frontierStation = StationServices(
-      station: station,
-      system: system,
-      modules: modules,
-      ships: ships,
-    );
-    publish(_showStation, _showStation);
-    notifyListeners();
-  }
-
-  StationServices? _frontierStation;
 
   /// What the Frontier Companion API tells - fleet, carrier, community goals:
   /// from `CapiService` where the journal is read, from the server on
@@ -427,20 +406,9 @@ class SessionStorage with ChangeNotifier implements SessionHost {
   /// from the server on clients.
   ExplorationState get exploration => _shown.exploration.value;
 
-  /// What the docked station sells, see [StationServicesTracker], completed
-  /// by [useFrontierShipyard]; from the server on clients.
-  StationServices get station => _stationBlock.value;
-  @visibleForTesting
-  set station(final StationServices value) => _stationBlock.value = value;
-  final _stationBlock = StateBlock<StationServices>(
-    const StationServices(),
-    (v) => v.toJson(),
-  );
-
-  void _setStation(final StationServices value) => _stationBlock.update(value);
-
-  void _showStation() =>
-      _setStation(_player.station.state.withFrontier(_frontierStation));
+  /// What the docked station sells.
+  late final stationPart = StationPart(this, journal: () => _player.station);
+  StationServices get station => stationPart.services;
 
   /// The ships and stored modules of the commander: combined of what the
   /// journals and Frontier say, see [Fleet], and from the server on clients.
@@ -694,28 +662,11 @@ class SessionStorage with ChangeNotifier implements SessionHost {
   /// How long the journal has to be quiet for its replay to count as over.
   static const Duration _settleDelay = Duration(milliseconds: 500);
 
-  /// A game which crashed or was killed writes no `Shutdown`: its log just
-  /// ends. While the journal says the game runs, this looks every
-  /// [processCheckInterval] whether it really does - see [_checkGameAlive].
-  Timer? _processCheck;
-  bool _checkingProcess = false;
-
-  /// Whether the game process runs, see `isGameProcessRunning`; replaced by
-  /// tests.
-  @visibleForTesting
-  static Future<bool?> Function() gameProcessCheck = isGameProcessRunning;
-
-  /// Whether the status file of the game is old for the crash check: a minute
-  /// is enough here - shorter than `Status.staleAfter` - because the process
-  /// being gone is checked too, and a frozen game still has its process.
-  /// Replaced by tests.
-  @visibleForTesting
-  static bool Function() statusStale = () =>
-      !PlayerJournal().hasLocalStatus ||
-      PlayerJournal().status.age > const Duration(minutes: 1);
-
-  @visibleForTesting
-  static Duration processCheckInterval = const Duration(seconds: 15);
+  /// Whether the game is gone without `Shutdown`.
+  late final _gameWatch = GameWatch(
+    isWatched: () => _isGameRunning && !_isLoading && _subscription != null,
+    onGone: _endSession,
+  );
 
   /// The subjects which look after themselves.
   late final List<SessionPart> _parts = [
@@ -729,6 +680,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
     surveyPart,
     routePart,
     feedPart,
+    stationPart,
   ];
 
   SessionStorage._internal() {
@@ -780,15 +732,6 @@ class SessionStorage with ChangeNotifier implements SessionHost {
             );
           }
         },
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'station',
-        produce: () => station.isEmpty ? null : _stationBlock.json,
-        apply: (json) => _setStation(
-          StationServices.tryFromJson(json) ?? const StationServices(),
-        ),
       ),
     );
     StateSections.instance.register(
@@ -899,15 +842,13 @@ class SessionStorage with ChangeNotifier implements SessionHost {
     _isGameRunning = true;
     _anyEvent = false;
     _reportedAt = null;
-    _position = null;
-    _unsaved.clear();
+    _backlog.clear();
     _replayRead = false;
     _replayMarked = source is LocalPlayerJournalEventRecordSource;
     _deferred.clear();
     if (_replayMarked) galleryPart.watch();
     _settleTimer?.cancel();
-    _processCheck?.cancel();
-    _processCheck = null;
+    _gameWatch.stop();
     notifyListeners();
     trackerChanges.value++;
 
@@ -928,8 +869,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
       },
       onDone: () {
         if (_isLoading) _finishLoading();
-        _processCheck?.cancel();
-        _processCheck = null;
+        _gameWatch.stop();
         _isLoading = false;
         _isGameRunning = false;
         _hyperspace.clear();
@@ -959,10 +899,9 @@ class SessionStorage with ChangeNotifier implements SessionHost {
   }
 
   /// The session of the game is over: by `Shutdown`, or because the game is
-  /// gone, see [_checkGameAlive].
+  /// gone, see [GameWatch].
   void _endSession() {
-    _processCheck?.cancel();
-    _processCheck = null;
+    _gameWatch.stop();
     _isGameRunning = false;
     _hyperspace.clear();
     _commanderActive = false;
@@ -975,41 +914,6 @@ class SessionStorage with ChangeNotifier implements SessionHost {
     dockingTracker.clear();
     _setWing(null);
     notifyListeners();
-  }
-
-  /// Looks after the game process while the journal says the game runs, see
-  /// [_checkGameAlive]. Only where the journal is read.
-  void _watchGameProcess() {
-    if (_processCheck != null || _subscription == null || !_isGameRunning) {
-      return;
-    }
-    _processCheck = Timer.periodic(
-      processCheckInterval,
-      (_) => unawaited(_checkGameAlive()),
-    );
-  }
-
-  /// Ends the session if the game is gone without `Shutdown` - crashed or
-  /// killed: its process does not run, and its status file is old. Both, so
-  /// that neither a journal read from another machine (no process here) nor
-  /// a game idling in a station (no new status) is taken for gone.
-  Future<void> _checkGameAlive() async {
-    if (_checkingProcess || !_isGameRunning || _isLoading) return;
-    if (_subscription == null) return;
-    _checkingProcess = true;
-    try {
-      final running = await gameProcessCheck();
-      if (running == false &&
-          statusStale() &&
-          _isGameRunning &&
-          !_isLoading &&
-          _subscription != null) {
-        debugPrint('E.D.N.A.: the game is gone without Shutdown.');
-        _endSession();
-      }
-    } finally {
-      _checkingProcess = false;
-    }
   }
 
   /// Lets the live Status.json correct the wing, see
@@ -1043,8 +947,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
     _anyEvent = false;
     feedPart.dispose();
     _settleTimer?.cancel();
-    _processCheck?.cancel();
-    _processCheck = null;
+    _gameWatch.stop();
     _subscription?.cancel();
     _subscription = null;
     if (state == null) {
@@ -1121,7 +1024,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
     // for gone - is news, whatever the event.
     var updated = !_isGameRunning && !_isLoading;
     _isGameRunning = true;
-    if (!_isLoading) _watchGameProcess();
+    if (!_isLoading) _gameWatch.start();
     if (event is PlayerJournalFileheaderEventRecord) {
       gameVersion.value = event.gameVersion;
       fileheader = event;
@@ -1232,12 +1135,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
         colonisationPart.apply(event.rawJson)) {
       updated = true;
     }
-    if (_frontierStation case final frontier?
-        when StationServicesTracker.leaves(event.rawJson, frontier.station)) {
-      _frontierStation = null;
-      publish(_showStation, _showStation);
-      updated = true;
-    }
+    if (stationPart.apply(event.rawJson)) updated = true;
     if (hostilePart.apply(event.rawJson)) updated = true;
     if (routePart.apply(event.rawJson, companion: event.companion)) {
       updated = true;
@@ -1324,8 +1222,10 @@ class SessionStorage with ChangeNotifier implements SessionHost {
     cargoChanges.value++;
     notifyListeners();
     // The replayed log may be the one of a game which crashed.
-    _watchGameProcess();
-    unawaited(_checkGameAlive());
+    if (_subscription != null && _isGameRunning) {
+      _gameWatch.start();
+      unawaited(_gameWatch.check());
+    }
   }
 
   /// What the session shows of a tracker is set by [set] - right away, or
@@ -1408,46 +1308,18 @@ class SessionStorage with ChangeNotifier implements SessionHost {
   /// When the last event was written.
   DateTime? _reportedAt;
 
-  /// Where the last event taken - or left out, see `commanderEvents` - ends.
-  JournalPosition? _position;
-
-  /// The records of the file read last which `galaxy.db` does not have yet:
-  /// all of them after [_unsavedFrom].
-  final List<PlayerJournalEventRecord> _unsaved = [];
-  int _unsavedFrom = 0;
+  /// What `galaxy.db` does not have yet.
+  final _backlog = JournalBacklog();
 
   void _keep(final PlayerJournalEventRecord record) {
-    final position = record.position;
-    if (position != null) {
-      if (position.path != _position?.path) {
-        _unsaved.clear();
-        _unsavedFrom = 0;
-      }
-      _unsaved.add(record);
-    }
-    _position = position;
+    _backlog.add(record);
     if (!_isLoading) journalChanges.value++;
-  }
-
-  void _onSaved(final JournalPosition position) {
-    if (position.path != _position?.path || position.end <= _unsavedFrom) {
-      return;
-    }
-    _unsaved.removeWhere((r) => r.position!.end <= position.end);
-    _unsavedFrom = position.end;
   }
 
   /// What is to be saved with the position in the journal; `null` while that
   /// is still caught up on.
-  JournalState? get journalState => _isLoading && !_replayRead
-      ? null
-      : JournalState(
-          position: _position,
-          records: List.of(_unsaved),
-          recordsFrom: _unsavedFrom,
-          onRead: _onSaved,
-          fid: _fid,
-        );
+  JournalState? get journalState =>
+      _isLoading && !_replayRead ? null : _backlog.state(_fid);
 
   void _clearRecords() {
     commander = null;
@@ -1470,8 +1342,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
     feedPart.clear();
     routePart.clear();
     _settleTimer?.cancel();
-    _processCheck?.cancel();
-    _processCheck = null;
+    _gameWatch.stop();
     _clearRecords();
     tracker.clear();
     jumpLog.clear();
@@ -1507,7 +1378,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
       part.dispose();
     }
     _settleTimer?.cancel();
-    _processCheck?.cancel();
+    _gameWatch.stop();
     _subscription?.cancel();
     super.dispose();
   }
