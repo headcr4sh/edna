@@ -354,7 +354,7 @@ void main() {
     tester,
   ) async {
     final session = SessionStorage();
-    addTearDown(() => session.setFleetCarrier(null));
+    addTearDown(() => session.carrierPart.set(null));
     const carrier = CarrierState(
       id: 1,
       name: 'Nostromo',
@@ -364,7 +364,7 @@ void main() {
       spaceServices: 6370,
       spaceFree: 697,
     );
-    void publish(int space, int stock) => session.setFleetCarrier(
+    void publish(int space, int stock) => session.carrierPart.set(
       FleetCarrierSnapshot(
         carrier: carrier.copyWith(spaceFree: space),
         cargo: {'steel': stock},
@@ -455,7 +455,7 @@ void main() {
     final warning = find.byKey(const ValueKey('carrier-cargo-mismatch'));
     expect(warning, findsNothing);
 
-    void publishMismatch(int stock, int reported) => session.setFleetCarrier(
+    void publishMismatch(int stock, int reported) => session.carrierPart.set(
       FleetCarrierSnapshot(
         carrier: carrier,
         cargo: {'steel': stock},
@@ -487,7 +487,7 @@ void main() {
       find.descendant(of: warning, matching: find.text('Reload')),
       findsOneWidget,
     );
-    session.setFleetCarrier(
+    session.carrierPart.set(
       FleetCarrierSnapshot(
         carrier: carrier.copyWith(spacePacks: 0, spaceFree: 18629),
         cargoTotal: 0,
@@ -549,8 +549,8 @@ void main() {
 
   test('Carrier page titles include the active section', () {
     final session = SessionStorage();
-    addTearDown(() => session.setFleetCarrier(null));
-    session.setFleetCarrier(
+    addTearDown(() => session.carrierPart.set(null));
+    session.carrierPart.set(
       const FleetCarrierSnapshot(
         carrier: CarrierState(id: 1, name: 'Nostromo', callsign: 'XZJ-4XZ'),
       ),

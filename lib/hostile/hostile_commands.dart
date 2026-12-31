@@ -18,6 +18,6 @@ class HostileCommands {
   Future<void> _run(final HostileRequestMessage request) async {
     final send = remote;
     if (send != null) return send(request);
-    SessionStorage().handleHostile(request);
+    SessionStorage().hostilePart.handle(request);
   }
 }

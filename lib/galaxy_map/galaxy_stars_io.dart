@@ -234,7 +234,7 @@ Future<Object?> colonyPlan(int address, Map<String, Object?> params) async {
       params['blueprint'] == 'reset') {
     final state = await db.colonisation(fid);
     if (state != null && session.cmdr?.fid == fid) {
-      session.publishColonisation(state);
+      session.colonisationPart.show(state);
     }
   }
   if (session.cmdr?.fid != fid) throw StateError('Active commander changed');
@@ -249,7 +249,7 @@ Future<bool> editFacility(int market, Map<String, Object?> fields) async {
   if (changed && fid != null && fields['primary'] == true) {
     final state = await db.colonisation(fid);
     if (state != null && session.cmdr?.fid == fid) {
-      session.publishColonisation(state);
+      session.colonisationPart.show(state);
     }
   }
   return changed;

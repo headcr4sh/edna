@@ -19,6 +19,6 @@ class ColonisationCommands {
     final send = remote;
     return send != null
         ? send(request)
-        : SessionStorage().handleColonisation(request);
+        : SessionStorage().colonisationPart.handle(request);
   }
 }

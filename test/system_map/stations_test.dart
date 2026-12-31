@@ -438,8 +438,8 @@ void main() {
     settings.pilotActivity = PilotActivity.colonisation;
     final session = SessionStorage();
     final previous = session.colonisation;
-    addTearDown(() => session.publishColonisation(previous));
-    session.publishColonisation(
+    addTearDown(() => session.colonisationPart.show(previous));
+    session.colonisationPart.show(
       ColonisationState(
         depots: [
           ConstructionDepot(
@@ -532,12 +532,12 @@ void main() {
     final session = SessionStorage();
     final oldCommander = session.cmdr;
     final oldState = session.colonisation;
-    final oldStore = session.colonyStore;
+    final oldStore = session.colonisationPart.store;
     final oldActivity = settings.pilotActivity;
     addTearDown(() {
       session.cmdr = oldCommander;
-      session.colonyStore = oldStore;
-      session.publishColonisation(oldState);
+      session.colonisationPart.store = oldStore;
+      session.colonisationPart.show(oldState);
       settings.pilotActivity = oldActivity;
     });
     const address = 9007199254740993;
@@ -565,9 +565,9 @@ void main() {
       depots: [site],
     );
     session.cmdr = const Commander(fid: 'F1');
-    session.publishColonisation(snapshot(false));
+    session.colonisationPart.show(snapshot(false));
     final edits = <bool>[];
-    session.colonyStore = (fid, {edit, claim}) async {
+    session.colonisationPart.store = (fid, {edit, claim}) async {
       expect(fid, 'F1');
       if (edit != null) {
         final tracker = ColonisationTracker()

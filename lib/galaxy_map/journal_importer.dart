@@ -38,7 +38,7 @@ Future<void> readJournalsAgain(final BuildContext context) async {
       onBytes: onBytes,
       // The friends list is kept apart from galaxy.db: the journals tell
       // it, too.
-      onFriends: SessionStorage().takeOldFriends,
+      onFriends: SessionStorage().hostilePart.takeOldFriends,
     ),
   );
   // What the map shows, with what was appended meanwhile.

@@ -972,14 +972,14 @@ class WebsocketServer {
     }
     final hostile = HostileRequestMessage.tryDecode(message);
     if (hostile != null) {
-      SessionStorage().handleHostile(hostile);
+      SessionStorage().hostilePart.handle(hostile);
       return;
     }
     final colonisation = ColonisationRequestMessage.tryDecode(message);
     if (colonisation != null) {
       unawaited(
-        SessionStorage()
-            .handleColonisation(colonisation)
+        SessionStorage().colonisationPart
+            .handle(colonisation)
             .catchError(
               (final Object error) => debugPrint(
                 'E.D.N.A. WS: colonisation request failed: $error',

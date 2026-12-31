@@ -335,7 +335,7 @@ void main() {
       ))!;
       addTearDown(session.clear);
       Future<void> show({bool cancelled = false}) {
-        final tracker = session.carrierTracker;
+        final tracker = session.carrierPart.tracker;
         tracker.apply({
           'event': cancelled ? 'CarrierJumpCancelled' : 'CarrierJumpRequest',
           'CarrierID': 34,
@@ -345,7 +345,7 @@ void main() {
             'DepartureTime': departure.toIso8601String(),
           },
         });
-        session.carrier = tracker.state;
+        session.carrierPart.carrier = tracker.state;
         session.setFleetLocations(fleet);
         session.applyServerState(
           GameStateMessage.tryDecode(

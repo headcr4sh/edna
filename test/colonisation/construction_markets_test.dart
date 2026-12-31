@@ -316,11 +316,11 @@ void main() {
     final session = SessionStorage();
     final previous = (session.colonisation, session.cargo, session.station);
     addTearDown(() {
-      session.colonisation = previous.$1;
+      session.colonisationPart.state = previous.$1;
       session.station = previous.$3;
       session.setCargo(previous.$2);
     });
-    session.colonisation = ColonisationState(
+    session.colonisationPart.state = ColonisationState(
       depots: [
         ConstructionDepot(
           marketId: 99,

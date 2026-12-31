@@ -27,7 +27,7 @@ final class FleetCarrierService {
     final request = ++_publication;
     final snapshot = await (store ?? _store).fleetCarrier(fid);
     if (request == _publication && session.cmdr?.fid == fid) {
-      session.setFleetCarrier(snapshot);
+      session.carrierPart.set(snapshot);
       _decommission?.cancel();
       final expires = snapshot?.carrier.decommission;
       if (expires != null) {

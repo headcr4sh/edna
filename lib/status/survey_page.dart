@@ -206,7 +206,7 @@ class _SurveyViewState extends State<SurveyView> {
         : const <SurveySystemSignal>[];
     final session = SessionStorage();
     final saved = session.carrier;
-    final liveCarrier = session.carrierTracker.state;
+    final liveCarrier = session.carrierPart.tracker.state;
     // Snapshots written before orbit tracking have only the system name.
     final carrier =
         saved.orbit == null &&
