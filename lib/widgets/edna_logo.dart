@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 /// drawn as `assets/app_icon.svg` is, from which the app icons are made. The
 /// planets go slowly round their star, the inner ones faster, and light up
 /// as they pass in front of it, and the star slowly pulses. Still, they keep
-/// the places of the icon, see [HudFx.animateAmbient]. The star is brighter
+/// the places of the icon, see [HudFx.animate]. The star is brighter
 /// than in the icon.
 class EdnaLogo extends StatefulWidget {
   const EdnaLogo({super.key, required this.size, required this.color});
@@ -29,20 +29,9 @@ class _EdnaLogoState extends State<EdnaLogo>
   );
 
   @override
-  void initState() {
-    super.initState();
-    HudFx.changes.addListener(_update);
-  }
-
-  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _update();
-  }
-
-  void _update() {
-    if (!mounted) return;
-    if (HudFx.animateAmbient(context)) {
+    if (HudFx.animate(context)) {
       if (!_year.isAnimating) _year.repeat();
     } else {
       _year
@@ -53,7 +42,6 @@ class _EdnaLogoState extends State<EdnaLogo>
 
   @override
   void dispose() {
-    HudFx.changes.removeListener(_update);
     _year.dispose();
     super.dispose();
   }

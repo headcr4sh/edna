@@ -1,6 +1,5 @@
 import 'package:edna/l10n/dates.dart' show timeDisplay;
 import 'package:edna/l10n/tr.dart';
-import 'package:edna/theme/hud_fx.dart' show HudFx;
 import 'package:edna/window/fullscreen.dart' show FullscreenKey;
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/player_journal/status.dart' show PlayerLocation;
@@ -76,8 +75,6 @@ class _EdnaWebAppState extends State<EdnaWebApp> {
     final settings = EdnaAppSettings();
     TrLocale.language = (settings.locale ?? deviceLocale()).languageCode;
     timeDisplay = settings.timeDisplay;
-    HudFx.enabled.value = settings.hudEffects;
-    HudFx.ambient.value = settings.hudAmbient;
   }
 
   void _onSettingsChanged() {

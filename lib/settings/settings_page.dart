@@ -643,40 +643,6 @@ class _SettingsPageState extends State<SettingsPage> {
               ],
             ),
           ),
-          _SettingTile(
-            leading: const Icon(Icons.auto_awesome_outlined),
-            title: tr('HUD Effects'),
-            description: Text(
-              tr(
-                'Adds glow to the HUD and animates the backdrop and page transitions.',
-              ),
-            ),
-            trailing: HudToggle(
-              value: _settings.hudEffects,
-              onChanged: (final bool enabled) => setState(() {
-                _settings.hudEffects = enabled;
-              }),
-            ),
-          ),
-          _SettingTile(
-            leading: const Icon(Icons.blur_linear),
-            title: tr('Scan lines and running light'),
-            description: Text(
-              tr(
-                'Scan lines over the backdrop, light running along the rules '
-                'and the planets of the logo moving. Only with HUD Effects on.',
-              ),
-            ),
-            trailing: HudToggle(
-              key: const ValueKey('hud-ambient'),
-              value: _settings.hudEffects && _settings.hudAmbient,
-              onChanged: _settings.hudEffects
-                  ? (final bool enabled) => setState(() {
-                      _settings.hudAmbient = enabled;
-                    })
-                  : null,
-            ),
-          ),
         ],
       ),
       // Browsers keep their log in memory, see `LogStore`.

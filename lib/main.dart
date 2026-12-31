@@ -17,7 +17,6 @@ import 'package:edna/network/response_cache.dart'
 import 'package:edna/render/map_startup.dart';
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/theme/hud_colors.dart' show HudColors;
-import 'package:edna/theme/hud_fx.dart' show HudFx;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/window/game_overlay.dart'
     show gameOverlayArgument, runGameOverlay;
@@ -106,8 +105,6 @@ Future<Widget> _start(
   );
   prepareMaps(settings.orreryAA);
   TrLocale.language = settings.locale?.languageCode;
-  HudFx.enabled.value = settings.hudEffects;
-  HudFx.ambient.value = settings.hudAmbient;
   final local = !kIsWeb && settings.mode == EdnaAppMode.server;
   if (local) {
     HudColors().scheme = settings.hudScheme;

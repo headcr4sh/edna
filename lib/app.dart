@@ -59,7 +59,6 @@ import 'package:edna/app_mode.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/update_banner.dart' show UpdateBanner;
 import 'package:edna/theme/hud_colors.dart' show HudColors;
-import 'package:edna/theme/hud_fx.dart' show HudFx;
 import 'package:edna/window/fullscreen.dart' show FullscreenKey;
 import 'package:edna/status/frameshift_view.dart'
     show JumpHudData, cockpitFuelWarning;
@@ -744,8 +743,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     _configureMcp();
     // Only a server chooses the colours; clients take its.
     if (_isServer) HudColors().scheme = settings.hudScheme;
-    HudFx.enabled.value = settings.hudEffects;
-    HudFx.ambient.value = settings.hudAmbient;
     unawaited(LogStore.instance.limitTo(settings.logMaxBytes));
     final timesChanged = timeDisplay != settings.timeDisplay;
     timeDisplay = settings.timeDisplay;
