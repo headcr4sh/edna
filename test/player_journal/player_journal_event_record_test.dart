@@ -502,7 +502,7 @@ void main() {
       );
     });
 
-    test('the decoder skips malformed lines of a journal', () async {
+    test('malformed lines of a journal are no records', () {
       final lines = File(
         path.join(
           'test',
@@ -512,10 +512,13 @@ void main() {
           'Journal.2023-01-01T000000.01.log',
         ),
       ).readAsLinesSync();
-      final records = await Stream.fromIterable([
-        ...lines,
-        '{ "timestamp":"2023-01-01T00:00:02Z", "event":"Shutdown" }',
-      ]).transform(PlayerJournalEventRecordDecoder()).toList();
+      final records = [
+        for (final line in [
+          ...lines,
+          '{ "timestamp":"2023-01-01T00:00:02Z", "event":"Shutdown" }',
+        ])
+          ?PlayerJournalEventRecord.tryParse(line),
+      ];
       expect(records.map((r) => r.event), ['Fileheader', 'Shutdown']);
     });
   });
