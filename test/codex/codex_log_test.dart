@@ -2,6 +2,7 @@ import 'dart:convert' show JsonCodec, jsonEncode;
 import 'dart:io';
 
 import 'package:edna/codex/codex_log.dart';
+import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Map<String, dynamic> _commander(String name) => {
@@ -126,17 +127,24 @@ void main() {
 
   group('kept between runs', () {
     late Directory dir;
-    setUp(() async => dir = await Directory.systemTemp.createTemp('codex'));
-    tearDown(() => dir.delete(recursive: true));
+    late VisitedSystems store;
+    setUp(() async {
+      dir = await Directory.systemTemp.createTemp('codex');
+      store = VisitedSystems(file: () => File('${dir.path}/galaxy.db'));
+    });
+    tearDown(() async {
+      await store.close();
+      await dir.delete(recursive: true);
+    });
 
-    test('the file keeps the log; events during loading come after', () async {
-      final file = File('${dir.path}/codex_log.json');
-      final first = CodexTracker(file: file)
+    test('the log is kept; events during loading come after', () async {
+      final kept = store.kept('codex');
+      CodexTracker(kept: kept)
         ..apply(_commander('Jameson'))
         ..apply(_entry(1, '2026-01-02T10:00:00Z'));
-      await first.saved;
+      await kept.written;
 
-      final second = CodexTracker(file: file);
+      final second = CodexTracker(kept: kept);
       final loading = second.load();
       second
         ..apply(_commander('Jameson'))
@@ -164,22 +172,21 @@ void main() {
         _commander('Jameson'),
         _entry(3, '2026-01-03T11:00:00Z'),
       ]);
-      final file = File('${dir.path}/codex_log.json');
-      final t = CodexTracker(file: file)..apply(_commander('Jameson'));
+      final kept = store.kept('codex');
+      final t = CodexTracker(kept: kept)..apply(_commander('Jameson'));
       expect(await t.readJournals(journals), isTrue);
       expect(t.log.finds.keys, [1]);
-      await t.saved;
+      await kept.written;
 
       // The next run reads only what is new since.
-      final next = CodexTracker(file: file);
+      final next = CodexTracker(kept: kept);
       await next.load();
       next.apply(_commander('Jameson'));
       expect(await next.readJournals(journals), isFalse);
       journal('Journal.2026-01-04T100000.01.log', [_commander('Jameson')]);
       expect(await next.readJournals(journals), isTrue);
       expect(next.log.finds.keys, unorderedEquals([1, 3]));
-      // Written before the folder is deleted again.
-      await next.saved;
+      await kept.written;
     });
   });
 }

@@ -8,6 +8,7 @@ import 'package:edna/debug/app_log.dart' as app;
 import 'package:edna/debug/log_capture.dart'
     show installLogCapture, useLogDatabase;
 import 'package:edna/debug/startup_log.dart' show StartupLog;
+import 'package:edna/galaxy_map/bookmarks.dart' show BookmarkStore;
 import 'package:edna/galaxy_map/journal_importer.dart'
     show loadJournalImporterVersion;
 import 'package:edna/galaxy_map/visited_systems.dart' show VisitedSystems;
@@ -145,6 +146,10 @@ Future<Widget> _start(
     await ConstructionMaterials.load();
     registerBundledLicenses();
   });
+  // What the session keeps in `galaxy.db`, used where the journal is read.
+  SessionStorage()
+    ..factionWatch.kept = VisitedSystems.instance.kept('factions')
+    ..codexTracker.kept = VisitedSystems.instance.kept('codex');
   // Populate the local survey and visit store before any page asks for it.
   // GalaxyService will pick up new lines written during this import.
   if (local) {
@@ -153,7 +158,7 @@ Future<Widget> _start(
     final importer = await loadJournalImporterVersion();
     VisitedSystems.instance.importerVersion = importer;
     // Bookmarks of before they kept the name of their system find it here.
-    SessionStorage().bookmarkSystemName = (address) async =>
+    BookmarkStore.instance.systemName = (address) async =>
         (await VisitedSystems.instance.position(int.parse(address)))?.name;
     final directory = PlayerJournal.localJournalPath();
     if (directory != null) {

@@ -1,18 +1,15 @@
 import 'dart:async' show Timer, unawaited;
-import 'dart:convert' show jsonDecode, jsonEncode;
-import 'dart:io' show File;
 import 'dart:typed_data' show ByteData, Endian, Uint8List;
 
 import 'package:archive/archive.dart' show ZipDecoder;
+import 'package:edna/data/kept_state.dart' show KeptState;
 import 'package:edna/frontier/capi.dart';
 import 'package:edna/frontier/capi_service.dart' show CapiService;
 import 'package:edna/galaxy_map/galaxy_service.dart' show GalaxyService;
 import 'package:edna/galaxy_map/visited_systems.dart'
     show FrontierVisitImport, VisitedSystems;
-import 'package:edna/network/response_cache.dart' show ednaCacheDirectory;
 import 'package:flutter/foundation.dart'
     show ChangeNotifier, debugPrint, visibleForTesting;
-import 'package:path/path.dart' show join;
 
 /// The game's `VisitedStarsCache.dat` as read from the zip CAPI
 /// `/visitedstars` hands out: the commander it belongs to (the FID, its
@@ -68,11 +65,6 @@ VisitedStars? readVisitedStars(final Uint8List bytes) {
   );
 }
 
-/// Where [FrontierVisitedStars] notes when it asked Frontier for the list:
-/// the cache directory, as nothing in it is lost but a request under way.
-File Function() visitedStarsRequestFile = () =>
-    File(join(ednaCacheDirectory('frontier').path, 'visited_stars.json'));
-
 /// Imports the systems the game lists as visited, which the Frontier
 /// Companion API hands out as a zip (`/visitedstars`), into `galaxy.db`
 /// on top of what the journal tells, see
@@ -105,6 +97,11 @@ class FrontierVisitedStars with ChangeNotifier {
 
   final CompanionApi api;
   final VisitedSystems store;
+
+  /// When the list was asked for, as [_request]: a request under way is taken
+  /// up again after a restart.
+  late final KeptState _kept = store.kept('frontier');
+  static const _request = 'visitedStars';
   final DateTime Function() now;
 
   /// The newest import, `null` before the first one.
@@ -136,17 +133,9 @@ class FrontierVisitedStars with ChangeNotifier {
     if (_loaded) return;
     _loaded = true;
     last = await store.lastFrontierVisits();
-    try {
-      final file = visitedStarsRequestFile();
-      if (await file.exists()) {
-        final json = jsonDecode(await file.readAsString());
-        if (json is Map) {
-          requestedAt = DateTime.tryParse('${json['requestedAt']}');
-          checkedAt = DateTime.tryParse('${json['checkedAt']}');
-        }
-      }
-    } on Object catch (error) {
-      debugPrint('E.D.N.A. CAPI: the visited stars request is lost: $error');
+    if ((await _kept.read())[_request] case final Map<Object?, Object?> json) {
+      requestedAt = DateTime.tryParse('${json['requestedAt']}');
+      checkedAt = DateTime.tryParse('${json['checkedAt']}');
     }
     notifyListeners();
     if (requestedAt != null) _schedule();
@@ -220,24 +209,16 @@ class FrontierVisitedStars with ChangeNotifier {
     await _save();
   }
 
-  Future<void> _save() async {
-    try {
-      final file = visitedStarsRequestFile();
-      if (requestedAt == null) {
-        if (await file.exists()) await file.delete();
-        return;
-      }
-      await file.parent.create(recursive: true);
-      await file.writeAsString(
-        jsonEncode({
-          'requestedAt': requestedAt!.toIso8601String(),
-          'checkedAt': checkedAt?.toIso8601String(),
-        }),
-      );
-    } on Object catch (error) {
-      debugPrint(
-        'E.D.N.A. CAPI: the visited stars request is not kept: $error',
-      );
-    }
+  Future<void> _save() {
+    _kept.write(
+      _request,
+      requestedAt == null
+          ? null
+          : {
+              'requestedAt': requestedAt!.toIso8601String(),
+              'checkedAt': checkedAt?.toIso8601String(),
+            },
+    );
+    return _kept.written;
   }
 }

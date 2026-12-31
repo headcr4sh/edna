@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:edna/feed/feed_model.dart';
 import 'package:edna/feed/feed_text.dart';
 import 'package:edna/feed/feed_tracker.dart';
@@ -83,8 +84,10 @@ void main() {
     () async {
       final dir = Directory.systemTemp.createTempSync('edna_factions');
       addTearDown(() => dir.deleteSync(recursive: true));
-      final file = File('${dir.path}/faction_states.json');
-      final first = FactionWatch(file: file);
+      final store = VisitedSystems(file: () => File('${dir.path}/galaxy.db'));
+      addTearDown(store.close);
+      final kept = store.kept('factions');
+      final first = FactionWatch(kept: kept);
       final journal = [
         _jump('2026-02-01T10:00:00Z', {
           'Ross 23 Free': ['Boom'],
@@ -94,11 +97,11 @@ void main() {
         }),
       ];
       expect(journal.expand(first.apply), hasLength(1));
-      await first.saved;
+      await kept.written;
 
-      final next = FactionWatch(file: file);
+      final next = FactionWatch(kept: store.kept('factions'));
       final loading = next.load();
-      // The journal starts while the file is read.
+      // The journal starts while they are read.
       next.apply(journal.first);
       expect(await loading, isEmpty);
       expect(journal.expand(next.apply), isEmpty);

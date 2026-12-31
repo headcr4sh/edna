@@ -1620,7 +1620,7 @@ void main() {
           await visited.close();
           final upgraded = await raw();
           try {
-            expect(await upgraded.getVersion(), 21);
+            expect(await upgraded.getVersion(), 22);
             expect((await upgraded.query('journal_read')).single, cursor);
           } finally {
             await upgraded.close();
@@ -2349,7 +2349,7 @@ void main() {
         await visited.close();
         final upgraded = await raw();
         try {
-          expect(await upgraded.getVersion(), 21);
+          expect(await upgraded.getVersion(), 22);
           expect(await upgraded.rawQuery(stationSchema), expected);
           expect(await upgraded.query('journal_read'), isEmpty);
         } finally {
@@ -2427,7 +2427,7 @@ void main() {
         final upgraded = await raw();
         try {
           expect(await upgraded.rawQuery('PRAGMA user_version'), [
-            {'user_version': 21},
+            {'user_version': 22},
           ]);
           expect(await upgraded.rawQuery(carrierSchema), created);
           expect(await upgraded.query('journal_read'), isEmpty);
@@ -2494,7 +2494,7 @@ void main() {
         expect(await columns(upgraded), created);
         expect(
           (await upgraded.rawQuery('PRAGMA user_version')).single.values.single,
-          21,
+          22,
         );
       } finally {
         await upgraded.close();

@@ -1,10 +1,7 @@
-import 'dart:io' show File;
-
 import 'package:edna/codex/codex.dart' show commodityNameOf;
 import 'package:edna/colonisation/colony_plan.dart';
 import 'package:edna/colonisation/construction_materials.dart';
 import 'package:edna/colonisation/facility_data.dart';
-import 'package:edna/data/kept_json_file.dart';
 
 /// A request about the colonisation state, which the instance reading the
 /// journal keeps: see `ColonisationCommands`.
@@ -556,12 +553,6 @@ class ColonisationTracker {
     'CompleteConstruction',
   };
 
-  ColonisationTracker({final File? file})
-    : _kept = file == null ? null : KeptJsonFile(file);
-
-  /// Where the state is kept between runs; `null` keeps it in memory only.
-  final KeptJsonFile? _kept;
-
   // Remember consumed depot IDs so replay cannot overwrite later edits.
   final _transferred = <int>{};
 
@@ -593,10 +584,6 @@ class ColonisationTracker {
         })
       >{};
 
-  /// Events which came while [load] was reading: applied after it, so that
-  /// the file does not overwrite them.
-  List<Map<String, dynamic>>? _held;
-
   void clear() {
     _state = const ColonisationState();
     _claimEndedAt = null;
@@ -605,29 +592,6 @@ class ColonisationTracker {
     _approach = null;
     _transferred.clear();
     _docks.clear();
-  }
-
-  /// Reads what [file] kept; a damaged file is no reason to fail. Returns
-  /// whether the state changed, by the file or by events [apply] held back
-  /// meanwhile.
-  Future<bool> load() async {
-    final kept = _kept;
-    if (kept == null) return false;
-    final held = _held = [];
-    var changed = false;
-    try {
-      if (await kept.read() case final json?) {
-        final cleaned = restore(json);
-        changed = cleaned || !_state.isEmpty;
-        if (cleaned) _save();
-      }
-    } finally {
-      _held = null;
-    }
-    for (final json in held) {
-      changed = apply(json) || changed;
-    }
-    return changed;
   }
 
   /// Returns true if an older snapshot had a claim that is now complete.
@@ -667,11 +631,6 @@ class ColonisationTracker {
     if (_claimEndedAt case final at?) 'claimEndedAt': at.toIso8601String(),
   };
 
-  void _save() => _kept?.write(snapshot());
-
-  /// Waits for the state to be written, for tests.
-  Future<void> get saved => _kept?.written ?? Future.value();
-
   /// Removes the site of [marketId] by hand - one finished long ago, or one
   /// the player gave up on - at [now]. It stays away when the journal is read
   /// again; opening its depot later brings it back. Returns whether there was
@@ -692,7 +651,6 @@ class ColonisationTracker {
         marketId: at.isAfter(site.updated) ? at : site.updated,
       },
     );
-    _save();
     return true;
   }
 
@@ -713,7 +671,6 @@ class ColonisationTracker {
       depots: depots,
       removed: _state.removed,
     );
-    _save();
     return true;
   }
 
@@ -724,7 +681,6 @@ class ColonisationTracker {
       return false;
     }
     _replace(depot.copyWith(enabled: enabled));
-    _save();
     return true;
   }
 
@@ -768,10 +724,6 @@ class ColonisationTracker {
   /// Takes the journal event [json] into account; returns whether the state
   /// changed.
   bool apply(final Map<String, dynamic> json) {
-    if (_held case final held?) {
-      held.add(json);
-      return false;
-    }
     final before = _state;
     final at = DateTime.tryParse('${json['timestamp']}')?.toUtc();
     if (at == null) return false;
@@ -880,7 +832,6 @@ class ColonisationTracker {
         );
     }
     if (identical(before, _state)) return false;
-    _save();
     return true;
   }
 

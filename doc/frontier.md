@@ -159,9 +159,8 @@ something changed (e.g. the market after docking) and not more than needed.
   Frontier > Visited Systems, and not within a day of the last import.
   While Frontier makes the file (102; 202 and 204 are taken the same way)
   it is asked again every 2 minutes, for at most an hour, also after a
-  restart: when it was asked for and last checked are kept in the cache
-  directory (`frontier/visited_stars.json`), as they are worth nothing
-  once the file came. Seen on 2026-12-21: 200 right away, a zip of
+  restart: when it was asked for and last checked are kept in `galaxy.db`
+  (`kept_state`) until the file came. Seen on 2026-12-21: 200 right away, a zip of
   `readme.txt` and `<account>/VisitedStarsCache.dat` - a 48 byte header
   ("VisitedStars", 200, 48, the number of records, 16, the account
   number), 16 byte records (system address, visit count, day since

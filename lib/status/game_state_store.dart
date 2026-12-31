@@ -12,7 +12,7 @@ typedef GameStateChanges = ({DateTime at, List<BlockChange> blocks});
 /// commander and block (`ship`, `cargo`, `status`), see `GameStateRecorder`.
 abstract final class GameStateStore {
   /// SQLite has a binary form of JSON since 3.45. Older ones keep it as text.
-  static final String _encode = sqlite3.version.versionNumber >= 3045000
+  static final String encode = sqlite3.version.versionNumber >= 3045000
       ? 'jsonb'
       : 'json';
 
@@ -35,7 +35,7 @@ abstract final class GameStateStore {
       for (final change in blocks) {
         written += await txn.rawUpdate(
           'INSERT INTO game_state (commander_id, block, json, at) '
-          'VALUES (?, ?, $_encode(?), ?) '
+          'VALUES (?, ?, $encode(?), ?) '
           'ON CONFLICT (commander_id, block) DO UPDATE SET '
           'json = excluded.json, at = excluded.at, revision = revision + 1 '
           'WHERE json <> excluded.json',

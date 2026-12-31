@@ -22,8 +22,6 @@ void main() {
     final own = [
       for (final name in ['galaxy.db', 'commanders.db', 'bookmarks.json'])
         ednaDataFile(name)..createSync(recursive: true),
-      File('${ednaCacheDirectory('frontier').path}/visited_stars.json')
-        ..createSync(recursive: true),
     ];
     final image = File('${ednaCacheDirectory('images').path}/galnet/a.img')
       ..createSync(recursive: true)

@@ -165,6 +165,46 @@ void main() {
     expect(broken.bookmarks, isEmpty);
   });
 
+  test('changes asked for at once all count, also after one failed', () async {
+    final file = File('${dir.path}/bookmarks.json');
+    final store = BookmarkStore(file);
+    await store.add(surface);
+    // Nothing can be written aside.
+    final blocked = Directory('${file.path}.tmp')..createSync();
+    await expectLater(store.remove('1'), throwsA(isA<FileSystemException>()));
+    blocked.deleteSync();
+    await Future.wait([
+      for (final id in ['2', '3'])
+        store.add(Bookmark(id: id, systemAddress: id)),
+      store.update('1', (old) => old.copyWith(comment: 'Moved')),
+      store.remove('2'),
+    ]);
+    expect(await store.update('nope', (old) => old), isFalse);
+    final again = BookmarkStore(file);
+    await again.load();
+    expect(again.bookmarks.map((b) => (b.id, b.comment)), [
+      ('1', 'Moved'),
+      ('3', null),
+    ]);
+  });
+
+  test('only the store knows the file, and only the session the store', () {
+    List<String> naming(final String text) => [
+      for (final f in Directory('lib').listSync(recursive: true))
+        if (f is File &&
+            f.path.endsWith('.dart') &&
+            f.readAsStringSync().contains(text))
+          f.uri.pathSegments.last,
+    ];
+    expect(naming("'bookmarks.json'"), ['bookmarks.dart']);
+    expect(naming('BookmarkStore('), ['bookmarks.dart']);
+    // main.dart tells it where the names of the systems are.
+    expect(
+      naming('BookmarkStore.instance'),
+      unorderedEquals(['main.dart', 'session_storage.dart']),
+    );
+  });
+
   test('bookmarks keep the full address and discard old records', () {
     const json = {
       'id': '1',
@@ -201,10 +241,9 @@ void main() {
           {'id': '3', 'name': 'Somewhere', 'systemAddress': '7'},
         ]),
       );
-    final store = BookmarkStore(file);
-    await store.load(
-      systemName: (a) async => a == '6' ? 'Shinrarta Dezhra' : null,
-    );
+    final store = BookmarkStore(file)
+      ..systemName = (a) async => a == '6' ? 'Shinrarta Dezhra' : null;
+    await store.load();
     expect(store.bookmarks.map((b) => (b.system, b.comment)), [
       ('Maia', null),
       ('Shinrarta Dezhra', null),

@@ -16,7 +16,8 @@ import 'package:edna/colonisation/plan_store.dart';
 import 'package:edna/data/edna_database.dart' show EdnaDatabase;
 import 'package:edna/data/edna_database_native.dart' show EdnaDatabaseNative;
 import 'package:edna/data/reported_blocks.dart' show JournalState, SavedBlock;
-import 'package:edna/data/kept_json_file.dart';
+import 'package:edna/data/kept_state.dart' show KeptState;
+import 'package:edna/data/kept_state_store.dart';
 import 'package:edna/frontier/capi_model.dart' show CapiCarrier;
 import 'package:edna/fleet/fleet.dart' show OwnedShip;
 import 'package:edna/fleet/fleet_manifest.dart';
@@ -129,7 +130,7 @@ class VisitedSystems {
 
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
-  static const _schemaVersion = 21;
+  static const _schemaVersion = 22;
 
   final File Function() _file;
   final bool _startup;
@@ -1024,6 +1025,9 @@ class VisitedSystems {
     (at: state.at!, blocks: state.changes),
   ]);
 
+  /// What [owner] keeps between runs. Ask once: it writes one after the other.
+  KeptState kept(final String owner) => KeptStateStore(_database, owner);
+
   /// The state of the game last saved for the commander [fid], by block;
   /// without one, for the commander who played last.
   Future<Map<String, SavedBlock>> gameState([final String? fid]) async {
@@ -1742,12 +1746,16 @@ class VisitedSystems {
             await db.execute('PRAGMA cache_size = -262144');
             await db.execute('PRAGMA foreign_keys = ON');
           },
-          onCreate: (db, _) => _create(db),
+          onCreate: (db, _) async {
+            await _create(db);
+            await KeptStateStore.takeFiles(db, _file().parent);
+          },
           // sqflite otherwise writes the lower version, even without a migration.
           onDowngrade: (_, from, _) async => _verifySchema(from),
           onUpgrade: (db, from, _) async {
             if (from < 5) {
               await _rebuild(db);
+              await KeptStateStore.takeFiles(db, _file().parent);
               rebuilt = true;
               return;
             }
@@ -1795,9 +1803,10 @@ class VisitedSystems {
               await ConstructionStore.create(db);
               // Keep legacy choices until the replay identifies each site's
               // commander, including when the import is interrupted.
-              final legacy = await KeptJsonFile(
-                File('${_file().parent.path}/colonisation.json'),
-              ).read();
+              final legacy = await KeptStateStore.readFile(
+                _file().parent,
+                'colonisation.json',
+              );
               if (legacy is Map) {
                 await db.execute(
                   'CREATE TABLE legacy_colonisation (snapshot TEXT NOT NULL)',
@@ -1814,6 +1823,10 @@ class VisitedSystems {
             }
             if (from < 19) await StationStore.createCarrierNames(db);
             if (from < 21) await GameStateStore.create(db);
+            if (from < 22) {
+              await KeptStateStore.create(db);
+              await KeptStateStore.takeFiles(db, _file().parent);
+            }
           },
           onOpen: (db) async {
             if (rebuilt) {
@@ -1859,6 +1872,7 @@ class VisitedSystems {
       'spansh_catalogue',
       'spansh_resume',
       'game_state',
+      'kept_state',
       'galaxy_fleet',
       'colony_blueprint',
       'planned_demolition',
@@ -1942,6 +1956,7 @@ class VisitedSystems {
     await ConstructionStore.create(db);
     await PlanStore.create(db);
     await GameStateStore.create(db);
+    await KeptStateStore.create(db);
     await ScanProgressStore.create(db);
     await ResStore.create(db);
     await FleetCarrierStore.create(db);

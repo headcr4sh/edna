@@ -33,5 +33,5 @@ sample. EDMC-Canonn and Canonn's own tools use the same reference.
   links to Canonn's data dumps are left out.
 - **The player's log:** what the commander logged comes from their own
   journal (`CodexEntry`, `SellOrganicData`; `lib/codex/codex_log.dart`), kept
-  in `codex_log.json` next to E.D.N.A.'s other files. It is not sent
+  in `galaxy.db` (`kept_state`). It is not sent
   anywhere but to the player's own clients.

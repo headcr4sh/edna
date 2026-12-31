@@ -1,6 +1,4 @@
-import 'dart:io' show File;
-
-import 'package:edna/data/kept_json_file.dart';
+import 'package:edna/data/kept_state.dart';
 import 'package:edna/powerplay/powerplay_tracker.dart';
 
 /// What changed about one faction of a system since the player was last
@@ -32,13 +30,13 @@ typedef _Visit = ({DateTime at, Map<String, List<String>> states});
 /// Remembers the states of the factions of every system the player visits,
 /// and tells what changed when they come back: a war broke out, a boom
 /// ended. The journal only reaches back a session or two, so the visits can
-/// be kept in a file (see [load]); events older than the kept visit of their
+/// be [kept] (see [load]); events older than the kept visit of their
 /// system change nothing, which makes reading the journal again harmless.
 class FactionWatch {
-  FactionWatch({final File? file})
-    : _kept = file == null ? null : KeptJsonFile(file);
+  FactionWatch({this.kept});
 
-  final KeptJsonFile? _kept;
+  /// Where the visits are kept, by system; `null` keeps them in memory only.
+  KeptState? kept;
 
   /// How many systems are remembered, the latest visits.
   static const keep = 1000;
@@ -57,49 +55,35 @@ class FactionWatch {
   /// Reads the kept visits; returns the changes of the events [apply] held
   /// back meanwhile.
   Future<List<FactionChange>> load() async {
-    final kept = _kept;
+    final kept = this.kept;
     if (kept == null) return const [];
     final held = _held = [];
     try {
-      final json = await kept.read();
-      if (json is Map) {
-        for (final e in json.entries) {
-          final v = e.value;
-          final at = v is Map ? DateTime.tryParse('${v['at']}') : null;
-          final states = v is Map ? v['states'] : null;
-          if (at == null || states is! Map) continue;
-          // A visit of this run is newer than the file.
-          final now = _visits['${e.key}'];
-          if (now != null && now.at.isAfter(at)) continue;
-          _visits['${e.key}'] = (
-            at: at,
-            states: {
-              for (final s in states.entries)
-                if (s.value is List)
-                  '${s.key}': [
-                    for (final x in s.value as List)
-                      if (x is String) x,
-                  ],
-            },
-          );
-        }
+      for (final e in (await kept.read()).entries) {
+        final v = e.value;
+        final at = v is Map ? DateTime.tryParse('${v['at']}') : null;
+        final states = v is Map ? v['states'] : null;
+        if (at == null || states is! Map) continue;
+        // A visit of this run is newer than the kept one.
+        final now = _visits[e.key];
+        if (now != null && now.at.isAfter(at)) continue;
+        _visits[e.key] = (
+          at: at,
+          states: {
+            for (final s in states.entries)
+              if (s.value is List)
+                '${s.key}': [
+                  for (final x in s.value as List)
+                    if (x is String) x,
+                ],
+          },
+        );
       }
     } finally {
       _held = null;
     }
     return [for (final json in held) ...apply(json)];
   }
-
-  void _save() => _kept?.write({
-    for (final e in _visits.entries)
-      e.key: {
-        'at': e.value.at.toUtc().toIso8601String(),
-        'states': e.value.states,
-      },
-  });
-
-  /// Waits for the visits to be written, for tests.
-  Future<void> get saved => _kept?.written ?? Future.value();
 
   /// Takes the journal event [json] into account: a jump, a location or a
   /// carrier jump; returns what changed since the last visit of its system.
@@ -122,13 +106,14 @@ class FactionWatch {
     final now = {for (final f in politics.factions) f.name: _statesOf(f)};
     _visits.remove(politics.system);
     _visits[politics.system] = (at: at, states: now);
+    kept?.write(politics.system, {'at': at.toIso8601String(), 'states': now});
     if (_visits.length > keep) {
       final oldest = _visits.entries.reduce(
         (a, b) => a.value.at.isBefore(b.value.at) ? a : b,
       );
       _visits.remove(oldest.key);
+      kept?.write(oldest.key, null);
     }
-    _save();
     if (last == null) return const [];
     return [
       for (final e in now.entries)

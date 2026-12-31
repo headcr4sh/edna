@@ -40,6 +40,8 @@ This rule comes first and overrides every other one.
 - Only `EdnaDatabase` and `EdnaDatabaseNative` (`lib/data/`) open SQLite
   databases. Stores get their connection from them, everything else goes
   through a store.
+- Only `BookmarkStore` reads or writes `bookmarks.json`, and only
+  `SessionStorage` uses it. Pages and clients go through `BookmarkCommands`.
 - What the player's own commander is and has comes from the journal and
   the Frontier Companion API. Ask no other site about it, unless it knows
   something neither of them tells (e.g. whose an API key is, or a profile

@@ -1,7 +1,7 @@
 import 'dart:convert' show LineSplitter, jsonDecode;
 import 'dart:io' show Directory, File;
 
-import 'package:edna/data/kept_json_file.dart';
+import 'package:edna/data/kept_state.dart';
 import 'package:edna/player_journal/journal_log_file.dart';
 import 'package:flutter/foundation.dart' show compute;
 
@@ -236,14 +236,15 @@ final class _Commander {
 /// `SellOrganicData` events.
 ///
 /// The journal of a session only holds what was logged in it, so the log is
-/// kept in a file (see [load]) and the older journal files are read once
+/// [kept] (see [load]) and the older journal files are read once
 /// (see [readJournals]). Applying an event twice changes nothing, so reading
 /// a journal again is harmless.
 class CodexTracker {
-  CodexTracker({final File? file})
-    : _kept = file == null ? null : KeptJsonFile(file);
+  CodexTracker({this.kept});
 
-  final KeptJsonFile? _kept;
+  /// Where the logs are kept: one for each commander, and as `read` how far
+  /// the journals are; `null` keeps them in memory only.
+  KeptState? kept;
 
   final Map<String, _Commander> _commanders = {};
 
@@ -303,7 +304,7 @@ class CodexTracker {
         return true;
     }
     final changed = _record(_commander, json);
-    if (changed) _save();
+    if (changed) _save(_commander!);
     return changed;
   }
 
@@ -380,40 +381,34 @@ class CodexTracker {
   /// Raised when the log keeps more: the journals are read again.
   static const _version = 2;
 
-  void _save() => _kept?.write({
-    'version': _version,
-    'read': _read,
-    'commanders': {
-      for (final e in _commanders.entries) e.key: e.value.toJson(),
-    },
-  });
+  void _save(final String commander) =>
+      kept?.write('$_prefix$commander', _commanders[commander]!.toJson());
 
-  /// Waits for the log to be written, for tests.
-  Future<void> get saved => _kept?.written ?? Future.value();
+  static const _prefix = 'commander:';
 
   /// Reads the kept log; returns whether the log of the commander playing
   /// changed. The events [apply] got meanwhile are applied after it.
   Future<bool> load() async {
-    final kept = _kept;
+    final kept = this.kept;
     if (kept == null) return false;
     final held = _held = [];
     final before = log.toJson().toString();
     try {
       final json = await kept.read();
-      if (json is Map) {
-        // A log of before places were kept reads the journals again.
-        if (json['read'] is String && json['version'] == _version) {
-          _read = json['read'] as String;
-        }
-        if (json['commanders'] case final Map<Object?, Object?> commanders) {
-          for (final e in commanders.entries) {
-            final kept = _Commander.fromJson(e.value);
-            final now = _commanders.putIfAbsent('${e.key}', _Commander.new);
-            // What this run logged is applied again below.
-            now.logged.addAll(kept.logged);
-            now.sold.addAll(kept.sold);
-          }
-        }
+      // A log of before places were kept reads the journals again.
+      if (json['read'] case {'version': _version, 'file': final String file}) {
+        _read = file;
+      }
+      for (final MapEntry(:key, :value) in json.entries) {
+        if (!key.startsWith(_prefix)) continue;
+        final log = _Commander.fromJson(value);
+        final now = _commanders.putIfAbsent(
+          key.substring(_prefix.length),
+          _Commander.new,
+        );
+        // What this run logged is applied again below.
+        now.logged.addAll(log.logged);
+        now.sold.addAll(log.sold);
       }
     } finally {
       _held = null;
@@ -439,11 +434,14 @@ class CodexTracker {
     ];
     if (paths.isEmpty) return false;
     final before = log.toJson().toString();
-    for (final (commander, json) in await compute(_scan, paths)) {
-      _record(commander, json);
-    }
+    final changed = {
+      for (final (commander, json) in await compute(_scan, paths))
+        if (_record(commander, json)) commander,
+    };
     _read = files[files.length - 2].toString();
-    _save();
+    // Together, so that nothing counts as read whose log is not kept.
+    changed.forEach(_save);
+    kept?.write('read', {'version': _version, 'file': _read});
     return before != log.toJson().toString();
   }
 }

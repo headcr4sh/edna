@@ -66,9 +66,6 @@ void main() {
     setUp(() async {
       dir = Directory.systemTemp.createTempSync('edna_visited_stars');
       store = VisitedSystems(file: () => File('${dir.path}/galaxy.db'));
-      final original = visitedStarsRequestFile;
-      addTearDown(() => visitedStarsRequestFile = original);
-      visitedStarsRequestFile = () => File('${dir.path}/cache/request.json');
       statuses = [];
       asked = 0;
       clock = DateTime(2026, 12, 21, 12);
@@ -106,7 +103,7 @@ void main() {
       await first.start();
       expect(first.requestedAt, clock);
       expect(first.canImport, isFalse);
-      expect(visitedStarsRequestFile().existsSync(), isTrue);
+      expect(await store.kept('frontier').read(), isNotEmpty);
 
       // A restart: the request is taken up again once due.
       clock = clock.add(const Duration(minutes: 3));
@@ -121,7 +118,7 @@ void main() {
       expect(again.last?.fid, 'F42');
       expect(again.last?.systems, 3);
       expect(again.requestedAt, isNull);
-      expect(visitedStarsRequestFile().existsSync(), isFalse);
+      expect(await store.kept('frontier').read(), isEmpty);
 
       // Systems with a known position show, without visits.
       expect(
@@ -166,7 +163,11 @@ void main() {
         // Due again: a fresh load takes it up and gives up.
         final later = visited();
         await later.load();
-        for (var i = 0; i < 250 && (later.requestedAt != null || later.busy); i++) {
+        for (
+          var i = 0;
+          i < 250 && (later.requestedAt != null || later.busy);
+          i++
+        ) {
           await Future<void>.delayed(const Duration(milliseconds: 20));
         }
         expect(

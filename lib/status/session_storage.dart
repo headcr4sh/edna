@@ -404,9 +404,7 @@ class SessionStorage with ChangeNotifier {
   /// The faction states of every system at the last visit, kept between
   /// runs: the feed tells what changed when the player comes back. Only
   /// used where the journal is read.
-  final FactionWatch factionWatch = FactionWatch(
-    file: kIsWeb ? null : ednaDataFile('faction_states.json'),
-  );
+  final FactionWatch factionWatch = FactionWatch();
 
   /// Reads the visits [factionWatch] kept; changes of the events the journal
   /// brings meanwhile go to the feed after it.
@@ -508,9 +506,7 @@ class SessionStorage with ChangeNotifier {
 
   /// What the commander logged in the codex of the game, kept between runs,
   /// see [CodexTracker]. Only filled where the journal is read.
-  final CodexTracker codexTracker = CodexTracker(
-    file: kIsWeb ? null : ednaDataFile('codex_log.json'),
-  );
+  final CodexTracker codexTracker = CodexTracker();
 
   /// The log of [codexTracker], from the server on clients.
   CodexLog get codexLog => _codexLogBlock.value;
@@ -823,15 +819,10 @@ class SessionStorage with ChangeNotifier {
           'categories': v.categories,
         },
       );
-  Future<void>? _bookmarkChanges;
 
-  /// Where the bookmarks are kept; replaced by tests.
+  /// Used instead of [BookmarkStore.instance] by tests.
   @visibleForTesting
   BookmarkStore? bookmarkStore;
-
-  /// The name of a system by its address, for bookmarks of before they
-  /// kept it, see [BookmarkStore.load]: set where `galaxy.db` is.
-  Future<String?> Function(String address)? bookmarkSystemName;
 
   bool _setBookmarks(
     final List<Bookmark> value,
@@ -841,31 +832,15 @@ class SessionStorage with ChangeNotifier {
   /// Reads the bookmark file; clients have none, the server tells.
   Future<void> loadBookmarks() {
     if (EdnaAppSettings().mode == EdnaAppMode.client) return Future.value();
-    return _changeBookmarks((_) async {});
+    return _changeBookmarks((store) => store.load());
   }
 
   Future<void> _changeBookmarks(
-    final Future<void> Function(BookmarkStore) change,
-  ) {
-    Future<void> run() async {
-      final store = bookmarkStore ??= BookmarkStore(
-        kIsWeb ? null : ednaDataFile('bookmarks.json'),
-      );
-      await store.load(systemName: bookmarkSystemName);
-      await change(store);
-      if (_setBookmarks(store.bookmarks, store.categories)) notifyListeners();
-    }
-
-    final previous = _bookmarkChanges;
-    final operation = previous == null ? run() : previous.then((_) => run());
-    final queued = operation.then<void>((_) {}, onError: (Object _) {});
-    _bookmarkChanges = queued;
-    unawaited(
-      queued.then((_) {
-        if (_bookmarkChanges == queued) _bookmarkChanges = null;
-      }),
-    );
-    return operation;
+    final Future<void> Function(BookmarkStore store) change,
+  ) async {
+    final store = bookmarkStore ?? BookmarkStore.instance;
+    await change(store);
+    if (_setBookmarks(store.bookmarks, store.categories)) notifyListeners();
   }
 
   /// Does what a request about the bookmarks asks, see `BookmarkCommands`.
@@ -882,12 +857,10 @@ class SessionStorage with ChangeNotifier {
               await store.renameCategories(names);
             }
           case BookmarkOp.update:
-            final id = '${p['id']}';
-            final old = store.bookmarks.where((b) => b.id == id).firstOrNull;
-            if (old == null) return;
             final comment = '${p['comment'] ?? ''}'.trim();
-            await store.add(
-              old.copyWith(
+            await store.update(
+              '${p['id']}',
+              (old) => old.copyWith(
                 customName: name as String?,
                 comment: comment,
                 clearComment: comment.isEmpty,
@@ -1904,13 +1877,13 @@ class SessionStorage with ChangeNotifier {
     _setCarrier(const CarrierState());
     // The bookmarks are not in the journal: they are read from their file.
     unawaited(loadBookmarks());
-    // The factions at the last visits.
-    unawaited(_loadFactionWatch());
     // Nor what was logged in the codex in earlier sessions.
     codexTracker.clear();
     _setCodexLog(const CodexLog());
     if (!kIsWeb && source is LocalPlayerJournalEventRecordSource) {
       unawaited(_loadCodexLog(source));
+      // The factions at the last visits.
+      unawaited(_loadFactionWatch());
     }
     feedTracker.clear();
     _setFeed(const []);
