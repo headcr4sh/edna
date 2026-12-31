@@ -94,6 +94,8 @@ import 'package:edna/status/feed_page.dart';
 import 'package:edna/status/mining_page.dart';
 import 'package:edna/status/route_page.dart';
 import 'package:edna/status/fleet_page.dart';
+import 'package:edna/status/game_state_recorder.dart'
+    show GameStateRecorder;
 import 'package:edna/status/galaxy_map_page.dart';
 import 'package:edna/status/wing_page.dart';
 import 'package:edna/system_map/system_map_service.dart';
@@ -584,6 +586,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
         _isServer = false;
         SystemMapService.instance.stop();
         GalaxyService.instance.stop();
+        GameStateRecorder.instance.stop();
         CargoService.instance.stop();
         EdsmAccount.instance.stop();
         EdsmJournalUpload.instance.stop();
@@ -614,6 +617,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
         // journal and from EDSM, and tells the clients.
         SystemMapService.instance.start();
         GalaxyService.instance.start();
+        GameStateRecorder.instance.start();
         CargoService.instance.start();
         // Leave saved upload queues untouched outside debug builds.
         if (EdnaAppSettings.communityUploads) {

@@ -37,6 +37,7 @@ import 'package:edna/player_journal/companion_files.dart';
 import 'package:edna/player_journal/event_record/player_journal_event_record.dart';
 import 'package:edna/player_journal/journal_log_file.dart';
 import 'package:edna/player_journal/telepresence.dart';
+import 'package:edna/status/game_state_store.dart';
 import 'package:edna/system_map/body_store.dart';
 import 'package:edna/system_map/scan_events.dart';
 import 'package:edna/system_map/scan_progress_store.dart';
@@ -127,7 +128,7 @@ class VisitedSystems {
 
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
-  static const _schemaVersion = 20;
+  static const _schemaVersion = 21;
 
   final File Function() _file;
   final bool _startup;
@@ -971,6 +972,26 @@ class VisitedSystems {
     return changed;
   }
 
+  /// Saves what the game reported about the commander [fid], see
+  /// [GameStateStore].
+  Future<void> saveGameState(
+    final String fid,
+    final List<GameStateChanges> changes,
+  ) async {
+    final db = await _database();
+    if (db == null) throw StateError('Galaxy database could not be opened');
+    await db.transaction(
+      (txn) async =>
+          GameStateStore.write(txn, await _commanderId(txn, fid), changes),
+    );
+  }
+
+  /// The state of the game last saved for the commander [fid], by block.
+  Future<Map<String, SavedBlock>> gameState(final String fid) async {
+    final db = await _database();
+    return db == null ? const {} : GameStateStore.read(db, fid);
+  }
+
   static Future<int> _commanderId(Transaction txn, String fid) async {
     final rows = await txn.rawQuery(
       'INSERT INTO commander (fid) VALUES (?) '
@@ -1753,6 +1774,7 @@ class VisitedSystems {
               await ConstructionStore.identifySites(db);
             }
             if (from < 19) await StationStore.createCarrierNames(db);
+            if (from < 21) await GameStateStore.create(db);
           },
           onOpen: (db) async {
             if (rebuilt) {
@@ -1797,6 +1819,7 @@ class VisitedSystems {
       'edsm_catalogue',
       'spansh_catalogue',
       'spansh_resume',
+      'game_state',
       'galaxy_fleet',
       'colony_blueprint',
       'planned_demolition',
@@ -1879,6 +1902,7 @@ class VisitedSystems {
     await StationStore.createCarrierNames(db);
     await ConstructionStore.create(db);
     await PlanStore.create(db);
+    await GameStateStore.create(db);
     await ScanProgressStore.create(db);
     await ResStore.create(db);
     await FleetCarrierStore.create(db);

@@ -141,15 +141,16 @@ void main() {
   );
 
   test(
-    'v5 upgrades to v20 with offline EDSM lookups intact and resets the journal cursor',
+    'v5 upgrades to v21 with offline EDSM lookups intact and resets the journal cursor',
     () async {
       const centre = GalaxySystem(address: 1, name: 'Sol', x: 0, y: 0, z: 0);
       await db.insertExternalSystems([centre]);
       await db.close();
       // Reproduce the released v5 schema, before either Spansh table existed.
       final seed = sqlite3.open(db.databaseFile.path);
-      expect(seed.userVersion, 20);
+      expect(seed.userVersion, 21);
       const newer = [
+        'game_state',
         'carrier_name',
         'colony_blueprint',
         'planned_demolition',
@@ -197,7 +198,7 @@ void main() {
         db.databaseFile.path,
         mode: OpenMode.readOnly,
       );
-      expect(reader.userVersion, 20);
+      expect(reader.userVersion, 21);
       for (final table in newer) {
         expect(reader.select('SELECT * FROM $table'), isEmpty);
       }

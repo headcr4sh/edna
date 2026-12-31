@@ -499,6 +499,15 @@ class Status with ChangeNotifier {
     extra: extra,
   );
 
+  /// What [Status.fromJson] reads, but for the time: a status written again
+  /// which says the same is no other one.
+  Map<String, Object?> toJson() => {
+    'Flags': _flags,
+    'Flags2': _flags2,
+    'GuiFocus': _guiFocus,
+    ...extra,
+  };
+
   factory Status.fromJson(Map<String, dynamic> json) {
     final timestampStr =
         json['timestamp'] as String? ??

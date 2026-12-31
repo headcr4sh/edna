@@ -7,6 +7,7 @@ import 'package:edna/app_mode.dart' show EdnaAppMode;
 import 'package:edna/carrier/fleet_carrier_snapshot.dart';
 import 'package:edna/debug/app_log.dart' as app;
 import 'package:edna/data/remote_data.dart' show RemoteData;
+import 'package:edna/data/reported_blocks.dart' show ReportedBlocks;
 import 'package:edna/data/state_block.dart' show StateBlock;
 import 'package:edna/network/protocol.dart'
     show
@@ -1507,6 +1508,7 @@ class SessionStorage with ChangeNotifier {
   static Duration processCheckInterval = const Duration(seconds: 15);
 
   SessionStorage._internal() {
+    _watchBlocks();
     StateSections.instance.register(
       StateSection(
         name: 'gameSession',
@@ -1931,6 +1933,8 @@ class SessionStorage with ChangeNotifier {
     _isLoading = true;
     _isGameRunning = true;
     _anyEvent = false;
+    reported.reset();
+    _reportedAt = null;
     _replayMarked = source is LocalPlayerJournalEventRecordSource;
     _deferred.clear();
     // Paired clients need the gallery even if the current log has no photos.
@@ -2124,6 +2128,8 @@ class SessionStorage with ChangeNotifier {
 
   void _applyEvent(final PlayerJournalEventRecord event) {
     _anyEvent = true;
+    reported.onEvent(event.event);
+    _reportedAt = event.timestamp;
     final conversion = screenshots.onJournalEvent(event, loading: _isLoading);
     // Sources which do not mark the end of the replay: the state is known
     // once the burst of the replay is over - not with its first events, the
@@ -2222,6 +2228,10 @@ class SessionStorage with ChangeNotifier {
           surveyTracker.clear();
           _publish(_setSurvey, () => _setSurvey(surveyTracker.survey));
           _clearBodyPrediction();
+          // What was reported until now is of the other commander.
+          _runDeferred();
+          reported.reset();
+          _store(event);
         }
         mapChanged = true;
       }
@@ -2429,11 +2439,7 @@ class SessionStorage with ChangeNotifier {
   /// done now, once.
   void _finishLoading() {
     _settleTimer?.cancel();
-    final deferred = _deferred.values.toList();
-    _deferred.clear();
-    for (final set in deferred) {
-      set();
-    }
+    _runDeferred();
     _applyPendingNavRouteFile();
     _isLoading = false;
     _watchMissions();
@@ -2463,6 +2469,14 @@ class SessionStorage with ChangeNotifier {
   }
 
   final Map<Function, VoidCallback> _deferred = {};
+
+  void _runDeferred() {
+    final deferred = _deferred.values.toList();
+    _deferred.clear();
+    for (final set in deferred) {
+      set();
+    }
+  }
 
   HyperspaceLeg? _resolveHyperspaceLeg(
     final PlayerJournalStartJumpEventRecord jump,
@@ -2509,8 +2523,49 @@ class SessionStorage with ChangeNotifier {
     } else {
       return false;
     }
+    _records.putIfAbsent(event.event, () {
+      final block = StateBlock<Object?>(null, (v) => v);
+      reported.watch('journal/${event.event}', block);
+      return block;
+    }).value = event.rawJson;
     return true;
   }
+
+  /// The records of [_store] as blocks, by event.
+  final Map<String, StateBlock<Object?>> _records = {};
+
+  /// The blocks of the state which `GameStateRecorder` saves. Not among them
+  /// is what is kept elsewhere - the fleet, the carrier, the construction
+  /// sites, the bookmarks - or over with the session, like the wing.
+  final ReportedBlocks reported = ReportedBlocks();
+
+  /// When the last event was written.
+  DateTime? get reportedAt => _reportedAt;
+  DateTime? _reportedAt;
+
+  void _watchBlocks() => reported
+    ..watch('cmdr', _cmdrBlock, events: const {'LoadGame'})
+    ..watch('ship', _shipBlock, events: const {'Loadout'})
+    ..watch('cargo', _cargoBlock, events: const {'Cargo'})
+    ..watch('missions', _missionsBlock, events: const {'Missions'})
+    ..watch('shipMaterials', _shipMaterialsBlock, events: const {'Materials'})
+    ..watch('locker', _lockerBlock, events: const {'ShipLocker'})
+    // The file tells of the route, too: known without any event.
+    ..watch(
+      'route',
+      NavRouteService.instance.block,
+      events: const {'NavRoute', 'NavRouteClear'},
+      gated: false,
+    )
+    ..watch('station', _stationBlock)
+    ..watch('survey', _surveyBlock)
+    ..watch('localNews', _localNewsBlock)
+    ..watch('powerplay', _powerplayBlock)
+    ..watch('exploration', _explorationBlock)
+    ..watch('earnings', _earningsBlock)
+    ..watch('crime', _crimeBlock)
+    ..watch('mining', _miningBlock)
+    ..watch('communityGoals', _communityGoalsBlock);
 
   void _clearRecords() {
     commander = null;

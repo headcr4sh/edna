@@ -57,11 +57,7 @@ class BuddyList extends StatelessWidget {
           )
         else
           for (final f in report.friends) _friend(f),
-        heading(
-          tr('Nearby commanders'),
-          Icons.radar,
-          report.nearby.length,
-        ),
+        heading(tr('Nearby commanders'), Icons.radar, report.nearby.length),
         if (report.nearby.isEmpty)
           note(
             tr(

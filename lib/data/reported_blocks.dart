@@ -1,0 +1,76 @@
+import 'package:edna/data/state_block.dart' show StateBlock;
+
+typedef _Entry = ({StateBlock<Object?> block, Set<String> events, bool gated});
+
+/// A block to save: its JSON as text, the revision that is, and since which
+/// [ReportedBlocks.reset] it was reported.
+typedef BlockChange = ({String name, String text, int revision, int epoch});
+
+/// Tells which blocks of the state of the game have something to save.
+///
+/// At the start every block is empty, and stays so if the journal read does
+/// not mention it. That is not the same as an empty hold, and must not
+/// replace what was saved before: only what was reported since [reset] is.
+class ReportedBlocks {
+  final Map<String, _Entry> _blocks = {};
+  final Map<String, int> _saved = {};
+  final Set<String> _restated = {};
+  final Set<String> _seen = {};
+  int _epoch = 0;
+
+  Iterable<String> get names => _blocks.keys;
+
+  /// Watches [block]. The journal [events] say all there is about it: after
+  /// one, it is saved even if it did not change - the hold was empty and still
+  /// is. If [gated], it is not saved before: what is known till then is only
+  /// what was added since.
+  void watch<T>(
+    final String name,
+    final StateBlock<T> block, {
+    final Set<String> events = const {},
+    final bool? gated,
+  }) {
+    _blocks[name] = (
+      block: block,
+      events: events,
+      gated: gated ?? events.isNotEmpty,
+    );
+    _saved[name] = block.revision;
+  }
+
+  /// Nothing was reported yet: another journal, or another commander.
+  void reset() {
+    _epoch++;
+    _restated.clear();
+    _seen.clear();
+    for (final MapEntry(:key, :value) in _blocks.entries) {
+      _saved[key] = value.block.revision;
+    }
+  }
+
+  /// The journal reported [event].
+  void onEvent(final String event) {
+    for (final MapEntry(:key, :value) in _blocks.entries) {
+      if (value.events.contains(event)) {
+        _seen.add(key);
+        _restated.add(key);
+      }
+    }
+  }
+
+  /// What is to be saved. It is told again until [saved].
+  List<BlockChange> get changes => [
+    for (final MapEntry(key: name, value: (:block, events: _, :gated))
+        in _blocks.entries)
+      if ((!gated || _seen.contains(name)) &&
+          (_restated.contains(name) || block.revision != _saved[name]))
+        (name: name, text: block.text, revision: block.revision, epoch: _epoch),
+  ];
+
+  /// [change] is saved.
+  void saved(final BlockChange change) {
+    if (change.epoch != _epoch) return;
+    _saved[change.name] = change.revision;
+    _restated.remove(change.name);
+  }
+}
