@@ -82,6 +82,16 @@ abstract final class StateTableStore {
     }
   }
 
+  /// Adds the column [definition] to a [table] of an older version.
+  static Future<void> addColumn(
+    final DatabaseExecutor db,
+    final String table,
+    final String definition,
+  ) async {
+    if (await has(db, table, definition.split(' ').first)) return;
+    await db.execute('ALTER TABLE $table ADD COLUMN $definition');
+  }
+
   /// Whether [table] of an older version is there, with its [column].
   static Future<bool> has(
     final DatabaseExecutor db,

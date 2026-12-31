@@ -250,13 +250,24 @@ class EarningPayment extends StatelessWidget {
           Text(time, style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              [
-                label,
-                ?p.note,
-                if (commodities.isNotEmpty) commodities.join(', '),
-              ].join(' · '),
-              overflow: commodities.isEmpty ? TextOverflow.ellipsis : null,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  [
+                    label,
+                    ?p.note,
+                    if (commodities.isNotEmpty) commodities.join(', '),
+                  ].join(' · '),
+                  overflow: commodities.isEmpty ? TextOverflow.ellipsis : null,
+                ),
+                if (p.system != null)
+                  Text(
+                    [?p.station, p.system].join(' · '),
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+              ],
             ),
           ),
           const SizedBox(width: 8),

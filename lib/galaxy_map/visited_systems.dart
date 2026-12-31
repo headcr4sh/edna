@@ -760,14 +760,16 @@ class VisitedSystems {
               }
               lastAddresses[fid] = visit.address;
               txn.update(
-                'INSERT INTO visit (commander_id, system_address, at, transport) '
-                'VALUES (?, ?, ?, ?) '
+                'INSERT INTO visit (commander_id, system_address, at, transport, carrier) '
+                'VALUES (?, ?, ?, ?, ?) '
                 'ON CONFLICT(commander_id, system_address, at) '
-                'DO UPDATE SET transport = excluded.transport '
+                'DO UPDATE SET transport = excluded.transport, '
+                'carrier = excluded.carrier '
                 // Else read again, it would count as a new visit.
-                'WHERE visit.transport IS NULL '
-                'AND excluded.transport IS NOT NULL',
-                [fid, visit.address, visit.at, visit.transport],
+                'WHERE (visit.transport IS NULL '
+                'AND excluded.transport IS NOT NULL) '
+                'OR (visit.carrier IS NULL AND excluded.carrier IS NOT NULL)',
+                [fid, visit.address, visit.at, visit.transport, visit.carrier],
               );
             }
             for (final fid in read.carriers) {
@@ -1806,16 +1808,18 @@ class VisitedSystems {
     final only = commander == null ? '' : 'WHERE commander_id = ?';
     try {
       final rows = await db.rawQuery(
-        'SELECT s.address, s.name, s.x, s.y, s.z, s.star_class, v.visits, v.last_visit, v.transport '
+        'SELECT s.address, s.name, s.x, s.y, s.z, s.star_class, v.visits, v.last_visit, v.transport, '
+        'coalesce(c.name, v.carrier) AS carrier '
         // SQLite takes the other columns from the row of the maximum.
-        'FROM (SELECT system_address, COUNT(*) AS visits, MAX(at) AS last_visit, transport '
+        'FROM (SELECT system_address, COUNT(*) AS visits, MAX(at) AS last_visit, transport, carrier '
         'FROM visit $only '
         'GROUP BY system_address '
         // What only Frontier's list of visited systems knows, without when.
-        'UNION ALL SELECT DISTINCT system_address, NULL, NULL, NULL '
+        'UNION ALL SELECT DISTINCT system_address, NULL, NULL, NULL, NULL '
         'FROM frontier_visit WHERE ${commander == null ? '' : 'commander_id = ? AND '}'
         'system_address NOT IN (SELECT system_address FROM visit $only)) v '
         'JOIN system s ON s.address = v.system_address '
+        'LEFT JOIN carrier_name c ON c.callsign = v.carrier '
         'WHERE s.cell IS NOT NULL '
         'ORDER BY v.last_visit IS NULL, v.last_visit DESC',
         [?commander, ?commander, ?commander],
@@ -1838,6 +1842,7 @@ class VisitedSystems {
               _ => null,
             },
             transport: row['transport'] as String?,
+            carrier: row['carrier'] as String?,
           ),
       ];
     } on Object catch (error) {
@@ -1966,9 +1971,14 @@ class VisitedSystems {
               }
               await PlayerStateStore.create(db);
               await SessionHistoryStore.create(db);
-              await SessionHistoryStore.addInterrupted(db);
-              if (!await StateTableStore.has(db, 'visit', 'transport')) {
-                await db.execute('ALTER TABLE visit ADD COLUMN transport TEXT');
+              await SessionHistoryStore.upgrade(db);
+              for (final (table, column) in const [
+                ('commander_payment', 'system TEXT'),
+                ('commander_payment', 'station TEXT'),
+                ('visit', 'transport TEXT'),
+                ('visit', 'carrier TEXT'),
+              ]) {
+                await StateTableStore.addColumn(db, table, column);
               }
               // New tables of the state are made from all journals.
               if (from >= 23) {
@@ -2113,7 +2123,7 @@ class VisitedSystems {
     await CommanderKey.create(db);
     await db.execute(
       'CREATE TABLE visit (commander_id TEXT NOT NULL REFERENCES commander(fid), '
-      'system_address INTEGER NOT NULL REFERENCES system(address), at INTEGER NOT NULL, transport TEXT, '
+      'system_address INTEGER NOT NULL REFERENCES system(address), at INTEGER NOT NULL, transport TEXT, carrier TEXT, '
       'PRIMARY KEY (commander_id, system_address, at)) WITHOUT ROWID',
     );
     await db.execute(
@@ -2220,13 +2230,15 @@ typedef FrontierVisitImport = ({
 
 typedef _Scan = ({String? fid, int address, Map<String, dynamic> event});
 
-/// How the commander got there: `ship`, `taxi`, `carrier` or not known.
+/// How the commander got there: `ship`, `taxi`, `carrier` or not known, and
+/// the callsign of the `carrier`.
 typedef _Visit = ({
   String fid,
   int address,
   int at,
   bool isLocation,
   String? transport,
+  String? carrier,
 });
 
 typedef _SystemObservation = ({
@@ -2610,6 +2622,15 @@ _readJournal(
                 'CarrierJump' => 'carrier',
                 'FSDJump' => json['Taxi'] == true ? 'taxi' : 'ship',
                 // Logged in elsewhere than before: nothing tells how.
+                _ => null,
+              },
+              carrier: switch (json) {
+                {
+                  'event': 'CarrierJump',
+                  'StationType': 'FleetCarrier',
+                  'StationName': final String callsign,
+                } =>
+                  callsign,
                 _ => null,
               },
             ));

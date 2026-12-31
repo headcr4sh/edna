@@ -58,6 +58,14 @@ void main() {
     log('01T100000').writeAsStringSync(
       _line('Fileheader', '01T10:00:00', {'part': 1}) +
           _login('01T10:01:00', 5000) +
+          _line('Location', '01T10:05:00', {
+            'Docked': true,
+            'StarPos': [55.71875, 17.59375, 27.15625],
+            'StarSystem': 'Shinrarta Dezhra',
+            'SystemAddress': 3932277478106,
+            'StationName': 'Jameson Memorial',
+            'MarketID': 1,
+          }) +
           _line('MarketBuy', '01T10:10:00', {
             'MarketID': 1,
             'Type': 'gold',
@@ -116,6 +124,8 @@ void main() {
       (EarningKind.purchases, 100, null),
     ]);
     expect(first.last.commodities.single.symbol, 'gold');
+    expect(first.last.station, 'Jameson Memorial');
+    expect(first.last.system, 'Shinrarta Dezhra');
 
     // Read again from the start, nothing is there twice; and what came from a
     // journal which is gone stays.

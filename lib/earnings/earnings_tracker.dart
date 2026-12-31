@@ -1,6 +1,7 @@
 import 'package:edna/cargo/cargo_model.dart' show CargoItem, commoditySymbol;
 import 'package:edna/commander/commander.dart' show creditChange, creditEvents;
 import 'package:edna/earnings/session_log.dart';
+import 'package:edna/player_state/place.dart' show Place;
 import 'package:edna/player_state/state_table.dart';
 
 /// Where credits of a session came from, or went to.
@@ -49,6 +50,8 @@ class EarningEntry {
     this.note,
     this.commodities = const [],
     this.constructionDelivery = false,
+    this.system,
+    this.station,
   });
 
   final DateTime at;
@@ -67,6 +70,10 @@ class EarningEntry {
   /// Whether this payment came from a construction depot.
   final bool constructionDelivery;
 
+  /// Where the commander was, as far as the journal told.
+  final String? system;
+  final String? station;
+
   Map<String, Object?> toJson() => {
     'at': at.toUtc().toIso8601String(),
     'kind': kind.name,
@@ -75,6 +82,8 @@ class EarningEntry {
     if (commodities.isNotEmpty)
       'commodities': [for (final item in commodities) item.toJson()],
     if (constructionDelivery) 'constructionDelivery': true,
+    'system': ?system,
+    'station': ?station,
   };
 
   static EarningEntry? tryFromJson(final Object? j) {
@@ -94,6 +103,8 @@ class EarningEntry {
           for (final item in commodities) ?CargoItem.tryFromJson(item),
       ],
       constructionDelivery: j['constructionDelivery'] == true,
+      system: j['system'] is String ? j['system'] as String : null,
+      station: j['station'] is String ? j['station'] as String : null,
     );
   }
 }
@@ -226,6 +237,8 @@ class EarningsTracker {
             'amount': 'amount INTEGER',
             'note': 'note TEXT',
             'constructionDelivery': 'construction BOOLEAN',
+            'system': 'system TEXT',
+            'station': 'station TEXT',
           },
           at: 'recent',
           index: 'number',
@@ -461,8 +474,12 @@ class EarningsTracker {
 
   /// Takes the journal event [json] into account; returns whether the state
   /// changed. Trades with [ownCarrierMarketId] transfer credits between the
-  /// commander's own accounts.
-  bool apply(final Map<String, dynamic> json, {final int? ownCarrierMarketId}) {
+  /// commander's own accounts; [place] is where the commander is.
+  bool apply(
+    final Map<String, dynamic> json, {
+    final int? ownCarrierMarketId,
+    final Place? place,
+  }) {
     final at = DateTime.tryParse('${json['timestamp']}')?.toUtc();
     if (at == null) return false;
     var changed = false;
@@ -538,24 +555,32 @@ class EarningsTracker {
               json['MarketID'] == ownCarrierMarketId:
         return changed;
     }
-    final payment = _payment(at, json);
+    final payment = _payment(at, json, place);
     if (payment == null || payment.amount == 0) return changed;
     if (payment.kind == EarningKind.assets) {
-      _log(payment, _s(json['event']));
+      _log(payment, _s(json['event']), place);
       return changed;
     }
-    _record(payment, _s(json['event']));
+    _record(payment, _s(json['event']), place);
     return true;
   }
 
-  void _log(final EarningEntry payment, final String? event) {
+  void _log(
+    final EarningEntry payment,
+    final String? event,
+    final Place? place,
+  ) {
     if (!_logged) return;
     _history.addAll(
-      SessionLog.payment(_state.started!, ++_number, payment, event),
+      SessionLog.payment(_state.started!, ++_number, payment, event, place),
     );
   }
 
-  void _record(final EarningEntry payment, [final String? event]) {
+  void _record(
+    final EarningEntry payment, [
+    final String? event,
+    final Place? place,
+  ]) {
     final kind = payment.kind;
     final s = _state;
     _count++;
@@ -565,10 +590,14 @@ class EarningsTracker {
       totals: {...s.totals, kind: (s.totals[kind] ?? 0) + payment.amount},
       recent: [payment, ...s.recent.take(keep - 1)],
     );
-    _log(payment, event);
+    _log(payment, event, place);
   }
 
-  EarningEntry? _payment(final DateTime at, final Map<String, dynamic> j) {
+  EarningEntry? _payment(
+    final DateTime at,
+    final Map<String, dynamic> j,
+    final Place? place,
+  ) {
     EarningEntry entry(
       final EarningKind kind,
       final int amount, {
@@ -582,6 +611,8 @@ class EarningsTracker {
       note: note,
       commodities: commodities,
       constructionDelivery: constructionDelivery,
+      system: place?.system,
+      station: place?.station,
     );
 
     switch (j['event']) {

@@ -263,8 +263,11 @@ class PlayerState {
     PlayerPart.earnings: StatePart(
       tables: EarningsTracker.tables,
       events: EarningsTracker.events,
-      apply: (json, _) =>
-          earnings.apply(json, ownCarrierMarketId: fleet.carrierId),
+      apply: (json, _) => earnings.apply(
+        json,
+        ownCarrierMarketId: fleet.carrierId,
+        place: place.place,
+      ),
       toJson: earnings.toJson,
       restore: earnings.restore,
       clear: earnings.clear,

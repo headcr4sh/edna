@@ -106,6 +106,7 @@ const Map<String, String> frApp = {
   'Visited {count}×': 'Visité {count}×',
   'by taxi': 'en taxi',
   'aboard a Fleet Carrier': "à bord d'un porte-vaisseaux",
+  'aboard the Fleet Carrier {name}': "à bord du porte-vaisseaux {name}",
   'Visited {count}×, last on {date}':
       'Visité {count}×, dernière fois le {date}',
   'Details are not available right now.':

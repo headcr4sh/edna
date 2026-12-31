@@ -284,7 +284,10 @@ void main() {
             _jump('10:02:00Z', 'Diso', 3) +
             _jump('10:03:00Z', 'Leesti', 6) +
             taxi +
-            _jump('10:05:00Z', 'Diso', 3, event: 'CarrierJump'),
+            _jump('10:05:00Z', 'Diso', 3, event: 'CarrierJump').replaceFirst(
+              '{',
+              '{"StationType":"FleetCarrier","StationName":"X7Z-B3L",',
+            ),
       );
       await visited.importJournals(journal);
       expect(
@@ -293,6 +296,7 @@ void main() {
       );
       final diso = (await visited.all()).first;
       expect(GalaxySystem.tryFromJson(diso.toJson())!.transport, 'carrier');
+      expect(GalaxySystem.tryFromJson(diso.toJson())!.carrier, 'X7Z-B3L');
     },
   );
 

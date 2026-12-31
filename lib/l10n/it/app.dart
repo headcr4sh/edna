@@ -103,6 +103,7 @@ const Map<String, String> itApp = {
   'Visited {count}×': 'Visitato {count}×',
   'by taxi': 'in taxi',
   'aboard a Fleet Carrier': 'a bordo di una Fleet Carrier',
+  'aboard the Fleet Carrier {name}': 'a bordo della Fleet Carrier {name}',
   'Visited {count}×, last on {date}':
       "Visitato {count}×, l'ultima volta il {date}",
   'Details are not available right now.':

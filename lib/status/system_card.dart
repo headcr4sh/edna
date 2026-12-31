@@ -205,7 +205,12 @@ class _Facts extends StatelessWidget {
                       'date': formatDate(system.lastVisit!),
                     }),
               if (system.transport == 'taxi') tr('by taxi'),
-              if (system.transport == 'carrier') tr('aboard a Fleet Carrier'),
+              if (system.transport == 'carrier')
+                system.carrier == null
+                    ? tr('aboard a Fleet Carrier')
+                    : tr('aboard the Fleet Carrier {name}', {
+                        'name': system.carrier,
+                      }),
             ].join(' · '),
             style: small?.copyWith(color: EdnaTheme.textMediumEmphasis),
           ),

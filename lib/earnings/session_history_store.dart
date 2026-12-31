@@ -1,4 +1,5 @@
 import 'package:edna/earnings/earnings_tracker.dart' show EarningKind;
+import 'package:edna/galaxy_map/procedural_names.dart' show systemName;
 import 'package:edna/player_state/state_table_store.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' show DatabaseExecutor;
 
@@ -28,6 +29,7 @@ abstract final class SessionHistoryStore {
           'session INTEGER NOT NULL, number INTEGER NOT NULL, '
           'at INTEGER NOT NULL, event TEXT, kind TEXT NOT NULL, '
           'amount INTEGER NOT NULL, note TEXT, '
+          'system_address INTEGER, market_id INTEGER, station TEXT, '
           'PRIMARY KEY (commander_id, session, number)) WITHOUT ROWID',
       'CREATE TABLE IF NOT EXISTS credit_transaction_item ('
           'commander_id TEXT NOT NULL REFERENCES commander(fid), '
@@ -41,10 +43,16 @@ abstract final class SessionHistoryStore {
     }
   }
 
-  /// Adds what schema version 32 keeps of a session.
-  static Future<void> addInterrupted(final DatabaseExecutor db) async {
-    if (await StateTableStore.has(db, 'game_session', 'interrupted')) return;
-    await db.execute('ALTER TABLE game_session ADD COLUMN interrupted INTEGER');
+  /// Adds what versions before 33 did not keep.
+  static Future<void> upgrade(final DatabaseExecutor db) async {
+    for (final (table, column) in const [
+      ('game_session', 'interrupted INTEGER'),
+      ('credit_transaction', 'system_address INTEGER'),
+      ('credit_transaction', 'market_id INTEGER'),
+      ('credit_transaction', 'station TEXT'),
+    ]) {
+      await StateTableStore.addColumn(db, table, column);
+    }
   }
 
   static String _at(final Object? ms) => DateTime.fromMillisecondsSinceEpoch(
@@ -127,17 +135,20 @@ abstract final class SessionHistoryStore {
     }
     return {
       'recent': [
-        for (final row in await db.query(
-          'credit_transaction',
-          where: where,
-          whereArgs: [fid, session],
-          orderBy: 'number DESC',
+        for (final row in await db.rawQuery(
+          'SELECT p.*, s.address, s.name AS system FROM credit_transaction p '
+          'LEFT JOIN system s ON s.address = p.system_address '
+          'WHERE $where ORDER BY number DESC',
+          [fid, session],
         ))
           {
             'at': _at(row['at']),
             'kind': row['kind'],
             'amount': row['amount'],
             'note': ?row['note'],
+            if (row['address'] case final int address)
+              'system': systemName(address, row['system'] as String?),
+            'station': ?row['station'],
             'commodities': ?items[row['number']],
             if (row['event'] == 'ColonisationContribution')
               'constructionDelivery': true,

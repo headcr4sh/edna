@@ -1,4 +1,5 @@
 import 'package:edna/earnings/earnings_tracker.dart';
+import 'package:edna/player_state/place.dart' show Place;
 
 /// What the tables of the `SessionHistoryStore` are told of a game session and
 /// its payments, as statements whose first value - the commander - is left
@@ -43,17 +44,18 @@ abstract final class SessionLog {
     [_ms(started)],
   );
 
-  /// The payment [number] of the session.
+  /// The payment [number] of the session, made at [place].
   static List<(String, List<Object?>)> payment(
     final DateTime started,
     final int number,
     final EarningEntry payment,
     final String? event,
+    final Place? place,
   ) => [
     (
       'INSERT OR REPLACE INTO credit_transaction (commander_id, session, '
-          'number, at, event, kind, amount, note) '
-          'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          'number, at, event, kind, amount, note, system_address, market_id, '
+          'station) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         _ms(started),
         number,
@@ -62,6 +64,9 @@ abstract final class SessionLog {
         payment.kind.name,
         payment.amount,
         payment.note,
+        place?.address,
+        place?.marketId,
+        place?.station,
       ],
     ),
     for (final (position, item) in payment.commodities.indexed)
