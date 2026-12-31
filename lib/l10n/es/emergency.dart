@@ -49,6 +49,11 @@ const Map<String, String> esEmergency = {
   'Fuel {fuel} t of {capacity} t': 'Combustible {fuel} t de {capacity} t',
   'Fuel {fuel} t': 'Combustible {fuel} t',
   'Hull {hull} %': 'Casco {hull} %',
+  'Fuel unknown': 'Combustible desconocido',
+  'Hull unknown': 'Casco desconocido',
+  'Elite Dangerous is not running or has no commander in it yet: fuel and '
+          'hull are the last known values and may be off.':
+      'Elite Dangerous no está en marcha o aún no tiene comandante: el combustible y el casco son los últimos valores conocidos y pueden no ser exactos.',
   'What your rescuers need to know': 'Lo que tus rescatadores necesitan saber',
   'Copy': 'Copiar',
   'Copied: {text}': 'Copiado: {text}',

@@ -80,8 +80,11 @@ void main() {
       );
       expect(find.byKey(ValueKey('emergency-reason-${id.name}')), findsNothing);
     }
-    // Nothing known of the commander: nothing to tell the rescuers.
-    expect(find.byKey(const ValueKey('emergency-situation')), findsNothing);
+    // Fuel and hull always have their place, known or not.
+    expect(find.text('Fuel unknown'), findsOneWidget);
+    expect(find.text('Hull unknown'), findsOneWidget);
+    expect(find.byKey(const ValueKey('emergency-copy')), findsNothing);
+    expect(find.byKey(const ValueKey('emergency-outdated')), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('emergency-request-fuelRats')));
     await tester.tap(find.byKey(const ValueKey('emergency-request-hullSeals')));
@@ -148,6 +151,26 @@ void main() {
       copied,
       'CMDR Jameson · Shinrarta Dezhra · PC · Private group Mobius',
     );
+  });
+
+  testWidgets('says that the last known values may be off', (tester) async {
+    await show(
+      tester,
+      EmergencyView(
+        logoFor: (_) => null,
+        vitals: EmergencyVitals(
+          fuel: 20,
+          fuelCapacity: 32,
+          hull: 0.4,
+          outdated: true,
+          asOf: DateTime(2026, 12, 30, 20, 15),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('Fuel 20.0 t of 32 t'), findsOneWidget);
+    expect(find.text('Hull 40 %'), findsOneWidget);
+    expect(find.textContaining('may be off. As of '), findsOneWidget);
   });
 
   testWidgets('says when a link cannot be opened', (tester) async {

@@ -2,6 +2,7 @@ import 'package:edna/theme/hud_shapes.dart';
 import 'package:edna/emergency/emergency_logo.dart';
 import 'package:edna/emergency/emergency_services.dart';
 import 'package:edna/emergency/open_link.dart';
+import 'package:edna/l10n/dates.dart' show formatDateTime;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/ship/ship_fuel.dart';
@@ -21,21 +22,27 @@ final class EmergencyVitals {
     this.lowFuel = false,
     this.hull,
     this.hullEstimated = false,
+    this.outdated = false,
+    this.asOf,
   });
 
-  /// From the live [status] (only while the game runs), the [hull] health of
-  /// the ship (0 to 1) and the tons its main tank holds.
+  /// From the last known [status], the [hull] health of the ship (0 to 1) and
+  /// the tons its main tank holds. [outdated] while the game does not run.
   factory EmergencyVitals.of(
     final Status? status, {
     final double? hull,
     final bool hullEstimated = false,
     final double? fuelCapacity,
+    final bool outdated = false,
+    final DateTime? asOf,
   }) => EmergencyVitals(
     fuel: status?.fuelMain,
     fuelCapacity: fuelCapacity,
     lowFuel: status?.lowFuel ?? false,
     hull: hull,
     hullEstimated: hullEstimated,
+    outdated: outdated,
+    asOf: asOf,
   );
 
   /// Tons in the main tank.
@@ -48,6 +55,11 @@ final class EmergencyVitals {
   /// Health of the hull, 0 to 1.
   final double? hull;
   final bool hullEstimated;
+
+  /// Whether this is only what was known last, until [asOf]: the game does
+  /// not run, or no commander is in it yet.
+  final bool outdated;
+  final DateTime? asOf;
 
   String get _hullPercent =>
       '${hullEstimated ? '≈ ' : ''}${(hull! * 100).round()}';
@@ -105,14 +117,15 @@ class EmergencyPage extends StatelessWidget {
       body: ListenableBuilder(
         listenable: Listenable.merge([session, journal]),
         builder: (final context, _) {
-          final running = session.isGameRunning;
           final cmdr = session.cmdr;
           return EmergencyView(
             vitals: EmergencyVitals.of(
-              running ? journal.status : null,
-              hull: running ? session.ship?.hullHealth : null,
+              journal.lastKnownStatus,
+              hull: session.ship?.hullHealth,
               hullEstimated: session.ship?.hullHealthEstimated == true,
               fuelCapacity: cmdr?.ship?.fuelCapacity,
+              outdated: !session.isGameRunning || session.asOf != null,
+              asOf: session.asOf,
             ),
             commander: session.commander?.name ?? cmdr?.name,
             system: session.fsdJump?.starsystem ?? session.location?.starsystem,
@@ -366,32 +379,38 @@ class EmergencyView extends StatelessWidget {
       if (mode != null) (tr('Mode'), mode),
     ];
     final chips = [
-      if (vitals.fuel != null)
-        _vital(
-          key: 'fuel',
-          icon: Icons.local_gas_station,
-          label: vitals.fuelCapacity != null
-              ? tr('Fuel {fuel} t of {capacity} t', {
-                  'fuel': vitals.fuel!.toStringAsFixed(1),
-                  'capacity': vitals.fuelCapacity!.toStringAsFixed(0),
-                })
-              : tr('Fuel {fuel} t', {'fuel': vitals.fuel!.toStringAsFixed(1)}),
-          value: vitals.fuelShare,
-          bad: vitals.needsFuel,
+      _vital(
+        key: 'fuel',
+        icon: Icons.local_gas_station,
+        label: switch ((vitals.fuel, vitals.fuelCapacity)) {
+          (null, _) => tr('Fuel unknown'),
+          (final fuel?, null) => tr('Fuel {fuel} t', {
+            'fuel': fuel.toStringAsFixed(1),
+          }),
+          (final fuel?, final capacity?) =>
+            tr('Fuel {fuel} t of {capacity} t', {
+              'fuel': fuel.toStringAsFixed(1),
+              'capacity': capacity.toStringAsFixed(0),
+            }),
+        },
+        value: vitals.fuelShare,
+        bad: vitals.needsFuel,
+        known: vitals.fuel != null,
+      ),
+      Tooltip(
+        message: vitals.hullEstimated ? hullEstimateHint : '',
+        child: _vital(
+          key: 'hull',
+          icon: Icons.health_and_safety_outlined,
+          label: vitals.hull == null
+              ? tr('Hull unknown')
+              : tr('Hull {hull} %', {'hull': vitals._hullPercent}),
+          value: vitals.hull?.clamp(0, 1).toDouble(),
+          bad: vitals.needsRepairs,
+          known: vitals.hull != null,
         ),
-      if (vitals.hull != null)
-        Tooltip(
-          message: vitals.hullEstimated ? hullEstimateHint : '',
-          child: _vital(
-            key: 'hull',
-            icon: Icons.health_and_safety_outlined,
-            label: tr('Hull {hull} %', {'hull': vitals._hullPercent}),
-            value: vitals.hull!.clamp(0, 1).toDouble(),
-            bad: vitals.needsRepairs,
-          ),
-        ),
+      ),
     ];
-    if (details.isEmpty && chips.isEmpty) return const SizedBox.shrink();
     final copy = details.map((d) => d.$2).join(' · ');
     return Material(
       key: const ValueKey('emergency-situation'),
@@ -466,11 +485,25 @@ class EmergencyView extends StatelessWidget {
                 ],
               ),
             ],
-            if (chips.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: Wrap(spacing: 8, runSpacing: 8, children: chips),
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Wrap(spacing: 8, runSpacing: 8, children: chips),
+            ),
+            if (vitals.outdated) ...[
+              const SizedBox(height: 8),
+              Text(
+                [
+                  tr(
+                    'Elite Dangerous is not running or has no commander in '
+                    'it yet: fuel and hull are the last known values and may '
+                    'be off.',
+                  ),
+                  if (vitals.asOf case final at?)
+                    tr('As of {time}', {'time': formatDateTime(at)}),
+                ].join(' '),
+                key: const ValueKey('emergency-outdated'),
+                style: text.bodySmall?.copyWith(color: EdnaTheme.warn),
               ),
             ],
           ],
@@ -484,9 +517,14 @@ class EmergencyView extends StatelessWidget {
     required final IconData icon,
     required final String label,
     required final bool bad,
+    required final bool known,
     final double? value,
   }) {
-    final color = bad ? EdnaTheme.danger : EdnaTheme.ok;
+    final color = bad
+        ? EdnaTheme.danger
+        : known
+        ? EdnaTheme.ok
+        : EdnaTheme.textMediumEmphasis;
     return Container(
       key: ValueKey('emergency-vital-$key'),
       width: 200,
