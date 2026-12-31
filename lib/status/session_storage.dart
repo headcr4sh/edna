@@ -240,6 +240,10 @@ class SessionStorage with ChangeNotifier {
             _setCommunityGoals,
             () => _setCommunityGoals(_player.goals.goalsAt(DateTime.now())),
           );
+        case PlayerPart.station:
+          _publish(_showStation, _showStation);
+        case PlayerPart.mining:
+          _publish(_setMining, () => _setMining(_player.mining.session));
         case PlayerPart.earnings:
           _publish(_setEarnings, () => _setEarnings(_player.earnings.state));
       }
@@ -262,6 +266,9 @@ class SessionStorage with ChangeNotifier {
     _setCodexLog(const CodexLog());
     _setLocalNews(const LocalNewsState());
     _setCommunityGoals(const []);
+    _frontierStation = null;
+    _setStation(const StationServices());
+    _setMining(const MiningSession());
     _setEarnings(const EarningsState());
   }
 
@@ -287,23 +294,24 @@ class SessionStorage with ChangeNotifier {
 
   /// Takes what Frontier lists for the outfitting and the shipyard of the
   /// station the player docked at, see `CapiService` and
-  /// [StationServicesTracker.useFrontierShipyard].
+  /// [StationServices.withFrontier].
   void useFrontierShipyard({
     required final String station,
     final String? system,
     required final List<OutfittingItem> modules,
     required final List<ShipyardItem> ships,
   }) {
-    if (stationTracker.useFrontierShipyard(
+    _frontierStation = StationServices(
       station: station,
       system: system,
       modules: modules,
       ships: ships,
-    )) {
-      _publish(_setStation, () => _setStation(stationTracker.state));
-      if (!_isLoading) notifyListeners();
-    }
+    );
+    _publish(_showStation, _showStation);
+    notifyListeners();
   }
+
+  StationServices? _frontierStation;
 
   /// What the Frontier Companion API tells - fleet, carrier, community goals:
   /// from `CapiService` where the journal is read, from the server on
@@ -591,11 +599,8 @@ class SessionStorage with ChangeNotifier {
   void _setExploration(final ExplorationState value) =>
       _explorationBlock.update(value);
 
-  /// What the docked station sells, see [StationServicesTracker]. Only
-  /// filled where the journal is read.
-  final StationServicesTracker stationTracker = StationServicesTracker();
-
-  /// The services of [stationTracker], from the server on clients.
+  /// What the docked station sells, see [StationServicesTracker], completed
+  /// by [useFrontierShipyard]; from the server on clients.
   StationServices get station => _stationBlock.value;
   @visibleForTesting
   set station(final StationServices value) => _stationBlock.value = value;
@@ -605,6 +610,9 @@ class SessionStorage with ChangeNotifier {
   );
 
   void _setStation(final StationServices value) => _stationBlock.update(value);
+
+  void _showStation() =>
+      _setStation(_player.station.state.withFrontier(_frontierStation));
 
   /// The ships and stored modules of the commander: combined of what the
   /// journals and Frontier say, see [Fleet], and from the server on clients.
@@ -1284,7 +1292,6 @@ class SessionStorage with ChangeNotifier {
 
   /// What the player mined, see [MiningTracker]; from the server on clients -
   /// the `mining` block of the game state.
-  final MiningTracker miningTracker = MiningTracker();
   MiningSession get mining => _miningBlock.value;
   final _miningBlock = StateBlock<MiningSession>(
     const MiningSession(),
@@ -1868,8 +1875,6 @@ class SessionStorage with ChangeNotifier {
     _clearPlayer();
     _combineFleet();
     _replaceFleetLocations(const []);
-    stationTracker.clear();
-    _setStation(const StationServices());
     colonisationTracker.clear();
     _setColonisation(const ColonisationState());
     surveyTracker.clear();
@@ -1897,8 +1902,6 @@ class SessionStorage with ChangeNotifier {
     navRouteTracker.clear();
     _pendingNavRouteFile = null;
     _setNavRoute(const NavRoute());
-    miningTracker.clear();
-    _setMining(const MiningSession());
     _missionCheck?.cancel();
     _missionCheck = null;
     wingTracker.clear();
@@ -2288,8 +2291,10 @@ class SessionStorage with ChangeNotifier {
       );
       updated = true;
     }
-    if (stationTracker.apply(event.rawJson, companion: event.companion)) {
-      _publish(_setStation, () => _setStation(stationTracker.state));
+    if (_frontierStation case final frontier?
+        when StationServicesTracker.leaves(event.rawJson, frontier.station)) {
+      _frontierStation = null;
+      _publish(_showStation, _showStation);
       updated = true;
     }
     if (hostileTracker.apply(event.rawJson)) {
@@ -2298,10 +2303,6 @@ class SessionStorage with ChangeNotifier {
     }
     if (navRouteTracker.apply(event.rawJson, companion: event.companion)) {
       _publish(_setNavRoute, () => _setNavRoute(navRouteTracker.route));
-      updated = true;
-    }
-    if (miningTracker.apply(event.rawJson)) {
-      _publish(_setMining, () => _setMining(miningTracker.session));
       updated = true;
     }
     if (resSightingTracker.apply(event.rawJson) case final seen
@@ -2511,8 +2512,6 @@ class SessionStorage with ChangeNotifier {
         log.apply(record);
         tracker.apply(record);
         surveyTracker.apply(record.rawJson);
-        stationTracker.apply(record.rawJson, companion: record.companion);
-        miningTracker.apply(record.rawJson);
       } on Object catch (error, stack) {
         PlayerJournalEventRecord.warnOnce(
           'session:${record.event}',
@@ -2530,8 +2529,6 @@ class SessionStorage with ChangeNotifier {
 
   void _showRestored() {
     _setSurvey(surveyTracker.survey);
-    _setStation(stationTracker.state);
-    _setMining(miningTracker.session);
   }
 
   /// A commander is in the game: from here on the journal tells everything.
@@ -2541,8 +2538,6 @@ class SessionStorage with ChangeNotifier {
     _serverGalaxyPosition = null;
     tracker.clear();
     surveyTracker.clear();
-    stationTracker.clear();
-    miningTracker.clear();
     _showRestored();
   }
 
@@ -2613,7 +2608,6 @@ class SessionStorage with ChangeNotifier {
     feedTracker.clear();
     navRouteTracker.clear();
     _pendingNavRouteFile = null;
-    miningTracker.clear();
     _settleTimer?.cancel();
     _processCheck?.cancel();
     _processCheck = null;
@@ -2624,8 +2618,6 @@ class SessionStorage with ChangeNotifier {
     _clearPlayer();
     _setFleet(const Fleet());
     _replaceFleetLocations(const []);
-    stationTracker.clear();
-    _setStation(const StationServices());
     colonisationTracker.clear();
     _setColonisation(const ColonisationState());
     surveyTracker.clear();

@@ -1,5 +1,6 @@
 import 'package:edna/mining/edtools_res.dart' show ResKind;
 import 'package:edna/mining/res_sightings.dart' show resSignalKinds;
+import 'package:edna/player_state/state_table.dart' show StateTable;
 
 /// How much material an asteroid holds, as a prospector limpet tells.
 enum AsteroidContent { low, medium, high }
@@ -172,10 +173,64 @@ final class MiningSession {
 /// is in (`SupercruiseDestinationDrop`, left with supercruise, a jump or a
 /// death). A new session of the game (`LoadGame`) starts a new tally.
 class MiningTracker {
+  static const tables = [
+    StateTable(
+      'commander_mining',
+      {
+        'site': 'site TEXT',
+        'started': 'started TEXT',
+        'lastRefined': 'last_refined TEXT',
+        'prospectors': 'prospectors INTEGER',
+        'collectors': 'collectors INTEGER',
+        'prospected': 'prospected INTEGER',
+        'cracked': 'cracked INTEGER',
+        'prospect.at': 'prospect_at TEXT',
+        'prospect.content': 'prospect_content TEXT',
+        'prospect.remaining': 'prospect_remaining REAL',
+        'prospect.motherlode': 'prospect_motherlode TEXT',
+      },
+      children: [
+        StateTable(
+          'commander_mining_refined',
+          {'#': 'name TEXT', '': 'tons INTEGER'},
+          at: 'refined',
+          index: 'position',
+        ),
+        StateTable(
+          'commander_mining_prospect',
+          {'name': 'name TEXT', 'percent': 'percent REAL'},
+          at: 'prospect.materials',
+          index: 'position',
+        ),
+      ],
+    ),
+  ];
+
+  static const events = {
+    'LoadGame',
+    'SupercruiseDestinationDrop',
+    'SupercruiseEntry',
+    'FSDJump',
+    'CarrierJump',
+    'Location',
+    'Died',
+    'ProspectedAsteroid',
+    'MiningRefined',
+    'AsteroidCracked',
+    'LaunchDrone',
+  };
+
   MiningSession _session = const MiningSession();
   MiningSession get session => _session;
 
   void clear() => _session = const MiningSession();
+
+  /// `null` without any mining.
+  Object? toJson() =>
+      _session.isEmpty && _session.site == null ? null : _session.toJson();
+
+  void restore(final Object? json) =>
+      _session = MiningSession.tryFromJson(json) ?? const MiningSession();
 
   /// Takes the journal event [json] into account; returns whether the
   /// session changed.

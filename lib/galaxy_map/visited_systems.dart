@@ -141,7 +141,7 @@ class VisitedSystems {
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
   @visibleForTesting
-  static const schemaVersion = 31;
+  static const schemaVersion = 32;
 
   final File Function() _file;
   final bool _startup;
@@ -917,6 +917,9 @@ class VisitedSystems {
       CompanionFile.cargo,
       CompanionFile.modulesInfo,
       CompanionFile.backpack,
+      CompanionFile.market,
+      CompanionFile.outfitting,
+      CompanionFile.shipyard,
       CompanionFile.shipLocker,
     ])
       file: ?await companions.read(file),
@@ -1948,7 +1951,7 @@ class VisitedSystems {
             }
             if (from < 20) await PlanStore.create(db);
             if (from < 19) await StationStore.createCarrierNames(db);
-            if (from < 29) {
+            if (from < 32) {
               await PlayerStateStore.create(db);
               await SessionHistoryStore.create(db);
               // New tables of the state are made from all journals.

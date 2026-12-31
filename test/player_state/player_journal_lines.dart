@@ -234,6 +234,24 @@ List<Map<String, dynamic>> playerJournal([final String fid = 'F1']) {
       'SystemAddress': 7268024264097,
     }),
     event('Undocked', {'StationName': 'Abraham Lincoln'}),
+    event('SupercruiseDestinationDrop', {
+      'Type': r'$MULTIPLAYER_SCENARIO14_TITLE;',
+      'Threat': 0,
+    }),
+    event('LaunchDrone', {'Type': 'Prospector'}),
+    event('ProspectedAsteroid', {
+      'Materials': [
+        {'Name': 'Bauxite', 'Proportion': 12.5},
+        {'Name': 'painite', 'Name_Localised': 'Painite', 'Proportion': 30.0},
+      ],
+      'MotherlodeMaterial': 'Alexandrite',
+      'Content': r'$AsteroidMaterialContent_High;',
+      'Remaining': 100.0,
+    }),
+    event('MiningRefined', {
+      'Type': r'$painite_name;',
+      'Type_Localised': 'Painite',
+    }),
     event('MaterialCollected', {'Category': 'Raw', 'Name': 'iron', 'Count': 3}),
     event('HullDamage', {'Health': 0.7, 'PlayerPilot': true, 'Fighter': false}),
     event('RepairDrone', {'HullRepaired': 20.0}),
@@ -384,6 +402,39 @@ List<Map<String, dynamic>> playerJournal([final String fid = 'F1']) {
       'StationFaction': {'Name': 'Lave Radio'},
       'StationEconomy_Localised': 'Agriculture',
       'StationServices': ['dock', 'refuel'],
+    }),
+    event('Outfitting', {
+      'MarketID': 5,
+      'StationName': 'Lave Station',
+      'StarSystem': 'Lave',
+      'Items': [
+        {'id': 1, 'Name': 'int_hyperdrive_size5_class5', 'BuyPrice': 1000},
+      ],
+    }),
+    event('Shipyard', {
+      'MarketID': 5,
+      'StationName': 'Lave Station',
+      'StarSystem': 'Lave',
+      'PriceList': [
+        {'id': 1, 'ShipType': 'anaconda', 'ShipPrice': 9000},
+      ],
+    }),
+    event('Market', {
+      'MarketID': 5,
+      'StationName': 'Lave Station',
+      'StarSystem': 'Lave',
+      'Items': [
+        {
+          'Name': r'$gold_name;',
+          'Name_Localised': 'Gold',
+          'Category_Localised': 'Metals',
+          'BuyPrice': 0,
+          'SellPrice': 10000,
+          'MeanPrice': 9500,
+          'Stock': 0,
+          'Demand': 50,
+        },
+      ],
     }),
     event('CommunityGoal', {
       'CurrentGoals': [

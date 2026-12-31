@@ -9,12 +9,14 @@ import 'package:edna/exploration/exploration_tracker.dart'
 import 'package:edna/fleet/fleet_manifest.dart';
 import 'package:edna/materials/locker_tracker.dart';
 import 'package:edna/materials/material_tracker.dart';
+import 'package:edna/mining/mining_tracker.dart' show MiningTracker;
 import 'package:edna/missions/mission_tracker.dart';
 import 'package:edna/news/local_news.dart' show LocalNewsTracker;
 import 'package:edna/player_state/state_table.dart';
 import 'package:edna/powerplay/faction_watch.dart' show FactionWatch;
 import 'package:edna/powerplay/powerplay_tracker.dart' show PowerplayTracker;
 import 'package:edna/ship/ship_tracker.dart';
+import 'package:edna/station/station_services.dart' show StationServicesTracker;
 
 /// What a [PlayerState] is made of.
 enum PlayerPart {
@@ -32,6 +34,8 @@ enum PlayerPart {
   factions,
   news,
   goals,
+  station,
+  mining,
   earnings,
 }
 
@@ -85,6 +89,8 @@ class PlayerState {
   final FactionWatch factions = FactionWatch();
   final LocalNewsTracker news = LocalNewsTracker();
   final CommunityGoalTracker goals = CommunityGoalTracker();
+  final StationServicesTracker station = StationServicesTracker();
+  final MiningTracker mining = MiningTracker();
   final EarningsTracker earnings = EarningsTracker();
 
   late final Map<PlayerPart, StatePart> parts = {
@@ -204,6 +210,22 @@ class PlayerState {
       toJson: goals.toJson,
       restore: goals.restore,
       clear: goals.clear,
+    ),
+    PlayerPart.station: StatePart(
+      tables: StationServicesTracker.tables,
+      events: StationServicesTracker.events,
+      apply: (json, file) => station.apply(json, companion: file),
+      toJson: station.toJson,
+      restore: station.restore,
+      clear: station.clear,
+    ),
+    PlayerPart.mining: StatePart(
+      tables: MiningTracker.tables,
+      events: MiningTracker.events,
+      apply: (json, _) => mining.apply(json),
+      toJson: mining.toJson,
+      restore: mining.restore,
+      clear: mining.clear,
     ),
     PlayerPart.earnings: StatePart(
       tables: EarningsTracker.tables,

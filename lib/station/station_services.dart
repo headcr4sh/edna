@@ -1,3 +1,5 @@
+import 'package:edna/player_state/state_table.dart' show StateTable;
+
 /// A module the station sells.
 class OutfittingItem {
   const OutfittingItem({required this.item, required this.price});
@@ -145,6 +147,28 @@ class StationServices {
 
   bool get isEmpty => modules.isEmpty && ships.isEmpty && market.isEmpty;
 
+  /// These services with what [frontier] lists (CAPI `/shipyard`, see
+  /// `CapiService`) for the station the player docked at in place of what the
+  /// game has not shown them yet: what the outfitting or the shipyard showed
+  /// stays.
+  StationServices withFrontier(final StationServices? frontier) {
+    if (frontier == null) return this;
+    final same = station == null || station == frontier.station;
+    final keepModules = same && modules.isNotEmpty;
+    final keepShips = same && ships.isNotEmpty;
+    return StationServices(
+      station: frontier.station,
+      system: frontier.system ?? (same ? system : null),
+      modules: keepModules ? modules : frontier.modules,
+      ships: keepShips ? ships : frontier.ships,
+      market: same ? market : const [],
+      marketUpdated: same ? marketUpdated : null,
+      marketId: same ? marketId : null,
+      modulesFromFrontier: !keepModules && frontier.modules.isNotEmpty,
+      shipsFromFrontier: !keepShips && frontier.ships.isNotEmpty,
+    );
+  }
+
   Map<String, dynamic> toJson() => {
     'station': ?station,
     'system': ?system,
@@ -182,14 +206,86 @@ class StationServices {
   }
 }
 
-/// `Outfitting` and `Shipyard` events (with `Outfitting.json` and
-/// `Shipyard.json` as the companion) tell what the station sells; leaving the
-/// station forgets it.
+/// `Outfitting`, `Shipyard` and `Market` events (with the file of the same
+/// name as the companion) tell what the station sells; leaving the station
+/// forgets it, leaving the game does not.
 class StationServicesTracker {
+  static const tables = [
+    StateTable(
+      'commander_station',
+      {
+        'station': 'station TEXT',
+        'system': 'system TEXT',
+        'marketId': 'market_id INTEGER',
+        'marketUpdated': 'market_updated TEXT',
+      },
+      children: [
+        StateTable(
+          'commander_station_module',
+          {'item': 'item TEXT', 'price': 'price INTEGER'},
+          at: 'modules',
+          index: 'position',
+        ),
+        StateTable(
+          'commander_station_ship',
+          {'ship': 'ship TEXT', 'price': 'price INTEGER'},
+          at: 'ships',
+          index: 'position',
+        ),
+        StateTable(
+          'commander_station_market',
+          {
+            'symbol': 'symbol TEXT',
+            'name': 'name TEXT',
+            'category': 'category TEXT',
+            'buy': 'buy_price INTEGER',
+            'sell': 'sell_price INTEGER',
+            'mean': 'mean_price INTEGER',
+            'stock': 'stock INTEGER',
+            'demand': 'demand INTEGER',
+          },
+          at: 'market',
+          index: 'position',
+        ),
+      ],
+    ),
+  ];
+
+  static const events = {
+    'Outfitting',
+    'Shipyard',
+    'Market',
+    'MarketBuy',
+    'MarketSell',
+    'Undocked',
+    'FSDJump',
+    'Died',
+    'Location',
+  };
+
+  /// Whether [json] tells that the player is not at [station] (any more).
+  static bool leaves(final Map<String, dynamic> json, final String? station) =>
+      switch (json['event']) {
+        'Undocked' || 'FSDJump' || 'Died' => true,
+        'Location' =>
+          json['Docked'] != true ||
+              (station != null &&
+                  _s(json['StationName']) != null &&
+                  json['StationName'] != station),
+        _ => false,
+      };
+
   StationServices _state = const StationServices();
   StationServices get state => _state;
 
   void clear() => _state = const StationServices();
+
+  /// `null` if nothing is known of any station.
+  Object? toJson() =>
+      _state.isEmpty && _state.station == null ? null : _state.toJson();
+
+  void restore(final Object? json) =>
+      _state = StationServices.tryFromJson(json) ?? const StationServices();
 
   static int _n(final Object? v) => v is num ? v.toInt() : 0;
   static String? _s(final Object? v) => v is String && v.isNotEmpty ? v : null;
@@ -214,7 +310,6 @@ class StationServicesTracker {
           ],
           ships: _state.ships,
           market: _state.market,
-          shipsFromFrontier: _state.shipsFromFrontier,
           marketId: _state.marketId,
           marketUpdated: _state.marketUpdated,
         );
@@ -224,7 +319,6 @@ class StationServicesTracker {
           system: _s(data['StarSystem']),
           modules: _state.modules,
           market: _state.market,
-          modulesFromFrontier: _state.modulesFromFrontier,
           marketId: _state.marketId,
           marketUpdated: _state.marketUpdated,
           ships: [
@@ -278,8 +372,6 @@ class StationServicesTracker {
           marketUpdated: at,
           modules: _state.modules,
           ships: _state.ships,
-          modulesFromFrontier: _state.modulesFromFrontier,
-          shipsFromFrontier: _state.shipsFromFrontier,
         );
       case 'Market':
         final marketId = data['MarketID'] ?? json['MarketID'];
@@ -292,8 +384,6 @@ class StationServicesTracker {
           system: _s(data['StarSystem']),
           modules: _state.modules,
           ships: _state.ships,
-          modulesFromFrontier: _state.modulesFromFrontier,
-          shipsFromFrontier: _state.shipsFromFrontier,
           marketUpdated: DateTime.tryParse(
             '${data['timestamp'] ?? json['timestamp']}',
           ),
@@ -317,43 +407,9 @@ class StationServicesTracker {
                   ),
           ],
         );
-      case 'Undocked' || 'FSDJump' || 'Shutdown' || 'Died':
+      case _ when leaves(json, _state.station):
         _state = const StationServices();
-      case 'Location':
-        if (json['Docked'] != true) _state = const StationServices();
     }
-    return before != _state.toJson().toString();
-  }
-
-  /// Takes what Frontier lists for the station the player docked at (CAPI
-  /// `/shipyard`, see `CapiService`) for what the game has not shown them
-  /// yet: what the outfitting or the shipyard showed stays. Returns whether
-  /// the services changed.
-  bool useFrontierShipyard({
-    required final String station,
-    final String? system,
-    required final List<OutfittingItem> modules,
-    required final List<ShipyardItem> ships,
-  }) {
-    final before = _state.toJson().toString();
-    final sameStation = _state.station == null || _state.station == station;
-    final keepModules = sameStation && _state.modules.isNotEmpty;
-    final keepShips = sameStation && _state.ships.isNotEmpty;
-    _state = StationServices(
-      station: station,
-      system: system ?? (sameStation ? _state.system : null),
-      modules: keepModules ? _state.modules : modules,
-      ships: keepShips ? _state.ships : ships,
-      market: sameStation ? _state.market : const [],
-      marketUpdated: sameStation ? _state.marketUpdated : null,
-      marketId: sameStation ? _state.marketId : null,
-      modulesFromFrontier: keepModules
-          ? _state.modulesFromFrontier
-          : modules.isNotEmpty,
-      shipsFromFrontier: keepShips
-          ? _state.shipsFromFrontier
-          : ships.isNotEmpty,
-    );
     return before != _state.toJson().toString();
   }
 }

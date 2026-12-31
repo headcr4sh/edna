@@ -41,7 +41,7 @@ Version 12 makes `market_id` the sole primary key of `station` and clears the jo
 
 ## The commander's state
 
-Everything the game tells about a commander - credits, ranks, ship, cargo, materials, missions, fleet, vouchers, earnings - has tables of its own, keyed by the Frontier ID and written with the journal position, see [Import and recovery](#import-and-recovery). `PlayerState` lists its parts and their tables (`StateTable`), `PlayerStateStore` reads and writes them. Only the rows of parts which changed are written. Versions 23 to 29 added them step by step in place of JSON; an upgrade from before 29 reads all journals again once to fill them. What the journals no longer tell stays: older fleets, carriers, construction sites, codex logs and faction visits are taken over from their JSON first. `game_session` and `credit_transaction` keep the past sessions and their payments.
+Everything the game tells about a commander - credits, ranks, ship, cargo, materials, missions, fleet, vouchers, earnings - has tables of its own, keyed by the Frontier ID and written with the journal position, see [Import and recovery](#import-and-recovery). `PlayerState` lists its parts and their tables (`StateTable`), `PlayerStateStore` reads and writes them. Only the rows of parts which changed are written. Versions 23 to 32 added them step by step in place of JSON; an upgrade from before 32 reads all journals again once to fill them. What the journals no longer tell stays: older fleets, carriers, construction sites, codex logs and faction visits are taken over from their JSON first. `game_session` and `credit_transaction` keep the past sessions and their payments.
 
 Version 30 makes the Frontier ID the key of `commander`. Version 31 drops `game_state` and `kept_state`:
 
@@ -49,7 +49,7 @@ Version 30 makes the Frontier ID the key of `commander`. Version 31 drops `game_
 - `frontier_visit_request` has the request for the visited systems under way at Frontier.
 - `kept_state` stays only while the codex log of a commander the journal has not told of yet waits in it.
 
-If the newest journal tells of no commander - the game was started and left in its main menu - the tables above show the one who played last. Where they were, the services of the station, the survey and the mining session are read from the log files of the last session with a commander (`LocalPlayerJournalEventRecordSource.lastSession`) and shown until a commander is in the game (`SessionStorage.restore`); the header of the navigation says of when that is. Uploads and the feed never see these events. Without the log files only the tables are shown.
+If the newest journal tells of no commander - the game was started and left in its main menu - the tables above show the one who played last. Where they were and the survey are read from the log files of the last session with a commander (`LocalPlayerJournalEventRecordSource.lastSession`) and shown until a commander is in the game (`SessionStorage.restore`); the header of the navigation says of when that is. Uploads and the feed never see these events. Without the log files only the tables are shown.
 
 Outside the databases stay the bookmarks (`bookmarks.json`, read and written by `BookmarkStore` only), the preferences, and `client-versions.json`, which has to say whether this version may run before any database is opened.
 
