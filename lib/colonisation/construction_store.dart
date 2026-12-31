@@ -5,29 +5,117 @@ import 'package:edna/colonisation/colony_plan.dart';
 import 'package:edna/colonisation/facility_data.dart';
 import 'package:edna/colonisation/plan_store.dart';
 import 'package:edna/galaxy_map/journal_writer.dart';
+import 'package:edna/player_state/state_table.dart';
+import 'package:edna/player_state/state_table_store.dart';
 import 'package:edna/system_map/station_store.dart';
 import 'package:edna/system_map/system_station.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' show DatabaseExecutor;
 
 /// Per-commander construction depots and shared, market-identified stations.
 abstract final class ConstructionStore {
+  /// What the journal and the player tell: [ColonisationTracker.snapshot].
+  static const table = StateTable(
+    'commander_colonisation',
+    {
+      'claim.system': 'claim_system TEXT',
+      'claim.address': 'claim_address INTEGER',
+      'claim.at': 'claim_at TEXT',
+      'claim.beaconDeployed': 'beacon_deployed BOOLEAN',
+      'claimEndedAt': 'claim_ended_at TEXT',
+      'approach.MarketID': 'approach_market_id INTEGER',
+      'approach.SystemAddress': 'approach_address INTEGER',
+      'approach.BodyID': 'approach_body_id INTEGER',
+      'approach.Latitude': 'approach_latitude REAL',
+      'approach.Longitude': 'approach_longitude REAL',
+      'dock.timestamp': 'dock_at TEXT',
+      'dock.MarketID': 'dock_market_id INTEGER',
+      'dock.StationName': 'dock_name TEXT',
+      'dock.StationName_Localised': 'dock_name_localised TEXT',
+      'dock.StationType': 'dock_type TEXT',
+      'dock.BodyID': 'dock_body_id INTEGER',
+      'dock.BodyType': 'dock_body_type TEXT',
+      'dock.siteParent': 'dock_site_parent INTEGER',
+      'dock.StarSystem': 'dock_system TEXT',
+      'dock.SystemAddress': 'dock_address INTEGER',
+      'dock.DistFromStarLS': 'dock_distance_ls REAL',
+      'dock.LandingPads.Small': 'dock_small INTEGER',
+      'dock.LandingPads.Medium': 'dock_medium INTEGER',
+      'dock.LandingPads.Large': 'dock_large INTEGER',
+      'dock.StationServices': 'dock_services TEXT_LIST',
+    },
+    children: [
+      StateTable(
+        'commander_colonisation_transferred',
+        {'': 'market_id INTEGER'},
+        at: 'transferred',
+        index: 'position',
+      ),
+      StateTable(
+        'commander_colonisation_removed',
+        {'#': 'market_id INTEGER', '': 'at TEXT'},
+        at: 'removed',
+        index: 'position',
+      ),
+      StateTable(
+        'construction_site',
+        {
+          'marketId': 'market_id INTEGER',
+          'systemAddress': 'system_address INTEGER',
+          'system': 'system TEXT',
+          'station': 'name TEXT',
+          'updated': 'updated TEXT',
+          'progress': 'progress REAL',
+          'complete': 'completed BOOLEAN',
+          'failed': 'failed BOOLEAN',
+          'enabled': 'enabled BOOLEAN',
+          'primaryPort': 'primary_ship BOOLEAN',
+          'plan.type': 'planned_type TEXT',
+          'plan.subtype': 'subtype TEXT',
+          'plan.layout': 'layout TEXT',
+          'plan.parentId': 'parent_id INTEGER',
+          'position.BodyID': 'body_id INTEGER',
+          'position.Latitude': 'latitude REAL',
+          'position.Longitude': 'longitude REAL',
+          'dockDetails.DistFromStarLS': 'distance_ls REAL',
+          'dockDetails.LandingPads.Small': 'small INTEGER',
+          'dockDetails.LandingPads.Medium': 'medium INTEGER',
+          'dockDetails.LandingPads.Large': 'large INTEGER',
+          'dockDetails.StationServices': 'services TEXT_LIST',
+          'lastContribution': 'last_contribution TEXT',
+        },
+        at: 'depots',
+        index: 'priority',
+        children: [
+          StateTable(
+            'construction_resource',
+            {
+              'symbol': 'symbol TEXT',
+              'name': 'name TEXT',
+              'required': 'required INTEGER',
+              'provided': 'provided INTEGER',
+              'payment': 'payment INTEGER',
+            },
+            at: 'resources',
+            index: 'position',
+          ),
+          StateTable(
+            'construction_contribution',
+            {'#': 'symbol TEXT', '': 'tons INTEGER'},
+            at: 'contributed',
+            index: 'position',
+          ),
+        ],
+      ),
+    ],
+  );
+
   // A claim can precede the first visit and the catalogue entry. Keep this
   // sparse relation independent of the lifetime of the construction ship.
   static Future<void> create(DatabaseExecutor db) async {
     await db.execute('''CREATE TABLE IF NOT EXISTS colony(
     system_address INTEGER PRIMARY KEY,
     commander_id INTEGER NOT NULL REFERENCES commander(id))''');
-    await db.execute(
-      'CREATE TABLE IF NOT EXISTS galaxy_colonisation ('
-      'commander_id INTEGER PRIMARY KEY REFERENCES commander(id), snapshot TEXT NOT NULL)',
-    );
-    await db.execute('''CREATE TABLE IF NOT EXISTS construction_site(
-      commander_id INTEGER NOT NULL REFERENCES commander(id),
-      market_id INTEGER NOT NULL, priority INTEGER NOT NULL,
-      system_address INTEGER, name TEXT, completed INTEGER NOT NULL,
-      primary_ship INTEGER NOT NULL, planned_type TEXT, subtype TEXT, layout TEXT,
-      parent_id INTEGER, depot TEXT NOT NULL,
-      PRIMARY KEY(commander_id, market_id)) WITHOUT ROWID''');
+    await StateTableStore.create(db, table);
     await db.execute('''CREATE TABLE IF NOT EXISTS station_details(
       market_id INTEGER PRIMARY KEY, system_address INTEGER NOT NULL,
       planned_type TEXT, subtype TEXT, layout TEXT,
@@ -39,27 +127,49 @@ abstract final class ConstructionStore {
     );
   }
 
-  /// Backfill existing depots from the quantities already stored locally.
-  static Future<void> identifySites(DatabaseExecutor db) async {
-    for (final row in await db.query(
-      'construction_site',
-      where: 'subtype IS NULL',
-    )) {
-      final site = ConstructionDepot.tryFromJson(depotData(row));
-      if (site == null) continue;
-      final identified = site.identify();
-      if (identical(site, identified)) continue;
-      await db.update(
-        'construction_site',
-        {
-          'planned_type': identified.plan.type,
-          'subtype': identified.plan.subtype,
-          'layout': identified.plan.layout,
-        },
-        where: 'commander_id=? AND market_id=?',
-        whereArgs: [row['commander_id'], site.marketId],
-      );
+  /// Takes over what versions before 27 saved as JSON. [identify]: from the
+  /// quantities, which versions before 20 did not do.
+  static Future<void> takeSnapshots(
+    DatabaseExecutor db, {
+    required bool identify,
+  }) async {
+    if (!await StateTableStore.has(db, 'galaxy_colonisation', 'snapshot')) {
+      return;
     }
+    final old = await db.query('galaxy_colonisation');
+    final sites = await db.query('construction_site', orderBy: 'priority');
+    await db.execute('DROP TABLE construction_site');
+    await db.execute('DROP TABLE galaxy_colonisation');
+    await StateTableStore.create(db, table);
+    final batch = db.batch();
+    for (final row in old) {
+      final commander = row['commander_id']! as int;
+      final depots = [
+        for (final s in sites)
+          if (s['commander_id'] == commander)
+            ?ConstructionDepot.tryFromJson({
+              ...jsonDecode(s['depot']! as String) as Map<String, dynamic>,
+              'marketId': s['market_id'],
+              'systemAddress': s['system_address'],
+              'station': s['name'],
+              'complete': s['completed'] == 1,
+              'primaryPort': s['primary_ship'] == 1,
+              'plan': {
+                'type': s['planned_type'],
+                'subtype': s['subtype'],
+                'layout': s['layout'],
+                'parentId': s['parent_id'],
+              },
+            }),
+      ];
+      StateTableStore.write(batch.execute, commander, table, {
+        ...jsonDecode(row['snapshot']! as String) as Map<String, dynamic>,
+        'depots': [
+          for (final d in depots) (identify ? d.identify() : d).toJson(),
+        ],
+      });
+    }
+    await batch.commit(noResult: true);
   }
 
   static void setClaim(
@@ -80,54 +190,47 @@ abstract final class ConstructionStore {
     DatabaseExecutor db, [
     String? fid,
   ]) async {
-    final rows = await db.rawQuery(
-      'SELECT c.id, c.fid, g.snapshot FROM galaxy_colonisation g JOIN commander c ON c.id=g.commander_id WHERE (? IS NULL OR c.fid=?)',
-      [fid, fid],
+    final commanders = await db.query(
+      'commander',
+      where: fid == null ? null : 'fid = ?',
+      whereArgs: fid == null ? null : [fid],
     );
-    final result = <String, ({int id, ColonisationTracker tracker})>{};
-    for (final row in rows) {
-      final id = row['id'] as int;
-      final data =
-          jsonDecode(row['snapshot'] as String) as Map<String, dynamic>;
-      final sites = await db.rawQuery(
-        'SELECT * FROM construction_site WHERE commander_id=? ORDER BY priority',
-        [id],
-      );
-      data['depots'] = sites.map(depotData).toList();
-      result[row['fid'] as String] = (
-        id: id,
-        tracker: ColonisationTracker()..restore(data),
-      );
-    }
-    return result;
+    if (commanders.isEmpty) return {};
+    final rows = await StateTableStore.load(db, const [
+      table,
+    ], commander: fid == null ? null : commanders.single['id'] as int);
+    return {
+      for (final row in commanders)
+        if (rows[row['id']] case final own?)
+          row['fid'] as String: (
+            id: row['id'] as int,
+            tracker: ColonisationTracker()..restore(table.decode(own)),
+          ),
+    };
   }
 
-  static Map<String, dynamic> depotData(Map<String, Object?> s) => {
-    ...jsonDecode(s['depot'] as String) as Map<String, dynamic>,
-    'marketId': s['market_id'],
-    'systemAddress': s['system_address'],
-    'station': s['name'],
-    'complete': s['completed'] == 1,
-    'primaryPort': s['primary_ship'] == 1,
-    'plan': {
-      'type': s['planned_type'],
-      'subtype': s['subtype'],
-      'layout': s['layout'],
-      'parentId': s['parent_id'],
-    },
-  };
+  /// The sites [commander] has in the system [address], by priority.
+  static Future<List<ConstructionDepot>> sites(
+    DatabaseExecutor db,
+    int commander,
+    int address,
+  ) async => [
+    if ((await StateTableStore.load(db, const [
+          table,
+        ], commander: commander))[commander]
+        case final rows?)
+      for (final site in ColonisationState.tryFromJson(
+        table.decode(rows),
+      ).depots)
+        if (site.systemAddress == address) site,
+  ];
 
   static void write(
     void Function(String, List<Object?>) execute,
     int commander,
     ColonisationTracker tracker,
   ) {
-    final header = tracker.snapshot(includeDepots: false);
-    execute(
-      'INSERT OR REPLACE INTO galaxy_colonisation (commander_id,snapshot) VALUES (?,?)',
-      [commander, jsonEncode(header)],
-    );
-    execute('DELETE FROM construction_site WHERE commander_id=?', [commander]);
+    StateTableStore.write(execute, commander, table, tracker.snapshot());
     final ineligible = [
       ...tracker.state.removed.keys,
       for (final site in tracker.state.depots)
@@ -138,38 +241,6 @@ abstract final class ConstructionStore {
         'DELETE FROM planned_demolition WHERE commander_id=? '
         'AND market_id IN (SELECT value FROM json_each(?))',
         [commander, jsonEncode(ineligible)],
-      );
-    }
-    for (final (i, s) in tracker.state.depots.indexed) {
-      final payload = s.toJson()
-        ..removeWhere(
-          (key, _) => const {
-            'marketId',
-            'systemAddress',
-            'station',
-            'primaryPort',
-            'complete',
-            'plan',
-          }.contains(key),
-        );
-      execute(
-        '''INSERT INTO construction_site
-        (commander_id,market_id,priority,system_address,name,completed,primary_ship,planned_type,subtype,layout,parent_id,depot)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
-        [
-          commander,
-          s.marketId,
-          i,
-          s.systemAddress,
-          s.station,
-          s.complete ? 1 : 0,
-          s.primaryPort ? 1 : 0,
-          s.plan.type,
-          s.plan.subtype,
-          s.plan.layout,
-          s.plan.parentId,
-          jsonEncode(payload),
-        ],
       );
     }
   }

@@ -137,7 +137,7 @@ class VisitedSystems {
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
   @visibleForTesting
-  static const schemaVersion = 26;
+  static const schemaVersion = 27;
 
   final File Function() _file;
   final bool _startup;
@@ -1943,10 +1943,7 @@ class VisitedSystems {
               }
               await db.delete('journal_read');
             }
-            if (from < 20) {
-              await PlanStore.create(db);
-              await ConstructionStore.identifySites(db);
-            }
+            if (from < 20) await PlanStore.create(db);
             if (from < 19) await StationStore.createCarrierNames(db);
             if (from < 21) await GameStateStore.create(db);
             if (from < 26) {
@@ -1958,6 +1955,10 @@ class VisitedSystems {
                 );
               }
               await PlayerStateStore.takeFleets(db);
+            }
+            if (from < 27) {
+              await FleetCarrierStore.takeSnapshots(db);
+              await ConstructionStore.takeSnapshots(db, identify: from < 20);
             }
             if (from < 22) {
               await KeptStateStore.create(db);
@@ -2012,7 +2013,7 @@ class VisitedSystems {
       'planned_demolition',
       'planned_facility',
       'colony_slots',
-      'construction_site',
+      for (final (table, _) in ConstructionStore.table.withKeys()) table.name,
       'colony',
       'station_details',
       'galaxy_colonisation',
@@ -2021,7 +2022,7 @@ class VisitedSystems {
       'fleet_carrier_move',
       'fleet_carrier_history',
       'fleet_carrier_frontier',
-      'fleet_carrier',
+      for (final (table, _) in FleetCarrierStore.table.withKeys()) table.name,
       'carrier_name',
       'res',
       'station_edit',

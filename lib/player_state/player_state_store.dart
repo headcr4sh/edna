@@ -3,6 +3,7 @@ import 'dart:convert' show jsonDecode;
 import 'package:edna/player_state/player_state.dart';
 import 'package:edna/player_state/player_states.dart';
 import 'package:edna/player_state/state_table.dart';
+import 'package:edna/player_state/state_table_store.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' show DatabaseExecutor;
 
 /// The tables of a [PlayerState] in `galaxy.db`. They are written in the
@@ -14,14 +15,8 @@ abstract final class PlayerStateStore {
       'PRIMARY KEY REFERENCES commander(id), built INTEGER, '
       'first_at INTEGER, last_at INTEGER)',
     );
-    for (final (table, keys) in tables) {
-      await db.execute(
-        'CREATE TABLE IF NOT EXISTS ${table.name} ('
-        'commander_id INTEGER NOT NULL REFERENCES commander(id), '
-        '${[for (final key in keys) '$key INTEGER NOT NULL, '].join()}'
-        '${[for (final column in table.columns.values) '$column, '].join()}'
-        'PRIMARY KEY (${['commander_id', ...keys].join(', ')})) WITHOUT ROWID',
-      );
+    for (final table in PlayerState.tables) {
+      await StateTableStore.create(db, table);
     }
   }
 
@@ -29,11 +24,7 @@ abstract final class PlayerStateStore {
   /// journals may be gone.
   static Future<void> takeFleets(final DatabaseExecutor db) async {
     const old = 'galaxy_fleet';
-    if ((await db.rawQuery(
-      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '$old'",
-    )).isEmpty) {
-      return;
-    }
+    if (!await StateTableStore.has(db, old, 'snapshot')) return;
     final batch = db.batch();
     for (final row in await db.query(old)) {
       write(
@@ -57,18 +48,7 @@ abstract final class PlayerStateStore {
     final String? current,
     final (String, int)? position,
   }) async {
-    final rows = <int, StateRows>{};
-    for (final (table, keys) in tables) {
-      final names = table.names(keys);
-      for (final row in await db.query(table.name)) {
-        final own = rows
-            .putIfAbsent(row['commander_id']! as int, () => {})
-            .putIfAbsent(table.name, () => {});
-        own[[for (final key in keys) row[key]].join(',')] = [
-          for (final name in names) row[name],
-        ];
-      }
-    }
+    final rows = await StateTableStore.load(db, PlayerState.tables);
     return PlayerStates(
       commanders: {
         for (final row in await db.rawQuery(

@@ -239,7 +239,7 @@ abstract final class PlanStore {
           'SELECT 1 FROM (${StationStore.catalogue}) WHERE market_id=? '
           'AND COALESCE(primary_port,0)=0 '
           'UNION ALL SELECT 1 FROM construction_site WHERE $_scope AND market_id=? '
-          "AND primary_ship=0 AND completed=0 AND NOT COALESCE(json_extract(depot,'\$.failed'),0) LIMIT 1",
+          'AND primary_ship IS NOT 1 AND completed IS NOT 1 AND failed IS NOT 1 LIMIT 1',
           [address, market, ...scope, market],
         );
         if (target.isEmpty) throw StateError('Facility cannot be demolished');
@@ -358,14 +358,10 @@ abstract final class PlanStore {
 
     Future<List<BlueprintFacility>> inventory() async {
       final stations = await StationStore.read(db, scope.last);
-      final sites = await db.rawQuery(
-        'SELECT * FROM construction_site WHERE $_scope ORDER BY priority',
-        scope,
+      return ColonyBlueprint.inventory(
+        stations,
+        await ConstructionStore.sites(db, scope.first, scope.last),
       );
-      return ColonyBlueprint.inventory(stations, [
-        for (final row in sites)
-          ?ConstructionDepot.tryFromJson(ConstructionStore.depotData(row)),
-      ]);
     }
 
     switch (op) {

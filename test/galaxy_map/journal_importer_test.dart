@@ -1,9 +1,11 @@
 import 'dart:convert' show jsonEncode;
 import 'dart:io' show Directory, File, FileMode, Platform, Process;
 
+import 'package:edna/carrier/fleet_carrier_store.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/colony_plan.dart';
 import 'package:edna/colonisation/construction_materials.dart';
+import 'package:edna/colonisation/construction_store.dart';
 import 'package:edna/colonisation/facility_data.dart';
 import 'package:edna/data/remote_data.dart';
 import 'package:edna/galaxy_map/journal_importer.dart';
@@ -82,13 +84,75 @@ void main() {
       'colony_slots',
       'system_details',
       'colony',
+      'commander_colonisation',
+      'commander_colonisation_transferred',
+      'commander_colonisation_removed',
       'construction_site',
+      'construction_resource',
+      'construction_contribution',
       'station_details',
-      'galaxy_colonisation',
     ]) {
       await db.execute('DROP TABLE $table');
     }
     await db.setVersion(14);
+  }
+
+  /// Puts the construction sites and carriers of [db] back into the JSON of
+  /// the versions before 27.
+  Future<void> restoreSnapshots(Database db) async {
+    final sites = await ConstructionStore.load(db);
+    final carriers = await FleetCarrierStore.load(db);
+    for (final (table, _) in [
+      ...ConstructionStore.table.withKeys(),
+      ...FleetCarrierStore.table.withKeys(),
+    ]) {
+      await db.execute('DROP TABLE ${table.name}');
+    }
+    await db.execute(
+      'CREATE TABLE galaxy_colonisation '
+      '(commander_id INTEGER PRIMARY KEY, snapshot TEXT NOT NULL)',
+    );
+    await db.execute(
+      'CREATE TABLE construction_site(commander_id INTEGER NOT NULL, '
+      'market_id INTEGER NOT NULL, priority INTEGER NOT NULL, '
+      'system_address INTEGER, name TEXT, completed INTEGER NOT NULL, '
+      'primary_ship INTEGER NOT NULL, planned_type TEXT, subtype TEXT, '
+      'layout TEXT, parent_id INTEGER, depot TEXT NOT NULL, '
+      'PRIMARY KEY(commander_id, market_id)) WITHOUT ROWID',
+    );
+    await db.execute(
+      'CREATE TABLE fleet_carrier '
+      '(commander_id INTEGER PRIMARY KEY, journal TEXT NOT NULL)',
+    );
+    for (final (:id, :tracker) in sites.values) {
+      await db.insert('galaxy_colonisation', {
+        'commander_id': id,
+        'snapshot': jsonEncode(tracker.snapshot()..remove('depots')),
+      });
+      for (final (i, site) in tracker.state.depots.indexed) {
+        await db.insert('construction_site', {
+          'commander_id': id,
+          'market_id': site.marketId,
+          'priority': i,
+          'system_address': site.systemAddress,
+          'name': site.station,
+          'completed': site.complete ? 1 : 0,
+          'primary_ship': site.primaryPort ? 1 : 0,
+          'planned_type': site.plan.type,
+          'subtype': site.plan.subtype,
+          'layout': site.plan.layout,
+          'parent_id': site.plan.parentId,
+          'depot': jsonEncode(site.toJson()),
+        });
+      }
+    }
+    for (final MapEntry(key: fid, value: carrier) in carriers.entries) {
+      await db.execute(
+        'INSERT INTO fleet_carrier '
+        'SELECT id, ? FROM commander WHERE fid = ?',
+        [jsonEncode(carrier.toJson()), fid],
+      );
+    }
   }
 
   File log(final String name) => File('${journal.path}/$name');
@@ -1145,6 +1209,7 @@ void main() {
         await old.execute(
           'ALTER TABLE planned_facility DROP COLUMN primary_port',
         );
+        await restoreSnapshots(old);
         await old.execute(
           'UPDATE construction_site SET planned_type=NULL, subtype=NULL',
         );
@@ -1158,6 +1223,99 @@ void main() {
         await db.close();
       },
     );
+
+    test('carriers and sites saved as JSON are taken over', () async {
+      log(first).writeAsStringSync(
+        _commander('10:00:00Z') +
+            _line(
+              '10:01:00Z',
+              'ColonisationSystemClaim',
+              ',"StarSystem":"Home","SystemAddress":42',
+            ) +
+            _line(
+              '10:02:00Z',
+              'ApproachSettlement',
+              ',"Name":"Planetary Construction Site: Shao Hub","MarketID":7,"SystemAddress":42,"BodyID":3,"Latitude":1.5,"Longitude":-2.5',
+            ) +
+            _line(
+              '10:03:00Z',
+              'Docked',
+              '$system,"StationName":"Planetary Construction Site: Shao Hub","StationType":"PlanetaryConstructionDepot","MarketID":7,'
+                  '"DistFromStarLS":12.5,"LandingPads":{"Small":4,"Medium":4,"Large":2},"StationServices":["dock","autodock"]',
+            ) +
+            _line(
+              '10:04:00Z',
+              'ColonisationConstructionDepot',
+              ',"MarketID":7,"ConstructionProgress":0.25,"ResourcesRequired":[{"Name":"steel","RequiredAmount":123,"ProvidedAmount":23,"Payment":5}]',
+            ) +
+            _line(
+              '10:05:00Z',
+              'ColonisationContribution',
+              ',"MarketID":7,"Contributions":[{"Name":"steel","Amount":3}]',
+            ) +
+            _line(
+              '10:06:00Z',
+              'CarrierStats',
+              ',"CarrierID":42,"Callsign":"A1B-2CD","FuelLevel":500,"JumpRangeCurr":480.5,'
+                  '"SpaceUsage":{"TotalCapacity":25000,"Cargo":10,"FreeSpace":20000,"ShipPacks":0,"ModulePacks":5},'
+                  '"Finance":{"CarrierBalance":1000,"TaxRate_refuel":10},"ShipPacks":[],'
+                  '"Crew":[{"CrewRole":"Refuel","Activated":true,"Enabled":false,"CrewName":"Ada"}]',
+            ) +
+            _line(
+              '10:07:00Z',
+              'CarrierTradeOrder',
+              ',"CarrierID":42,"BlackMarket":false,"Commodity":"gold","PurchaseOrder":20,"Price":9000',
+            ) +
+            _line(
+              '10:08:00Z',
+              'CarrierJumpRequest',
+              ',"CarrierID":42,"SystemName":"Lave","SystemAddress":43,"BodyID":1,"DepartureTime":"2099-01-01T00:00:00Z"',
+            ),
+      );
+      await visited.importJournals(journal);
+      Future<List<Object?>> stored(final Database db) async => [
+        {
+          for (final MapEntry(:key, :value) in (await ConstructionStore.load(
+            db,
+          )).entries)
+            key: value.tracker.snapshot(),
+        },
+        {
+          for (final MapEntry(:key, :value) in (await FleetCarrierStore.load(
+            db,
+          )).entries)
+            key: value.toJson(),
+        },
+      ];
+      await visited.close();
+      final old = await raw();
+      final before = await stored(old);
+      final site = (before.first! as Map)['F1'] as Map;
+      expect(site['approach'], isNotNull);
+      expect(site['dock'], isNotNull);
+      expect((site['depots'] as List).single, containsPair('progress', .25));
+      expect(
+        (before.last! as Map)['F1'],
+        containsPair('shipPacks', {'space': 0, 'packs': <String>[]}),
+      );
+      await restoreSnapshots(old);
+      await old.setVersion(26);
+      await old.close();
+      await visited.openPath();
+      await visited.close();
+      final upgraded = await raw();
+      try {
+        expect(await stored(upgraded), before);
+        expect(
+          await upgraded.rawQuery(
+            "SELECT name FROM sqlite_master WHERE name = 'galaxy_colonisation'",
+          ),
+          isEmpty,
+        );
+      } finally {
+        await upgraded.close();
+      }
+    });
 
     test(
       'paused plans survive saving, loading and replacement by a real site',

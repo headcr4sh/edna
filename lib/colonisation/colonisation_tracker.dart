@@ -466,7 +466,7 @@ final class ColonisationState {
     return latest;
   }
 
-  Map<String, Object?> toJson({bool includeDepots = true}) => {
+  Map<String, Object?> toJson() => {
     if (claim != null) 'claim': claim!.toJson(),
     if (ownedSystems.isNotEmpty) 'ownedSystems': ownedSystems.toList(),
     if (demolitions.isNotEmpty) 'demolitions': demolitions.toList(),
@@ -475,7 +475,7 @@ final class ColonisationState {
         for (final entry in plans.entries)
           entry.key: [for (final p in entry.value) p.toJson()],
       },
-    if (includeDepots) 'depots': [for (final d in depots) d.toJson()],
+    'depots': [for (final d in depots) d.toJson()],
     if (removed.isNotEmpty)
       'removed': {
         for (final e in removed.entries)
@@ -623,11 +623,11 @@ class ColonisationTracker {
     return previous != _state;
   }
 
-  Map<String, Object?> snapshot({bool includeDepots = true}) => {
+  Map<String, Object?> snapshot() => {
     if (_transferred.isNotEmpty) 'transferred': _transferred.toList(),
     if (_dock != null) 'dock': _dock,
     'approach': ?_approach,
-    ..._state.toJson(includeDepots: includeDepots),
+    ..._state.toJson(),
     if (_claimEndedAt case final at?) 'claimEndedAt': at.toIso8601String(),
   };
 
