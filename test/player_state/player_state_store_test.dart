@@ -39,7 +39,8 @@ void main() {
       for (final table in db.select(
         "SELECT name FROM sqlite_master WHERE type = 'table' "
         "AND (name LIKE 'commander\\_%' ESCAPE '\\' OR name IN ('player_state', "
-        "'game_session', 'credit_transaction', 'credit_transaction_item')) "
+        "'game_session', 'credit_transaction', 'credit_transaction_item', "
+        "'codex_find')) "
         "AND name NOT IN ('commander_system', 'commander_body', "
         "'commander_organism')",
       ))

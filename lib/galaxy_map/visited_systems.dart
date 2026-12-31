@@ -11,6 +11,7 @@ import 'package:edna/carrier/fleet_carrier_store.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/colony_plan.dart';
 import 'package:edna/colonisation/construction_materials.dart';
+import 'package:edna/codex/codex_find_store.dart' show CodexFindStore;
 import 'package:edna/colonisation/construction_store.dart';
 import 'package:edna/colonisation/plan_store.dart';
 import 'package:edna/data/edna_database.dart' show EdnaDatabase;
@@ -1971,6 +1972,7 @@ class VisitedSystems {
               }
               await PlayerStateStore.create(db);
               await SessionHistoryStore.create(db);
+              await CodexFindStore.create(db);
               await SessionHistoryStore.upgrade(db);
               for (final (table, column) in const [
                 ('commander_payment', 'system TEXT'),
@@ -2054,6 +2056,7 @@ class VisitedSystems {
       for (final (table, _) in PlayerStateStore.tables.reversed) table.name,
       'player_state',
       ...SessionHistoryStore.tables,
+      CodexFindStore.table,
       'galaxy_fleet',
       'colony_blueprint',
       'planned_demolition',
@@ -2143,6 +2146,7 @@ class VisitedSystems {
     await StateTableStore.create(db, StatusStore.table);
     await PlayerStateStore.create(db);
     await SessionHistoryStore.create(db);
+    await CodexFindStore.create(db);
     await CommanderDb.create(db);
     await ScanProgressStore.create(db);
     await ResStore.create(db);

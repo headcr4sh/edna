@@ -1,7 +1,10 @@
 import 'dart:convert' show JsonCodec, jsonEncode;
+import 'dart:io';
 
 import 'package:edna/codex/codex_log.dart';
+import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqlite3/sqlite3.dart' show sqlite3;
 
 Map<String, dynamic> _entry(
   int id,
@@ -37,6 +40,38 @@ Map<String, dynamic> _sale(String at, int value, int bonus) => {
 };
 
 void main() {
+  test('every place an entry was logged at is kept, once', () async {
+    final dir = Directory.systemTemp.createTempSync('edna_codex');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final visited = VisitedSystems(file: () => File('${dir.path}/galaxy.db'));
+    String find(String at, Map<String, Object?> more) =>
+        jsonEncode({..._entry(1, at), 'IsNewEntry': false, ...more});
+    File('${dir.path}/Journal.2026-01-01T000000.01.log').writeAsStringSync(
+      '${[
+        '{"timestamp":"2026-01-01T00:00:00Z","event":"Commander","FID":"F1","Name":"A"}',
+        find('2026-01-02T10:00:00Z', {'SystemAddress': 7, 'BodyID': 0, 'Latitude': 1.5, 'Longitude': 2, 'IsNewEntry': true, 'VoucherAmount': 50000}),
+        find('2026-01-02T11:00:00Z', {'SystemAddress': 7, 'BodyID': 0, 'Latitude': 9, 'Longitude': 9}),
+        find('2026-01-02T12:00:00Z', {'SystemAddress': 7, 'BodyID': 3}),
+        find('2026-01-02T13:00:00Z', {'SystemAddress': 7}),
+        find('2026-01-02T14:00:00Z', {'SystemAddress': 7}),
+        // Older journals do not tell the system.
+        find('2026-01-02T15:00:00Z', {}),
+      ].join('\n')}\n',
+    );
+    await visited.importJournals(dir);
+    await visited.readJournalsAgain(dir, onBytes: (_) {});
+    await visited.close();
+    final db = sqlite3.open('${dir.path}/galaxy.db');
+    addTearDown(db.close);
+    int ms(int hour) => DateTime.utc(2026, 1, 2, hour).millisecondsSinceEpoch;
+    const region = r'$Codex_RegionName_18;';
+    expect(db.select('SELECT * FROM codex_find ORDER BY first_at').rows, [
+      ['F1', 1, 7, 0, ms(10), ms(11), region, 1.5, 2, 1, 50000],
+      ['F1', 1, 7, 3, ms(12), ms(12), region, null, null, 0, null],
+      ['F1', 1, 7, null, ms(13), ms(14), region, null, null, 0, null],
+    ]);
+  });
+
   test('keeps where an entry was first logged, to bookmark it', () {
     final t = CodexTracker();
     t.apply({

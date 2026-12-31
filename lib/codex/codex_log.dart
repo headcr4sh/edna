@@ -225,9 +225,57 @@ class CodexTracker {
   /// By the symbol of the variant, in lower case.
   final Map<String, _Sale> _sold = {};
 
+  /// See [takeFinds].
+  final List<(String, List<Object?>)> _finds = [];
+
   void clear() {
     _logged.clear();
     _sold.clear();
+    _finds.clear();
+  }
+
+  /// The statements for the `CodexFindStore` since the last call, whose first
+  /// value - the commander - is left out. Running one twice changes nothing.
+  List<(String, List<Object?>)> takeFinds() {
+    final finds = List.of(_finds);
+    _finds.clear();
+    return finds;
+  }
+
+  void _find(final int id, final DateTime at, final Map<String, dynamic> json) {
+    final address = json['SystemAddress'];
+    if (address is! int) return;
+    final region = json['Region'];
+    final body = json['BodyID'];
+    final voucher = json['VoucherAmount'];
+    _finds.add((
+      'INSERT INTO codex_find (commander_id, entry_id, system_address, '
+          'body_id, first_at, last_at, region, latitude, longitude, is_new, '
+          'voucher) VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6, ?7, ?8, ?9, ?10) '
+          'ON CONFLICT (commander_id, entry_id, system_address, '
+          'ifnull(body_id, -1)) DO UPDATE SET '
+          // The position is the one of the first time.
+          'latitude = CASE WHEN excluded.first_at < first_at '
+          'THEN excluded.latitude ELSE latitude END, '
+          'longitude = CASE WHEN excluded.first_at < first_at '
+          'THEN excluded.longitude ELSE longitude END, '
+          'first_at = min(first_at, excluded.first_at), '
+          'last_at = max(last_at, excluded.last_at), '
+          'region = coalesce(region, excluded.region), '
+          'is_new = max(is_new, excluded.is_new), '
+          'voucher = coalesce(voucher, excluded.voucher)',
+      [
+        id,
+        address,
+        body is int ? body : null,
+        at.millisecondsSinceEpoch,
+        region is String ? region : null,
+        (json['Latitude'] as num?)?.toDouble(),
+        (json['Longitude'] as num?)?.toDouble(),
+        json['IsNewEntry'] == true ? 1 : 0,
+        voucher is int ? voucher : null,
+      ],
+    ));
   }
 
   Map<String, Object?> toJson() => {
@@ -314,6 +362,7 @@ class CodexTracker {
       case 'CodexEntry':
         final id = (json['EntryID'] as num?)?.toInt();
         if (id == null) return false;
+        _find(id, at, json);
         final region = text('Region');
         final known = _logged[id];
         if (known == null) {

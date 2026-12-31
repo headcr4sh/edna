@@ -401,7 +401,11 @@ class PlayerState {
         }
       }
     }
-    changes.statements.addAll(_history..addAll(earnings.takeHistory()));
+    changes.statements.addAll(
+      _history
+        ..addAll(earnings.takeHistory())
+        ..addAll(codex.takeFinds()),
+    );
     return changes;
   }
 
