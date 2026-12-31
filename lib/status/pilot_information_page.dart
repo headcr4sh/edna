@@ -33,6 +33,7 @@ class PilotInformationPage extends StatelessWidget {
             earnings: EarningsView(
               earnings: session.earnings,
               unsoldExploration: session.exploration.unsoldScans,
+              unsoldSince: session.exploration.since,
               rebuy: session.ship?.rebuy,
               ended: !session.isGameRunning,
             ),

@@ -1,14 +1,29 @@
 import 'package:edna/cargo/cargo_model.dart' show CargoTracker;
 import 'package:edna/commander/commander.dart' show CommanderTracker;
+import 'package:edna/crime/crime_tracker.dart' show CrimeTracker;
+import 'package:edna/exploration/exploration_tracker.dart'
+    show ExplorationTracker;
 import 'package:edna/fleet/fleet_manifest.dart';
 import 'package:edna/materials/locker_tracker.dart';
 import 'package:edna/materials/material_tracker.dart';
 import 'package:edna/missions/mission_tracker.dart';
 import 'package:edna/player_state/state_table.dart';
+import 'package:edna/powerplay/powerplay_tracker.dart' show PowerplayTracker;
 import 'package:edna/ship/ship_tracker.dart';
 
 /// What a [PlayerState] is made of.
-enum PlayerPart { commander, ship, cargo, fleet, materials, locker, missions }
+enum PlayerPart {
+  commander,
+  ship,
+  cargo,
+  fleet,
+  materials,
+  locker,
+  missions,
+  exploration,
+  crime,
+  powerplay,
+}
 
 /// Folds the journal into a part of the state, and says in which tables it
 /// is kept.
@@ -47,6 +62,9 @@ class PlayerState {
   final MaterialTracker materials = MaterialTracker();
   final LockerTracker locker = LockerTracker();
   final MissionTracker missions = MissionTracker();
+  final ExplorationTracker exploration = ExplorationTracker();
+  final CrimeTracker crime = CrimeTracker();
+  final PowerplayTracker powerplay = PowerplayTracker();
 
   late final Map<PlayerPart, StatePart> parts = {
     PlayerPart.commander: StatePart(
@@ -107,6 +125,30 @@ class PlayerState {
       toJson: missions.toJson,
       restore: missions.restore,
       clear: missions.clear,
+    ),
+    PlayerPart.exploration: StatePart(
+      tables: ExplorationTracker.tables,
+      events: ExplorationTracker.events,
+      apply: (json, _) => exploration.apply(json),
+      toJson: exploration.toJson,
+      restore: exploration.restore,
+      clear: exploration.clear,
+    ),
+    PlayerPart.crime: StatePart(
+      tables: CrimeTracker.tables,
+      events: CrimeTracker.events,
+      apply: (json, _) => crime.apply(json),
+      toJson: crime.toJson,
+      restore: crime.restore,
+      clear: crime.clear,
+    ),
+    PlayerPart.powerplay: StatePart(
+      tables: PowerplayTracker.tables,
+      events: PowerplayTracker.events,
+      apply: (json, _) => powerplay.apply(json),
+      toJson: () => powerplay.state.toJson(),
+      restore: powerplay.restore,
+      clear: powerplay.clear,
     ),
   };
 

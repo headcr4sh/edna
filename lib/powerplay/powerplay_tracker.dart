@@ -1,3 +1,5 @@
+import 'package:edna/player_state/state_table.dart';
+
 /// A minor faction present in a system, as the jump into it told.
 final class SystemFaction {
   const SystemFaction({
@@ -318,6 +320,83 @@ final class PowerplayState {
 /// the player is in), `LoadGame` (a new session) and `PowerplayMerits` (the
 /// merits earned) into a [PowerplayState].
 class PowerplayTracker {
+  static const tables = [
+    StateTable(
+      'commander_politics',
+      {
+        'system.system': 'system TEXT',
+        'system.at': 'at TEXT',
+        'system.controllingPower': 'controlling_power TEXT',
+        'system.powers': 'powers TEXT_LIST',
+        'system.powerplayState': 'powerplay_state TEXT',
+        'system.controlProgress': 'control_progress REAL',
+        'system.reinforcement': 'reinforcement INTEGER',
+        'system.undermining': 'undermining INTEGER',
+        'system.controllingFaction': 'controlling_faction TEXT',
+        'sessionStarted': 'session_started TEXT',
+        'sessionMerits': 'session_merits INTEGER',
+      },
+      children: [
+        StateTable(
+          'commander_politics_progress',
+          {'#': 'power TEXT', '': 'progress REAL'},
+          at: 'system.conflictProgress',
+          index: 'position',
+        ),
+        StateTable(
+          'commander_politics_faction',
+          {
+            'name': 'name TEXT',
+            'influence': 'influence REAL',
+            'state': 'state TEXT',
+            'government': 'government TEXT',
+            'allegiance': 'allegiance TEXT',
+            'happiness': 'happiness TEXT',
+            'myReputation': 'my_reputation REAL',
+            'active': 'active TEXT_LIST',
+            'pending': 'pending TEXT_LIST',
+            'recovering': 'recovering TEXT_LIST',
+          },
+          at: 'system.factions',
+          index: 'position',
+        ),
+        StateTable(
+          'commander_politics_conflict',
+          {
+            'type': 'type TEXT',
+            'status': 'status TEXT',
+            'first.name': 'first TEXT',
+            'first.stake': 'first_stake TEXT',
+            'first.wonDays': 'first_won_days INTEGER',
+            'second.name': 'second TEXT',
+            'second.stake': 'second_stake TEXT',
+            'second.wonDays': 'second_won_days INTEGER',
+          },
+          at: 'system.conflicts',
+          index: 'position',
+        ),
+        StateTable(
+          'commander_merits',
+          {
+            'at': 'at TEXT',
+            'merits': 'merits INTEGER',
+            'system': 'system TEXT',
+          },
+          at: 'recent',
+          index: 'position',
+        ),
+      ],
+    ),
+  ];
+
+  static const events = {
+    'LoadGame',
+    'FSDJump',
+    'Location',
+    'CarrierJump',
+    'PowerplayMerits',
+  };
+
   /// How many gains [PowerplayState.recent] keeps.
   static const keep = 20;
 
@@ -325,6 +404,8 @@ class PowerplayTracker {
   PowerplayState get state => _state;
 
   void clear() => _state = const PowerplayState();
+
+  void restore(final Object? json) => _state = PowerplayState.tryFromJson(json);
 
   static String? _s(final Object? v) => v is String && v.isNotEmpty ? v : null;
   static double? _d(final Object? v) => v is num ? v.toDouble() : null;

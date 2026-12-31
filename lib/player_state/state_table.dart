@@ -22,7 +22,8 @@ final class StateTable {
   /// and its type: `'gameMode': 'game_mode TEXT'`. The field `''` is the entry
   /// itself, `'#'` the key of an entry of a map.
   ///
-  /// `BOOLEAN` keeps `true`, `false` and `null` apart.
+  /// `BOOLEAN` keeps `true`, `false` and `null` apart. `TEXT_LIST` is a list of
+  /// names in one cell, with `|` between them; an empty one is `null`.
   final Map<String, String> columns;
 
   /// The field the rows are made of, in the JSON or the entry of the table
@@ -70,6 +71,7 @@ final class StateTable {
         for (final field in columns.keys)
           switch (field == '#' ? of : _get(entry, field)) {
             final bool value => value ? 1 : 0,
+            final List<Object?> value => value.isEmpty ? null : value.join('|'),
             final value => value,
           },
       ];
@@ -109,6 +111,7 @@ final class StateTable {
         var cell = row[depth + i];
         if (cell == null || field == '#') continue;
         if (definition.endsWith(' BOOLEAN')) cell = cell == 1;
+        if (definition.endsWith(' TEXT_LIST')) cell = '$cell'.split('|');
         if (field.isEmpty) {
           value = cell;
         } else {

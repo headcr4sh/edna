@@ -60,6 +60,32 @@ void main() {
     expect(t.sheet.totalVouchers, 800);
   });
 
+  test('a broker keeps a share, but takes the whole voucher', () {
+    final t = CrimeTracker()
+      ..apply(ev('Bounty', {'Faction': 'Alpha', 'Reward': 1000}))
+      ..apply(ev('Bounty', {'Faction': 'Beta', 'Reward': 100}))
+      ..apply(
+        ev('RedeemVoucher', {
+          'Type': 'bounty',
+          'Amount': 750,
+          'Factions': [
+            {'Faction': 'Alpha', 'Amount': 750},
+          ],
+          'BrokerPercentage': 25.0,
+        }),
+      );
+    expect(t.sheet.bountyVouchers, {'Beta': 100});
+  });
+
+  test('says since when it counts, unless the journals tell all', () {
+    final first = DateTime.utc(2026, 12, 1);
+    final t = CrimeTracker()..apply(ev('Died'));
+    expect(t.sheetSince(first).since, first);
+    expect(CrimeSheet.tryFromJson(t.sheetSince(first).toJson())!.since, first);
+    t.apply(ev('NewCommander'));
+    expect(t.sheetSince(first).since, isNull);
+  });
+
   test('death loses the vouchers, not the fines', () {
     final t = CrimeTracker()
       ..apply(ev('Bounty', {'Faction': 'Alpha', 'Reward': 1000}))
@@ -149,5 +175,15 @@ void main() {
     );
     expect(find.byKey(const ValueKey('crime-empty')), findsOneWidget);
     expect(find.byKey(const ValueKey('vouchers')), findsNothing);
+    expect(find.byKey(const ValueKey('counted-since')), findsNothing);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CrimeView(sheet: CrimeSheet(since: DateTime.utc(2026, 12, 8))),
+        ),
+      ),
+    );
+    expect(find.byKey(const ValueKey('counted-since')), findsOneWidget);
   });
 }

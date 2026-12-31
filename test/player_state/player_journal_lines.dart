@@ -145,6 +145,37 @@ List<Map<String, dynamic>> playerJournal([final String fid = 'F1']) {
       'MarketID': 128016896,
       'Body': 'Earth',
       'BodyID': 4,
+      'ControllingPower': 'Jerome Archer',
+      'Powers': ['Li Yong-Rui', 'Jerome Archer'],
+      'PowerplayState': 'Fortified',
+      'PowerplayStateControlProgress': 0.12,
+      'PowerplayStateReinforcement': 1200,
+      'PowerplayConflictProgress': [
+        {'Power': 'Li Yong-Rui', 'ConflictProgress': 0.3},
+      ],
+      'SystemFaction': {'Name': 'Mother Gaia'},
+      'Factions': [
+        {
+          'Name': 'Mother Gaia',
+          'FactionState': 'Boom',
+          'Government': 'Democracy',
+          'Influence': 0.4,
+          'MyReputation': 12.5,
+          'ActiveStates': [
+            {'State': 'Boom'},
+            {'State': 'War'},
+          ],
+        },
+        {'Name': 'Sol Workers', 'FactionState': 'None', 'Influence': 0.2},
+      ],
+      'Conflicts': [
+        {
+          'WarType': 'war',
+          'Status': 'active',
+          'Faction1': {'Name': 'Mother Gaia', 'Stake': 'Galileo', 'WonDays': 1},
+          'Faction2': {'Name': 'Sol Workers', 'Stake': '', 'WonDays': 0},
+        },
+      ],
     }),
     event('MissionAccepted', {
       'MissionID': 6,
@@ -246,6 +277,82 @@ List<Map<String, dynamic>> playerJournal([final String fid = 'F1']) {
           'Count': 1,
         },
       ],
+    }),
+    event('PowerplayMerits', {
+      'Power': 'Aisling Duval',
+      'MeritsGained': 20,
+      'TotalMerits': 1520,
+    }),
+    for (final id in [1, 2])
+      event('Scan', {
+        'ScanType': 'Detailed',
+        'BodyName': 'Lave $id',
+        'BodyID': id,
+        'SystemAddress': 7268024264097,
+        'PlanetClass': 'Water world',
+        'MassEM': 1.0,
+        'WasDiscovered': false,
+        'WasMapped': false,
+      }),
+    event('SAAScanComplete', {
+      'BodyName': 'Lave 2',
+      'BodyID': 2,
+      'SystemAddress': 7268024264097,
+      'ProbesUsed': 5,
+      'EfficiencyTarget': 6,
+    }),
+    event('SellExplorationData', {
+      'Systems': ['Lave'],
+      'TotalEarnings': 5000,
+    }),
+    event('Scan', {
+      'ScanType': 'Detailed',
+      'BodyName': 'Lave 3',
+      'BodyID': 3,
+      'SystemAddress': 7268024264097,
+      'PlanetClass': 'Icy body',
+      'MassEM': 0.1,
+      'WasDiscovered': true,
+    }),
+    for (final type in ['Log', 'Analyse', 'Log', 'Sample'])
+      event('ScanOrganic', {
+        'ScanType': type,
+        'Genus_Localised': 'Bacterium',
+        'Species_Localised': 'Bacterium Aurasus',
+        'SystemAddress': 7268024264097,
+        'Body': 3,
+      }),
+    event('Bounty', {
+      'Rewards': [
+        {'Faction': 'Alpha', 'Reward': 1000},
+        {'Faction': 'Beta', 'Reward': 500},
+      ],
+    }),
+    event('FactionKillBond', {'AwardingFaction': 'Gamma', 'Reward': 3000}),
+    event('CommitCrime', {
+      'CrimeType': 'assault',
+      'Victim': 'Bob',
+      'Jurisdictions': [
+        {'Name': 'Police', 'Type': 'Faction', 'Fine': 400, 'Confirmed': true},
+        {
+          'Name': 'Aisling Duval',
+          'Type': 'Power',
+          'Bounty': 900,
+          'Confirmed': false,
+        },
+      ],
+    }),
+    event('CommitCrime', {
+      'CrimeType': 'murder',
+      'Faction': 'Police',
+      'Bounty': 5000,
+    }),
+    event('RedeemVoucher', {
+      'Type': 'bounty',
+      'Factions': [
+        {'Faction': 'Alpha', 'Amount': 750},
+      ],
+      'BrokerPercentage': 25.0,
     }),
     event('Shutdown'),
   ];

@@ -96,10 +96,9 @@ const Map<String, String> itFeed = {
   'No unredeemed combat bonds.': 'Nessun combat bond da riscuotere.',
   'No unpaid fines.': 'Nessuna multa da pagare.',
   'Nobody has a bounty on you.': 'Nessuno ha una taglia su di te.',
-  'No vouchers, fines or bounties. Vouchers from sessions before the '
-          'newest journal are not known.':
-      'Nessun voucher, multa o taglia. I voucher delle sessioni precedenti '
-      'al journal più recente non sono noti.',
+  'No vouchers, fines or bounties.': 'Nessun voucher, multa o taglia.',
+  'Counted since {date}: older journals are missing.':
+      'Conteggiato dal {date}: mancano i journal precedenti.',
   'unconfirmed': 'non confermato',
   'fine {credits}': 'multa {credits}',
   'bounty {credits}': 'taglia {credits}',

@@ -137,7 +137,7 @@ class VisitedSystems {
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
   @visibleForTesting
-  static const schemaVersion = 25;
+  static const schemaVersion = 26;
 
   final File Function() _file;
   final bool _startup;
@@ -1949,7 +1949,7 @@ class VisitedSystems {
             }
             if (from < 19) await StationStore.createCarrierNames(db);
             if (from < 21) await GameStateStore.create(db);
-            if (from < 25) {
+            if (from < 26) {
               await PlayerStateStore.create(db);
               // New tables of the state are made from all journals.
               if (from >= 23) {

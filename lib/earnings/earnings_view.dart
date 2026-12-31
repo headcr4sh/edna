@@ -6,6 +6,7 @@ import 'package:edna/earnings/earnings_tracker.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/counted_since.dart';
 import 'package:edna/widgets/edna_panel.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
@@ -18,6 +19,7 @@ class EarningsView extends StatelessWidget {
     super.key,
     required this.earnings,
     this.unsoldExploration = 0,
+    this.unsoldSince,
     this.rebuy,
     this.ended = false,
   });
@@ -26,6 +28,9 @@ class EarningsView extends StatelessWidget {
 
   /// What the exploration data not sold yet is worth, about.
   final int unsoldExploration;
+
+  /// Since when it counts, if older journals are missing.
+  final DateTime? unsoldSince;
 
   /// The rebuy of the current ship.
   final int? rebuy;
@@ -68,6 +73,7 @@ class EarningsView extends StatelessWidget {
                   ),
                 ],
               ),
+              ?countedSince(unsoldSince),
             ],
           ),
         if (e.isEmpty)

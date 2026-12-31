@@ -218,6 +218,19 @@ class SessionStorage with ChangeNotifier {
             _setMissions(_player.missions.missions);
             _watchMissions();
           });
+        case PlayerPart.exploration:
+          _publish(
+            _setExploration,
+            () =>
+                _setExploration(_player.exploration.stateSince(_player.first)),
+          );
+        case PlayerPart.crime:
+          _publish(
+            _setCrime,
+            () => _setCrime(_player.crime.sheetSince(_player.first)),
+          );
+        case PlayerPart.powerplay:
+          _publish(_setPowerplay, () => _setPowerplay(_player.powerplay.state));
       }
     }
     notifyListeners();
@@ -232,6 +245,9 @@ class SessionStorage with ChangeNotifier {
     _setShipMaterials(const []);
     _setLocker(const LockerState());
     _setMissions(const []);
+    _setExploration(const ExplorationState());
+    _setCrime(const CrimeSheet());
+    _setPowerplay(const PowerplayState());
   }
 
   /// Notifies when the hold of the [player] changed - the input of `CargoService`.
@@ -580,11 +596,8 @@ class SessionStorage with ChangeNotifier {
     notifyListeners();
   }
 
-  /// Unsold exploration data and organic samples, see [ExplorationTracker].
-  /// Only filled where the journal is read.
-  final ExplorationTracker explorationTracker = ExplorationTracker();
-
-  /// The state of [explorationTracker], from the server on clients.
+  /// Unsold exploration data and organic samples, see [ExplorationTracker];
+  /// from the server on clients.
   ExplorationState get exploration => _explorationBlock.value;
   final _explorationBlock = StateBlock<ExplorationState>(
     const ExplorationState(),
@@ -1239,12 +1252,8 @@ class SessionStorage with ChangeNotifier {
     notifyListeners();
   }
 
-  /// Vouchers to redeem and fines and bounties to pay, see [CrimeTracker].
-  /// Only filled where the journal is read.
-  final CrimeTracker crimeTracker = CrimeTracker();
-
-  /// The sheet of [crimeTracker], from the server on clients - the `crime`
-  /// block of the game state.
+  /// Vouchers to redeem and fines and bounties to pay, see [CrimeTracker];
+  /// from the server on clients - the `crime` block of the game state.
   CrimeSheet get crime => _crimeBlock.value;
   final _crimeBlock = StateBlock<CrimeSheet>(
     const CrimeSheet(),
@@ -1828,7 +1837,8 @@ class SessionStorage with ChangeNotifier {
     StateSections.instance.register(
       StateSection(
         name: 'crime',
-        produce: () => crime.isEmpty ? null : _crimeBlock.json,
+        produce: () =>
+            crime.isEmpty && crime.since == null ? null : _crimeBlock.json,
         apply: (json) =>
             _setCrime(CrimeSheet.tryFromJson(json) ?? const CrimeSheet()),
       ),
@@ -1877,14 +1887,10 @@ class SessionStorage with ChangeNotifier {
     _replaceFleetLocations(const []);
     stationTracker.clear();
     _setStation(const StationServices());
-    explorationTracker.clear();
-    _setExploration(const ExplorationState());
     earningsTracker.clear();
     _setEarnings(const EarningsState());
     colonisationTracker.clear();
     _setColonisation(const ColonisationState());
-    powerplayTracker.clear();
-    _setPowerplay(const PowerplayState());
     factionWatch.clear();
     surveyTracker.clear();
     _setSurvey(const SystemSurvey());
@@ -1911,8 +1917,6 @@ class SessionStorage with ChangeNotifier {
     }
     feedTracker.clear();
     _setFeed(const []);
-    crimeTracker.clear();
-    _setCrime(const CrimeSheet());
     hostileTracker.resetSession();
     _setHostiles(hostileTracker.report);
     // Only the instance which reads the journal remembers commanders.
@@ -2334,28 +2338,13 @@ class SessionStorage with ChangeNotifier {
       );
       updated = true;
     }
-    if (powerplayTracker.apply(event.rawJson)) {
-      _publish(_setPowerplay, () => _setPowerplay(powerplayTracker.state));
-      updated = true;
-    }
     if (_factionChanges(factionWatch.apply(event.rawJson))) updated = true;
-    if (explorationTracker.apply(event.rawJson)) {
-      _publish(
-        _setExploration,
-        () => _setExploration(explorationTracker.state),
-      );
-      updated = true;
-    }
     if (codexTracker.apply(event.rawJson)) {
       _publish(_setCodexLog, () => _setCodexLog(codexTracker.log));
       updated = true;
     }
     if (stationTracker.apply(event.rawJson, companion: event.companion)) {
       _publish(_setStation, () => _setStation(stationTracker.state));
-      updated = true;
-    }
-    if (crimeTracker.apply(event.rawJson)) {
-      _publish(_setCrime, () => _setCrime(crimeTracker.sheet));
       updated = true;
     }
     if (hostileTracker.apply(event.rawJson)) {
@@ -2623,10 +2612,7 @@ class SessionStorage with ChangeNotifier {
     'station',
     'survey',
     'localNews',
-    'powerplay',
-    'exploration',
     'earnings',
-    'crime',
     'mining',
     'communityGoals',
   ];
@@ -2707,10 +2693,7 @@ class SessionStorage with ChangeNotifier {
     ..watch('station', _stationBlock)
     ..watch('survey', _surveyBlock)
     ..watch('localNews', _localNewsBlock)
-    ..watch('powerplay', _powerplayBlock)
-    ..watch('exploration', _explorationBlock)
     ..watch('earnings', _earningsBlock)
-    ..watch('crime', _crimeBlock)
     ..watch('mining', _miningBlock)
     ..watch('communityGoals', _communityGoalsBlock);
 
@@ -2735,7 +2718,6 @@ class SessionStorage with ChangeNotifier {
     _deferred.clear();
     _missionCheck?.cancel();
     feedTracker.clear();
-    crimeTracker.clear();
     navRouteTracker.clear();
     _pendingNavRouteFile = null;
     miningTracker.clear();
@@ -2752,14 +2734,10 @@ class SessionStorage with ChangeNotifier {
     _replaceFleetLocations(const []);
     stationTracker.clear();
     _setStation(const StationServices());
-    explorationTracker.clear();
-    _setExploration(const ExplorationState());
     earningsTracker.clear();
     _setEarnings(const EarningsState());
     colonisationTracker.clear();
     _setColonisation(const ColonisationState());
-    powerplayTracker.clear();
-    _setPowerplay(const PowerplayState());
     factionWatch.clear();
     codexTracker.clear();
     surveyTracker.clear();

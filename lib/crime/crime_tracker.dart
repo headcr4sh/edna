@@ -1,3 +1,5 @@
+import 'package:edna/player_state/state_table.dart';
+
 /// Who a crime is against: a faction, or since game 4.5 also a Powerplay
 /// power, and what it costs.
 final class CrimeJurisdiction {
@@ -94,6 +96,7 @@ final class CrimeSheet {
     this.fines = const {},
     this.bountiesOnYou = const {},
     this.crimes = const [],
+    this.since,
   });
 
   /// Unredeemed bounty vouchers: credits per faction which pays them.
@@ -110,6 +113,10 @@ final class CrimeSheet {
 
   /// The latest crimes, newest last.
   final List<Crime> crimes;
+
+  /// When the counting began, if there may have been something before: the
+  /// journals of that time are missing. `null` if nothing is.
+  final DateTime? since;
 
   static int _sum(final Map<String, int> m) =>
       m.values.fold(0, (a, b) => a + b);
@@ -133,6 +140,7 @@ final class CrimeSheet {
     if (fines.isNotEmpty) 'fines': fines,
     if (bountiesOnYou.isNotEmpty) 'bountiesOnYou': bountiesOnYou,
     if (crimes.isNotEmpty) 'crimes': [for (final c in crimes) c.toJson()],
+    'since': ?since?.toIso8601String(),
   };
 
   static CrimeSheet? tryFromJson(final Object? json) {
@@ -151,6 +159,7 @@ final class CrimeSheet {
         if (json['crimes'] is List)
           for (final c in json['crimes'] as List) ?Crime.tryFromJson(c),
       ],
+      since: DateTime.tryParse('${json['since']}'),
     );
   }
 }
@@ -165,11 +174,76 @@ final class CrimeSheet {
 /// `Confirmed`, or a later `CrimeConfirm` does. The journal does not say when
 /// an unconfirmed crime lapses, so such crimes are listed but not owed.
 /// `CrimeBountyPayoff` settles them, all of them if `WasGlobalPayoff`.
-///
-/// Only what the journal E.D.N.A. reads tells is known: vouchers earned in an
-/// earlier session (before the newest log) are not.
 class CrimeTracker {
   static const int maxCrimes = 50;
+
+  static const tables = [
+    StateTable(
+      'commander_legal',
+      {'complete': 'complete BOOLEAN'},
+      children: [
+        StateTable(
+          'commander_bounty_voucher',
+          {'#': 'faction TEXT', '': 'credits INTEGER'},
+          at: 'bountyVouchers',
+          index: 'position',
+        ),
+        StateTable(
+          'commander_combat_bond',
+          {'#': 'faction TEXT', '': 'credits INTEGER'},
+          at: 'combatBonds',
+          index: 'position',
+        ),
+        StateTable(
+          'commander_fine',
+          {'#': 'faction TEXT', '': 'credits INTEGER'},
+          at: 'fines',
+          index: 'position',
+        ),
+        StateTable(
+          'commander_bounty',
+          {'#': 'faction TEXT', '': 'credits INTEGER'},
+          at: 'bountiesOnYou',
+          index: 'position',
+        ),
+        StateTable(
+          'commander_crime',
+          {'at': 'at TEXT', 'type': 'type TEXT', 'victim': 'victim TEXT'},
+          at: 'crimes',
+          index: 'position',
+          children: [
+            StateTable(
+              'commander_crime_jurisdiction',
+              {
+                'name': 'name TEXT',
+                'power': 'power BOOLEAN',
+                'fine': 'fine INTEGER',
+                'bounty': 'bounty INTEGER',
+                'confirmed': 'confirmed BOOLEAN',
+              },
+              at: 'jurisdictions',
+              index: 'jurisdiction',
+            ),
+          ],
+        ),
+      ],
+    ),
+  ];
+
+  static const events = {
+    'NewCommander',
+    'Bounty',
+    'FactionKillBond',
+    'CapShipBond',
+    'RedeemVoucher',
+    'Died',
+    'CommitCrime',
+    'CrimeConfirm',
+    'CrimeBountyPayoff',
+    'PayFines',
+    'PayBounties',
+    'PayLegacyFines',
+  };
 
   final Map<String, int> _vouchers = {};
   final Map<String, int> _bonds = {};
@@ -177,12 +251,33 @@ class CrimeTracker {
   final Map<String, int> _bounties = {};
   final List<Crime> _crimes = [];
 
-  CrimeSheet get sheet => CrimeSheet(
+  /// Whether nothing can be missing: the journals begin with the commander.
+  bool _complete = false;
+
+  CrimeSheet get sheet => sheetSince(null);
+
+  Map<String, Object?> toJson() => {...sheet.toJson(), 'complete': _complete};
+
+  void restore(final Object? json) {
+    clear();
+    final sheet = CrimeSheet.tryFromJson(json);
+    if (sheet == null) return;
+    _vouchers.addAll(sheet.bountyVouchers);
+    _bonds.addAll(sheet.combatBonds);
+    _fines.addAll(sheet.fines);
+    _bounties.addAll(sheet.bountiesOnYou);
+    _crimes.addAll(sheet.crimes);
+    _complete = (json! as Map)['complete'] == true;
+  }
+
+  /// The sheet, counted since [first] unless nothing can be missing.
+  CrimeSheet sheetSince(final DateTime? first) => CrimeSheet(
     bountyVouchers: Map.unmodifiable(_vouchers),
     combatBonds: Map.unmodifiable(_bonds),
     fines: Map.unmodifiable(_fines),
     bountiesOnYou: Map.unmodifiable(_bounties),
     crimes: List.unmodifiable(_crimes),
+    since: _complete ? null : first,
   );
 
   void clear() {
@@ -191,12 +286,17 @@ class CrimeTracker {
     _fines.clear();
     _bounties.clear();
     _crimes.clear();
+    _complete = false;
   }
 
   /// Takes the journal event [json] into account; returns whether the sheet
   /// changed.
   bool apply(final Map<String, dynamic> json) {
     switch (json['event']) {
+      case 'NewCommander':
+        clear();
+        _complete = true;
+        return true;
       case 'Bounty':
         final rewards = json['Rewards'];
         if (rewards is List && rewards.isNotEmpty) {
@@ -230,12 +330,14 @@ class CrimeTracker {
           _ => null,
         };
         if (target == null) return false;
+        // A broker keeps a share: the amount is less than what is gone.
+        final broker = json['BrokerPercentage'] != null;
         final factions = json['Factions'];
         if (factions is List && factions.isNotEmpty) {
           for (final f in factions) {
             if (f is! Map) continue;
             final faction = _faction(f, 'Faction');
-            final amount = _int(f['Amount']);
+            final amount = broker ? null : _int(f['Amount']);
             if (faction == null || faction.isEmpty) continue;
             _subtract(target, faction, amount);
           }
@@ -246,7 +348,7 @@ class CrimeTracker {
           // Redeemed without saying whose: everything of the kind.
           target.clear();
         } else {
-          _subtract(target, faction, _int(json['Amount']));
+          _subtract(target, faction, broker ? null : _int(json['Amount']));
         }
         return true;
       case 'Died':

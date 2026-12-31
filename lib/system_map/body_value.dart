@@ -65,6 +65,9 @@ int? estimateScanValue(
   return (b.kind == BodyKind.planet ? math.max(500.0, value) : value).round();
 }
 
+/// What mapping is worth more if the target number of probes was kept.
+const double efficientMapping = 1.25;
+
 /// The credits mapping [b] adds on top of the scan. [efficient] if the target
 /// number of probes was kept, [firstMapped] if nobody mapped the body before.
 /// Only planets can be mapped.
@@ -77,7 +80,7 @@ int? estimateMappingValue(
   final base = _base(b);
   if (base == null) return null;
   var mapped = base * (firstMapped ? 3.699622554 : 3.3333333333);
-  if (efficient) mapped *= 1.25;
+  if (efficient) mapped *= efficientMapping;
   return mapped.round();
 }
 
