@@ -247,7 +247,13 @@ void main() {
         // The game crashes after one more line, then a new session starts -
         // in the other file name format.
         crashed.writeAsStringSync(
-          _line('00:00:02Z', 'Music', ', "MusicTrack":"Exploration"'),
+          _line('00:00:02Z', 'Music', ', "MusicTrack":"Exploration"') +
+              // Valid JSON, but the writer never completed this record.
+              _line(
+                '00:00:03Z',
+                'MissionAccepted',
+                ', "MissionID":42',
+              ).trimRight(),
           mode: FileMode.append,
         );
         final restarted =

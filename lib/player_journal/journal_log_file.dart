@@ -161,13 +161,5 @@ StreamTransformer<List<int>, (String, int)> journalLines([final int from = 0]) {
       }
       if (start < block.length) partial.add(block.sublist(start));
     },
-    handleDone: (final sink) {
-      for (final line in LineSplitter.split(
-        decoder.convert(partial.takeBytes()),
-      )) {
-        sink.add((line, end));
-      }
-      sink.close();
-    },
   );
 }

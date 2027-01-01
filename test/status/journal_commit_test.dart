@@ -878,7 +878,7 @@ void main() {
   });
 
   test('lines tell where they end', () async {
-    final bytes = utf8.encode('{"a":"é"}\r\n\n{"b":"ü"}\n{"c"');
+    final bytes = utf8.encode('{"a":"é"}\r\n\n{"b":"ü"}\n{"c":42}');
     for (final size in [1, 3, 100]) {
       final lines = await Stream<List<int>>.fromIterable([
         for (var i = 0; i < bytes.length; i += size)
@@ -887,7 +887,6 @@ void main() {
       expect(lines.where((l) => l.$1.isNotEmpty), [
         ('{"a":"é"}', 112),
         ('{"b":"ü"}', 124),
-        ('{"c"', 124),
       ], reason: 'blocks of $size');
     }
   });
