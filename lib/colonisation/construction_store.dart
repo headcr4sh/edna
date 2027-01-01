@@ -114,7 +114,8 @@ abstract final class ConstructionStore {
   static Future<void> create(DatabaseExecutor db) async {
     await db.execute('''CREATE TABLE IF NOT EXISTS colony(
     system_address INTEGER PRIMARY KEY,
-    commander_id TEXT NOT NULL REFERENCES commander(fid))''');
+    commander_id TEXT NOT NULL REFERENCES commander(fid),
+    claimed_at INTEGER)''');
     await StateTableStore.create(db, table);
     await db.execute('''CREATE TABLE IF NOT EXISTS station_details(
       market_id INTEGER PRIMARY KEY, system_address INTEGER NOT NULL,
@@ -172,19 +173,39 @@ abstract final class ConstructionStore {
     await batch.commit(noResult: true);
   }
 
+  /// [at] is when the journal told, or the player said so, if known. Read
+  /// again, an older word of the journal leaves a later one as it is.
   static void setClaim(
     JournalWriter txn,
     String commander,
     ColonyClaimChange change,
+    DateTime? at,
   ) {
     txn.execute(
       change.claimed
-          ? 'INSERT INTO colony(system_address, commander_id) VALUES (?, ?) '
-                'ON CONFLICT(system_address) DO UPDATE SET commander_id=excluded.commander_id'
+          ? 'INSERT INTO colony(system_address, commander_id, claimed_at) '
+                'VALUES (?, ?, ?) ON CONFLICT(system_address) DO UPDATE SET '
+                'claimed_at = CASE '
+                'WHEN colony.commander_id = excluded.commander_id '
+                'THEN max(coalesce(colony.claimed_at, 0), excluded.claimed_at) '
+                'ELSE excluded.claimed_at END, '
+                'commander_id = excluded.commander_id'
           : 'DELETE FROM colony WHERE system_address=? AND commander_id=?',
-      [change.address, commander],
+      [
+        change.address,
+        commander,
+        if (change.claimed) at?.millisecondsSinceEpoch,
+      ],
     );
   }
+
+  /// The commander began a new career at [career]: the systems claimed before
+  /// are not theirs. One whose time nobody knows stays.
+  static void startOver(JournalWriter txn, String commander, DateTime career) =>
+      txn.execute('DELETE FROM colony WHERE commander_id=? AND claimed_at<?', [
+        commander,
+        career.millisecondsSinceEpoch,
+      ]);
 
   /// The construction sites and claims of each commander, or only of [fid].
   static Future<Map<String, ColonisationTracker>> load(

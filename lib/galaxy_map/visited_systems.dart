@@ -743,8 +743,8 @@ class VisitedSystems {
                 [fid, name],
               );
             }
-            for (final (fid, change) in read.claims) {
-              ConstructionStore.setClaim(txn, fid, change);
+            for (final (fid, change, at) in read.claims) {
+              ConstructionStore.setClaim(txn, fid, change, at);
             }
             final changedCells = await _storeSystems(
               txn,
@@ -786,6 +786,7 @@ class VisitedSystems {
             }
             for (final MapEntry(key: fid, value: at) in read.careers.entries) {
               StatusStore.startOver(txn.execute, fid, at);
+              ConstructionStore.startOver(txn, fid, at);
             }
             for (final fid in read.carriers) {
               FleetCarrierStore.write(txn, fid, carriers[fid]!);
@@ -818,7 +819,7 @@ class VisitedSystems {
               ],
             );
             final results = await txn.flush();
-            for (final (fid, change) in read.claims) {
+            for (final (fid, change, _) in read.claims) {
               if (change.claimed) {
                 await PlanStore.seedClaim(txn, fid, change.address);
               }
@@ -977,7 +978,7 @@ class VisitedSystems {
         await db.transaction((transaction) async {
           final txn = JournalWriter.live(transaction);
           await _addCommander(transaction, fid);
-          ConstructionStore.setClaim(txn, fid, claim);
+          ConstructionStore.setClaim(txn, fid, claim, DateTime.now());
           if (claim.claimed) {
             await PlanStore.seedClaim(txn, fid, claim.address);
           }
@@ -1997,6 +1998,7 @@ class VisitedSystems {
                 ('commander_payment', 'station TEXT'),
                 ('visit', 'transport TEXT'),
                 ('visit', 'carrier TEXT'),
+                ('colony', 'claimed_at INTEGER'),
               ]) {
                 await StateTableStore.addColumn(db, table, column);
               }
@@ -2437,7 +2439,7 @@ Future<
     Set<String> carriers,
     Set<String> colonies,
     Map<String, DateTime> careers,
-    List<(String, ColonyClaimChange)> claims,
+    List<(String, ColonyClaimChange, DateTime?)> claims,
     int end,
     String? fid,
     int? scanAddress,
@@ -2486,7 +2488,7 @@ _readJournal(
   final carrierUpdates = <String>{};
   final colonyUpdates = <String>{};
   final careers = <String, DateTime>{};
-  final claims = <(String, ColonyClaimChange)>[];
+  final claims = <(String, ColonyClaimChange, DateTime?)>[];
   final friends = <Map<String, dynamic>>[];
   // Whether there was something to keep, and more than about the commander.
   var any = false;
@@ -2542,16 +2544,18 @@ _readJournal(
         }
         final commander = fid;
         if (event == 'NewCommander' && commander != null) {
+          // The first log of every commander begins like this, too: only
+          // what is older goes.
           if (DateTime.tryParse('${json['timestamp']}') case final at?) {
             careers[commander] = at;
-          }
-          if (carriers?[commander] case final carrier?) {
-            carrier.startOver();
-            carrierUpdates.add(commander);
-          }
-          if (colonies?[commander] case final sites?) {
-            sites.clear();
-            colonyUpdates.add(commander);
+            if (carriers?[commander] case final carrier?) {
+              carrier.startOver();
+              carrierUpdates.add(commander);
+            }
+            if (colonies?[commander] case final sites?) {
+              sites.startOver(at);
+              colonyUpdates.add(commander);
+            }
           }
         }
         if (commander != null && PlayerState.events.contains(event)) {
@@ -2579,7 +2583,11 @@ _readJournal(
           final parent = event == 'Docked' ? stations.siteParent : null;
           if (tracker.applyJournal(
             parent == null ? json : {...json, 'siteParent': parent},
-            onClaim: (change) => claims.add((commander, change)),
+            onClaim: (change) => claims.add((
+              commander,
+              change,
+              DateTime.tryParse('${json['timestamp']}'),
+            )),
           )) {
             colonyUpdates.add(commander);
           }

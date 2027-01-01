@@ -67,6 +67,12 @@ class FactionWatch {
     _changes = [];
   }
 
+  /// A new career began at [career]: the visits before were not its own.
+  void startOver(final DateTime career) {
+    _visits.removeWhere((_, visit) => visit.at.isBefore(career));
+    _changes = [];
+  }
+
   /// What changed since this was asked last, the latest visits.
   List<FactionChange> takeChanges() {
     final changes = _changes;

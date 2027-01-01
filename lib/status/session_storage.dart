@@ -176,8 +176,9 @@ class SessionStorage with ChangeNotifier implements SessionHost {
     }
   }
 
-  /// Another commander is in the game, or a new career of the same player: where the one before was and what they
-  /// did there is not theirs. Unknown until their first `Location`.
+  /// Another commander is in the game, or a new career of the same player:
+  /// where the one before was and what they did there is not theirs. Unknown
+  /// until their first `Location`.
   void _leavePlayer() {
     _hyperspace.clear();
     tracker.clear();

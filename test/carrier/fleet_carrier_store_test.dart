@@ -7,6 +7,7 @@ import 'package:edna/carrier/fleet_carrier_snapshot.dart';
 import 'package:edna/frontier/capi_model.dart';
 import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqlite3/sqlite3.dart' show sqlite3;
 
 void main() {
   test(
@@ -468,6 +469,20 @@ void main() {
       await checkPurchase();
       await store.readJournalsAgain(directory, onBytes: (_) {});
       await checkPurchase();
+      // The orders of a change go with it.
+      final rows = sqlite3.open('${directory.path}/galaxy.db');
+      addTearDown(rows.close);
+      expect(
+        rows.select(
+          'SELECT 1 FROM fleet_carrier_order_item WHERE order_id NOT IN '
+          '(SELECT id FROM fleet_carrier_order) UNION ALL '
+          'SELECT 1 FROM fleet_carrier_observation_item i WHERE NOT EXISTS '
+          '(SELECT 1 FROM fleet_carrier_observation o WHERE o.market = i.market '
+          'AND o.at = i.at AND o.board = i.board)',
+        ),
+        isEmpty,
+      );
+      expect(rows.select('SELECT 1 FROM fleet_carrier_order_item'), isNotEmpty);
     },
   );
 

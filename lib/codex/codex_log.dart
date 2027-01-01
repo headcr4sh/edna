@@ -234,6 +234,13 @@ class CodexTracker {
     _finds.clear();
   }
 
+  /// A new career began at [career]: what was logged and sold before is not
+  /// in its codex.
+  void startOver(final DateTime career) {
+    _logged.removeWhere((_, entry) => entry.last.isBefore(career));
+    _sold.removeWhere((_, sale) => sale.at.isBefore(career));
+  }
+
   /// The statements for the `CodexFindStore` since the last call, whose first
   /// value - the commander - is left out. Running one twice changes nothing.
   List<(String, List<Object?>)> takeFinds() {

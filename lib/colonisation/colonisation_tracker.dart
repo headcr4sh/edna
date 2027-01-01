@@ -594,6 +594,31 @@ class ColonisationTracker {
     _docks.clear();
   }
 
+  /// A new career began at [career]: the claim and the sites of the one
+  /// before are not its own. What is not older stays, with what the player
+  /// set: the first log of every commander begins like this.
+  void startOver(final DateTime career) {
+    bool stays(final DateTime at) => !at.isBefore(career);
+    _state = ColonisationState(
+      claim: switch (_state.claim) {
+        final claim? when stays(claim.at) => claim,
+        _ => null,
+      },
+      depots: [
+        for (final site in _state.depots)
+          if (stays(site.updated)) site,
+      ],
+      removed: {
+        for (final MapEntry(:key, :value) in _state.removed.entries)
+          if (stays(value)) key: value,
+      },
+    );
+    if (_claimEndedAt case final ended? when !stays(ended)) {
+      _claimEndedAt = null;
+    }
+    _journalClaim = null;
+  }
+
   /// Returns true if an older snapshot had a claim that is now complete.
   bool restore(Object? json) {
     clear();

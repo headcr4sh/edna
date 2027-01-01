@@ -28,6 +28,27 @@ String _login([final String fid = 'F1']) =>
     _line('Commander', {'FID': fid, 'Name': 'Jameson'}) +
     _line('LoadGame', {'FID': fid, 'Commander': 'Jameson', 'Credits': 10});
 
+/// A system claimed, and a construction site in it.
+final _site =
+    _line('ColonisationSystemClaim', {
+      'StarSystem': 'Kuang',
+      'SystemAddress': 42,
+    }) +
+    _line('Docked', {
+      'StarSystem': 'Kuang',
+      'SystemAddress': 42,
+      'MarketID': 7,
+      'StationName': 'Orbital Construction Site: Relay One',
+      'StationType': 'SpaceConstructionDepot',
+    }) +
+    _line('ColonisationConstructionDepot', {
+      'MarketID': 7,
+      'ConstructionProgress': 0.5,
+      'ResourcesRequired': [
+        {'Name': r'$steel_name;', 'RequiredAmount': 10, 'ProvidedAmount': 1},
+      ],
+    });
+
 final _missions = _line('Missions', {
   'Active': <Object?>[],
   'Failed': <Object?>[],
@@ -373,10 +394,14 @@ void main() {
           }) +
           _line('CodexEntry', {'EntryID': 7, 'Name': 'x', 'SystemAddress': 1}) +
           _mission(7) +
+          _site +
           _line('Shutdown'),
     );
     await store.importJournals(journal);
     await store.saveStatus('F1', status(10));
+    final before = (await store.colonisation('F1'))!;
+    expect(before.ownedSystems, {'42'});
+    expect(before.depots.single.marketId, 7);
     await store.close();
     Map<String, List<Object?>> rows() => committed(
       (db) => {
@@ -435,14 +460,93 @@ void main() {
       'game_session': [10, 1000],
     };
     expect(rows(), after);
+    final reset = (await store.colonisation('F1'))!;
+    expect(reset.ownedSystems, isEmpty);
+    expect(reset.depots, isEmpty);
+    expect(reset.claim, isNull);
+    expect(await store.fleetCarrier('F1'), isNull);
 
-    // The same from all journals at once; the status is of the new one.
+    // The same from all journals at once; the status and a system marked by
+    // hand are of the new one.
     await store.saveStatus('F1', status(11));
+    await store.colonisation('F1', claim: (address: 44, claimed: true));
     await store.readJournalsAgain(journal, onBytes: (_) {});
     expect(rows(), {
       ...after,
       'commander_status': [11],
     });
+    final again = (await store.colonisation('F1'))!;
+    expect(again.ownedSystems, {'44'});
+    expect(again.depots, isEmpty);
+    expect(again.claim, isNull);
+  });
+
+  test('the first log of a career read again keeps what is kept', () async {
+    String at(final int hour, final String lines) =>
+        lines.replaceAll('T10:00:', 'T$hour:00:');
+    // Every complete set of journals begins like this.
+    log(10).writeAsStringSync(
+      _line('NewCommander', {'FID': 'F1', 'Name': 'Jameson', 'Package': 'x'}) +
+          _login(),
+    );
+    final later = log(11)
+      ..writeAsStringSync(
+        at(
+          11,
+          _login() +
+              _line('CodexEntry', {
+                'EntryID': 7,
+                'Name': 'x',
+                'SystemAddress': 1,
+              }) +
+              _line('Location', {
+                'StarSystem': 'Kuang',
+                'SystemAddress': 42,
+                'StarPos': [1, 2, 3],
+                'Factions': [
+                  {
+                    'Name': 'Kuang Free',
+                    'Influence': 0.5,
+                    'FactionState': 'Boom',
+                    'ActiveStates': [
+                      {'State': 'Boom'},
+                    ],
+                  },
+                ],
+              }) +
+              _site,
+        ),
+      );
+    await store.importJournals(journal);
+    await store.colonisation('F1', edit: (t) => t.setEnabled(7, false));
+    await store.colonisation('F1', claim: (address: 43, claimed: true));
+    Future<List<Object?>> kept() async {
+      final state = (await store.colonisation('F1'))!;
+      return [
+        state.ownedSystems,
+        [for (final site in state.depots) '${site.marketId} ${site.enabled}'],
+        committed(
+          (db) => [
+            for (final table in const [
+              'commander_codex',
+              'commander_faction_visit',
+            ])
+              db.select('SELECT count(*) FROM $table').single.values.single,
+          ],
+        ),
+      ];
+    }
+
+    final before = await kept();
+    expect(before, [
+      {'42', '43'},
+      ['7 false'],
+      [1, 1],
+    ]);
+    // What the journals no longer tell stays, and so does what was set by hand.
+    later.deleteSync();
+    await store.readJournalsAgain(journal, onBytes: (_) {});
+    expect(await kept(), before);
   });
 
   test('lines tell where they end', () async {
