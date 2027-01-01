@@ -118,6 +118,18 @@ void main() {
     expect(t.state.crew[5]!.name, 'Ada Byron');
     expect(t.state.crew[5]!.combatRank, 4);
     expect(t.state.crew[5]!.active, isFalse);
+    final known = t.state;
+    expect(
+      t.apply(
+        _ev('NpcCrewPaidWage', {
+          'NpcCrewName': 'Ada Byron',
+          'NpcCrewId': 5,
+          'Amount': 100,
+        }),
+      ),
+      isFalse,
+    );
+    expect(t.state, same(known));
     t.apply(_ev('CrewFire', {'Name': 'Ada Byron', 'CrewID': 5}));
     expect(t.state.isEmpty, isTrue);
   });

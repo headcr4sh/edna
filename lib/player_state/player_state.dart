@@ -274,10 +274,21 @@ class PlayerState {
     ),
   };
 
+  static final _listeners = _indexEvents();
+
   /// The events any part makes something of.
-  static final Set<String> events = {
-    for (final part in PlayerState().parts.values) ...part.events,
-  };
+  static final Set<String> events = _listeners.keys.toSet();
+
+  static Map<String, List<PlayerPart>> _indexEvents() {
+    final result = <String, List<PlayerPart>>{};
+    for (final MapEntry(key: name, value: part)
+        in PlayerState().parts.entries) {
+      for (final event in part.events) {
+        (result[event] ??= []).add(name);
+      }
+    }
+    return result;
+  }
 
   /// All tables, in the order of the parts.
   static final List<StateTable> tables = [
@@ -308,16 +319,16 @@ class PlayerState {
     final Map<String, dynamic>? file,
   ]) {
     final event = json['event'];
-    if (!events.contains(event)) return const {};
+    final listeners = _listeners[event];
+    if (listeners == null) return const {};
     if (DateTime.tryParse('${json['timestamp']}')?.toUtc() case final at?) {
       first ??= at;
       last = at;
     }
     final changed = <PlayerPart>{};
-    for (final MapEntry(key: name, value: part) in parts.entries) {
-      if (!part.events.contains(event)) continue;
+    for (final name in listeners) {
       _pending.add(name);
-      if (part.apply(json, file)) changed.add(name);
+      if (parts[name]!.apply(json, file)) changed.add(name);
     }
     if (last case final at?) earnings.reached(at);
     return changed;
@@ -386,18 +397,47 @@ class PlayerState {
     if (_pending.isEmpty) return null;
     final names = Set.of(_pending);
     _pending.clear();
-    final next = {for (final name in names) name: _encode(parts[name]!)};
+    // Visits can include thousands of faction rows. Only rebuild the
+    // systems touched since the last checkpoint, including evicted ones.
+    final updated = names.contains(PlayerPart.factions)
+        ? factions.takeUpdatedSystems()
+        : const <int>{};
+    final next = {
+      for (final name in names)
+        if (name != PlayerPart.factions)
+          name: _encode(parts[name]!)
+        else if (updated.isNotEmpty)
+          name: _encode(parts[name]!, factions.toJson(systems: updated)),
+    };
     final changes = StateChanges._(
       onSaved: () {
+        final visits = next.remove(PlayerPart.factions);
+        if (visits != null) {
+          final saved = _saved[PlayerPart.factions] ??= {};
+          for (final table in visits.keys) {
+            (saved[table] ??= {})
+              ..removeWhere((_, row) => updated.contains(row.first))
+              ..addAll(visits[table]!);
+          }
+        }
         _saved.addAll(next);
         _history.clear();
       },
-      onFailed: () => _pending.addAll(names),
+      onFailed: () {
+        _pending.addAll(names);
+        factions.retrySystems(updated);
+      },
     );
     for (final MapEntry(key: name, value: rows) in next.entries) {
       for (final table in parts[name]!.tables) {
         for (final (t, keys) in table.withKeys()) {
-          changes._compare(t, keys, _saved[name]?[t.name], rows[t.name]!);
+          changes._compare(
+            t,
+            keys,
+            _saved[name]?[t.name] ?? const {},
+            rows[t.name]!,
+            name == PlayerPart.factions ? updated : null,
+          );
         }
       }
     }
@@ -409,8 +449,8 @@ class PlayerState {
     return changes;
   }
 
-  static StateRows _encode(final StatePart part) {
-    final json = part.toJson();
+  static StateRows _encode(final StatePart part, [Object? subset]) {
+    final json = subset ?? part.toJson();
     final rows = <String, Map<String, List<Object?>>>{
       for (final table in part.tables)
         for (final (t, _) in table.withKeys()) t.name: {},
@@ -459,10 +499,12 @@ final class StateChanges {
   void _compare(
     final StateTable table,
     final List<String> keys,
-    final Map<String, List<Object?>>? before,
+    final Map<String, List<Object?>> before,
     final Map<String, List<Object?>> after,
+    final Set<int>? updated,
   ) {
-    for (final MapEntry(:key, value: row) in {...?before}.entries) {
+    for (final MapEntry(:key, value: row) in before.entries) {
+      if (updated != null && !updated.contains(row.first)) continue;
       if (after.containsKey(key)) continue;
       statements.add((
         'DELETE FROM ${table.name} WHERE commander_id = ?'
@@ -475,7 +517,7 @@ final class StateChanges {
         'INSERT OR REPLACE INTO ${table.name} (commander_id, '
         '${names.join(', ')}) VALUES (?${', ?' * names.length})';
     for (final MapEntry(:key, value: row) in after.entries) {
-      if (!_same(before?[key], row)) statements.add((insert, row));
+      if (!_same(before[key], row)) statements.add((insert, row));
     }
   }
 

@@ -3,7 +3,7 @@ import 'package:edna/player_state/state_table.dart';
 import 'package:edna/ship/ship_hull.dart' show hullCapacity;
 import 'package:edna/ship/ship_model.dart';
 import 'package:edna/ship/shipyard_links.dart'
-    show craftedEffect, encodeShipBuild, engineerShipBuild;
+    show craftedEffect, deferShipBuild, engineerShipBuild;
 
 typedef _Fitted = ({ShipLoadout ship, double? hullCapacity, String? at});
 
@@ -260,7 +260,7 @@ class ShipTracker {
             if (json['Modules'] is List)
               for (final m in json['Modules'] as List) ?_module(m),
           ],
-          buildCode: encodeShipBuild(json),
+          createBuildCode: deferShipBuild(json),
         );
       case 'LoadGame':
         final type = _string(json['Ship']);

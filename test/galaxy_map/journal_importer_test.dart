@@ -191,6 +191,47 @@ void main() {
   }
 
   test(
+    'repeated locker snapshots still replace transfers and advance time',
+    () async {
+      String locker(String at) =>
+          '{ "timestamp":"2026-12-01T$at", "event":"ShipLocker", '
+          '"Items":[{"Name":"sample","Count":8,"Name_Localised":"Échantillon"}] }\r\n';
+      final file = log(first)
+        ..writeAsStringSync(
+          [
+            _commander('10:00:00Z'),
+            locker('10:00:01Z'),
+            _line(
+              '10:00:02Z',
+              'TransferMicroResources',
+              ',"Transfers":[{"Name":"sample","Count":3,"Category":"Item","Direction":"ToBackpack"}]',
+            ),
+            locker('10:00:03Z'),
+            '{ "timestamp":"2026-12-01T10:00:04Z", "event":"Music", "MusicTrack":"Menu" }\n',
+          ].join(),
+        );
+      await visited.importJournals(journal);
+      final db = await raw();
+      try {
+        final item = (await db.query('commander_locker')).single;
+        expect(item['count'], 8);
+        expect(item['localised'], 'Échantillon');
+        expect((await db.query('commander_backpack')).single['count'], 3);
+        expect(
+          (await db.query('player_state')).single['last_at'],
+          DateTime.utc(2026, 12, 1, 10, 0, 3).millisecondsSinceEpoch,
+        );
+        expect(
+          (await db.query('journal_read')).single['offset'],
+          file.lengthSync(),
+        );
+      } finally {
+        await db.close();
+      }
+    },
+  );
+
+  test(
     'v18 keeps its cursor and learns only newly reported carrier names',
     () async {
       String signal(String at, String label) => _line(

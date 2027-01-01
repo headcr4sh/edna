@@ -278,6 +278,12 @@ class EquipmentTracker {
   /// changed.
   bool apply(final Map<String, dynamic> json) {
     if (!events.contains(json['event'])) return false;
+    // A wage payment can identify a pilot we haven't met before, but
+    // changes nothing about a known pilot or any of the equipment.
+    if (json['event'] == 'NpcCrewPaidWage') {
+      final pilot = _int(json['CrewID'] ?? json['NpcCrewId']);
+      if (pilot == null || _state.crew.containsKey(pilot)) return false;
+    }
     final before = _state.toJson().toString();
     final suits = {..._state.suits};
     final weapons = {..._state.weapons};

@@ -2,6 +2,7 @@ import 'package:edna/codex/codex_find_store.dart';
 import 'package:edna/earnings/session_history_store.dart';
 import 'package:edna/player_state/player_state.dart';
 import 'package:edna/player_state/state_table.dart';
+import 'package:edna/powerplay/faction_watch.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'player_journal_lines.dart';
@@ -91,6 +92,56 @@ void main() {
     first.failed();
     expect('${state.changes!.statements}', '${first.statements}');
   });
+
+  test(
+    'faction checkpoints keep untouched systems and retry failed changes',
+    () {
+      final state = PlayerState();
+      final rows = <String, Map<String, List<Object?>>>{};
+      void visit(int address, int second, List<String> names) {
+        state.apply({
+          'event': 'FSDJump',
+          'StarSystem': 'System $address',
+          'SystemAddress': address,
+          'timestamp': DateTime.utc(
+            2026,
+            12,
+            1,
+            10,
+            0,
+            second,
+          ).toIso8601String(),
+          'Factions': [
+            for (final name in names)
+              {'Name': name, 'Influence': 0.3, 'FactionState': 'Boom'},
+          ],
+        });
+      }
+
+      visit(1, 1, ['A', 'B']);
+      visit(2, 2, ['C']);
+      _save(state, rows);
+      visit(1, 3, ['A']);
+      final write = state.changes!;
+      visit(3, 4, ['D']);
+      write.failed();
+      _save(state, rows);
+      expect(rows['commander_faction_visit'], hasLength(3));
+      expect(rows['commander_faction_state'], hasLength(3));
+      final restored = PlayerState()..restore(rows);
+      expect(restored.factions.toJson(), state.factions.toJson());
+
+      // System 2 is now the oldest. Evict both its visit and its factions.
+      for (var id = 4; id <= FactionWatch.keep + 1; id++) {
+        visit(id, id + 1, ['E']);
+      }
+      _save(state, rows);
+      expect(rows['commander_faction_visit'], hasLength(FactionWatch.keep));
+      expect(rows['commander_faction_state'], hasLength(FactionWatch.keep));
+      expect(rows['commander_faction_visit'], isNot(contains('2')));
+      expect(rows['commander_faction_state'], isNot(contains('2,0')));
+    },
+  );
 
   test('tables nest, and tell lists, maps and flags', () {
     const table = StateTable(

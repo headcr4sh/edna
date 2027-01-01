@@ -167,7 +167,8 @@ class ShipLoadout {
     this.fuelReserve,
     this.cargoCapacity,
     this.modules = const [],
-    this.buildCode,
+    this._buildCode,
+    this._createBuildCode,
     this.fsdHealthStale = false,
     this.fsdSuperchargesSinceReport = 0,
   });
@@ -210,7 +211,9 @@ class ShipLoadout {
 
   /// The last `Loadout` of the ship as EDSY and Coriolis read it, see
   /// `Shipyard`; `null` until the game wrote one for this ship.
-  final String? buildCode;
+  String? get buildCode => _buildCode ?? _createBuildCode?.call();
+  final String? _buildCode;
+  final String Function()? _createBuildCode;
 
   ShipLoadout copyWith({
     final String? ship,
@@ -243,7 +246,10 @@ class ShipLoadout {
     fuelReserve: fuelReserve,
     cargoCapacity: clearModules ? null : cargoCapacity,
     modules: clearModules ? const [] : (modules ?? this.modules),
-    buildCode: clearModules ? null : buildCode ?? this.buildCode,
+    buildCode: clearModules ? null : buildCode ?? _buildCode,
+    createBuildCode: clearModules || buildCode != null
+        ? null
+        : _createBuildCode,
     fsdHealthStale: !clearModules && (fsdHealthStale ?? this.fsdHealthStale),
     fsdSuperchargesSinceReport: clearModules
         ? 0

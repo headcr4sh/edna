@@ -47,6 +47,22 @@ void main() {
       expect(s.backpack, isEmpty);
     });
 
+    test('only a change of category, name or count changes the inventory', () {
+      final t = LockerTracker();
+      bool replace(String category, String name, int count) => t.apply(
+        ev('ShipLocker', {
+          category: [
+            {'Name': name, 'Count': count},
+          ],
+        }),
+      );
+      expect(replace('Items', 'sample', 2), isTrue);
+      expect(replace('Items', 'Sample', 2), isFalse);
+      expect(replace('Items', 'sample', 1), isTrue);
+      expect(replace('Data', 'sample', 1), isTrue);
+      expect(replace('Data', 'other', 1), isTrue);
+    });
+
     test('Backpack and BackpackChange sequences', () {
       final t = started();
       expect(

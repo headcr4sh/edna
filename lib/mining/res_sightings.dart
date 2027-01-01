@@ -135,7 +135,7 @@ class ResSightingTracker {
   /// Takes the journal event [json] into account; returns the sightings it
   /// added or changed.
   List<ResSighting> apply(final Map<String, dynamic> json) {
-    final at = DateTime.tryParse('${json['timestamp']}')?.toUtc();
+    late final at = DateTime.tryParse('${json['timestamp']}')?.toUtc();
     switch (json['event']) {
       case 'FSDJump' || 'CarrierJump' || 'Location':
         final system = JumpLog.systemOf(json);

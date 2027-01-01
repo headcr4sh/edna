@@ -2,7 +2,7 @@ import 'package:edna/data/edna_database_native.dart' show EdnaDatabaseNative;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' show Transaction;
 import 'package:sqlite3/sqlite3.dart' show Database, PreparedStatement;
 
-/// Writes within one file transaction. Live updates batch calls to the
+/// Writes within a journal transaction. Live updates batch calls to the
 /// database worker. Startup already runs in a worker and can write directly.
 abstract interface class JournalWriter {
   factory JournalWriter.live(Transaction transaction) = _LiveWriter;
@@ -64,7 +64,7 @@ final class StartupJournalWriter implements JournalWriter {
       _db.execute('PRAGMA cache_size = -262144');
       _db.execute('PRAGMA foreign_keys = ON');
       if (_db.select('PRAGMA journal_mode').single.values.single == 'wal') {
-        // Keep a commit per file but checkpoint less often during bulk replay
+        // Checkpoint the WAL less often during bulk replay
         // (about 64 MiB with 4 KiB pages). Both settings are connection-local.
         _db.execute('PRAGMA synchronous = NORMAL');
         _db.execute('PRAGMA wal_autocheckpoint = 16384');
@@ -83,11 +83,16 @@ final class StartupJournalWriter implements JournalWriter {
   PreparedStatement _statement(String sql) =>
       _statements[sql] ??= _db.prepare(sql, persistent: true);
 
-  Future<T> transaction<T>(Future<T> Function(JournalWriter) write) async {
-    _db.execute('BEGIN IMMEDIATE');
+  /// Keep the transaction open between files until a complete checkpoint.
+  /// If reading the next file fails, [close] discards that partial batch.
+  Future<T> transaction<T>(
+    Future<T> Function(JournalWriter) write, {
+    bool commit = true,
+  }) async {
+    if (_db.autocommit) _db.execute('BEGIN IMMEDIATE');
     try {
       final result = await write(this);
-      _db.execute('COMMIT');
+      if (commit) _db.execute('COMMIT');
       return result;
     } catch (_) {
       if (!_db.autocommit) _db.execute('ROLLBACK');
@@ -125,6 +130,7 @@ final class StartupJournalWriter implements JournalWriter {
   }
 
   void close() {
+    if (!_db.autocommit) _db.execute('ROLLBACK');
     for (final statement in _statements.values) {
       statement.close();
     }

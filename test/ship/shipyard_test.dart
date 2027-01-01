@@ -38,6 +38,20 @@ void main() {
     expect(back, _loadout);
   });
 
+  test('a deferred build keeps the original modules through a ship swap', () {
+    final snapshot = jsonDecode(jsonEncode(_loadout)) as Map<String, dynamic>;
+    final tracker = ShipTracker()..apply(snapshot);
+    (snapshot['Modules'] as List<Object?>).clear();
+    tracker.apply({'event': 'SetUserShipName', 'UserShipName': 'Renamed'});
+    tracker.apply({..._loadout, 'ShipID': 8, 'ShipName': 'Other'});
+    final restored = ShipTracker()..restore(tracker.toJson());
+    final first = restored.loadoutOf(7)!.ship;
+    expect(first.name, 'Renamed');
+    expect(first.buildCode, encodeShipBuild(_loadout));
+    expect(first.copyWith(clearModules: true).buildCode, isNull);
+    expect(restored.ship!.buildCode, isNot(first.buildCode));
+  });
+
   test('links go to the shipyards and nowhere else', () {
     const code = 'H4sIAAAA_-x%3D';
     expect(

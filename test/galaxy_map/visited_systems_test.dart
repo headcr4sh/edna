@@ -697,6 +697,51 @@ void main() {
     expect(await actual.rawQuery('PRAGMA foreign_key_check'), isEmpty);
   });
 
+  test('startup retries a failed batch with all its commanders', () async {
+    final original = visitedSystemsFile;
+    addTearDown(() => visitedSystemsFile = original);
+    visitedSystemsFile = () => visited.databaseFile;
+    await visited.all();
+    await visited.close();
+
+    String fileName(int i) =>
+        "Journal.2026-12-01T1000${i.toString().padLeft(2, '0')}.01.log";
+    for (var i = 0; i < 52; i++) {
+      final time = "10:00:${i.toString().padLeft(2, '0')}Z";
+      log(fileName(i)).writeAsStringSync(
+        _commander(time, i == 50 ? 'F2' : 'F1') +
+            _jump(time, 'System $i', i.toDouble()),
+      );
+    }
+    final db = await databaseFactoryFfi.openDatabase(
+      visited.databaseFile.path,
+      options: OpenDatabaseOptions(singleInstance: false),
+    );
+    addTearDown(db.close);
+    await db.execute(
+      "CREATE TRIGGER fail_last BEFORE INSERT ON journal_read "
+      "WHEN NEW.file = '${fileName(51)}' BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+    );
+    Future<int> run() =>
+        VisitedSystems.importAtStartup(journal, onBytes: (_) {});
+    expect(await run(), 50);
+    expect((await db.query('journal_read')).single['file'], fileName(49));
+    expect(await db.query('visit'), hasLength(50));
+    expect((await db.query('player_state')).single['commander_id'], 'F1');
+
+    await db.execute('DROP TRIGGER fail_last');
+    expect(await run(), 2);
+    expect(await db.query('visit'), hasLength(52));
+    expect((await db.query('journal_read')).single['file'], fileName(51));
+    final states = await db.query('player_state', orderBy: 'commander_id');
+    expect(states.map((row) => row['commander_id']), ['F1', 'F2']);
+    expect(
+      states.last['last_at'],
+      DateTime.utc(2026, 12, 1, 10, 0, 50).millisecondsSinceEpoch,
+    );
+    expect(await run(), 0);
+  });
+
   test(
     'a failed startup cursor write rolls back the tail and retries from the saved offset',
     () async {

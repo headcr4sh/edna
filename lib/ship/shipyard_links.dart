@@ -29,8 +29,23 @@ enum Shipyard {
 /// The `Loadout` event [json] as the shipyards read it: gzipped JSON,
 /// base64url, padding written `%3D`. Done where the journal is read; clients
 /// get the code with the ship, so that browsers need no gzip of their own.
-String encodeShipBuild(final Map<String, dynamic> json) => base64Url
-    .encode(GZipCodec().encode(utf8.encode(jsonEncode(json))))
+String encodeShipBuild(final Map<String, dynamic> json) =>
+    _compress(jsonEncode(json));
+
+/// Keep an immutable snapshot. During replay the next loadout often
+/// supersedes this one before anyone needs its shipyard link.
+String Function() deferShipBuild(final Map<String, dynamic> json) {
+  String? snapshot = jsonEncode(json);
+  String? code;
+  return () {
+    code ??= _compress(snapshot!);
+    snapshot = null;
+    return code!;
+  };
+}
+
+String _compress(String snapshot) => base64Url
+    .encode(GZipCodec().encode(utf8.encode(snapshot)))
     .replaceAll('=', '%3D');
 
 /// The experimental effect an `EngineerCraft` event tells of, if any.

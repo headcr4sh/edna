@@ -1,8 +1,8 @@
-import 'dart:convert' show LineSplitter, Utf8Decoder, jsonDecode, jsonEncode;
+import 'dart:convert' show Utf8Decoder, jsonDecode, jsonEncode;
 import 'dart:io' show Directory, File, FileSystemException;
 import 'dart:isolate' show Isolate, ReceivePort, SendPort;
 import 'dart:math' as math;
-import 'dart:typed_data' show BytesBuilder, Uint32List;
+import 'dart:typed_data' show BytesBuilder, Uint8List, Uint32List;
 
 import 'package:edna/carrier/carrier_orders.dart';
 import 'package:edna/carrier/carrier_tracker.dart' show CarrierTracker;
@@ -542,7 +542,10 @@ class VisitedSystems {
     friendEvents.clear();
     var added = 0;
     StartupJournalWriter? startup;
-    Future<T> writeFile<T>(Future<T> Function(JournalWriter) write) async {
+    Future<T> writeFile<T>(
+      Future<T> Function(JournalWriter) write, {
+      bool commit = true,
+    }) async {
       if (!_startup) {
         return db.transaction((txn) => write(JournalWriter.live(txn)));
       }
@@ -554,7 +557,7 @@ class VisitedSystems {
         _db = null;
         startup = StartupJournalWriter(path);
       }
-      return startup!.transaction(write);
+      return startup!.transaction(write, commit: commit);
     }
 
     var resKept = false;
@@ -685,6 +688,13 @@ class VisitedSystems {
       }
       var processed = 0;
       var fileNumber = 0;
+      // Only the startup worker batches files. Keep each commander's
+      // changes in memory until the same commit as the journal cursor.
+      final pendingPlayers = <String>{};
+      final pendingFriends = <Map<String, dynamic>>[];
+      var pendingVisits = 0;
+      var batchFiles = 0;
+      var batchBytes = 0;
       for (final (index, file) in files.indexed) {
         final atCursor = cursor?.compareTo(file) == 0;
         final from = atCursor ? offset : 0;
@@ -743,15 +753,26 @@ class VisitedSystems {
           readAll = false;
           break;
         }
-        friendEvents.addAll(read.friends);
+        if (_startup) {
+          pendingFriends.addAll(read.friends);
+        } else {
+          friendEvents.addAll(read.friends);
+        }
         if (read.commanders.isNotEmpty) named = true;
         if (read.more) more = true;
         // Music, chat and the like are no reason to write: the position goes on
         // with the next event which is kept.
         final keep = !isActive || read.any || !atCursor;
         if (keep && (!atCursor || read.end != offset)) {
-          // The file is read outside the transaction. Only its changes and
-          // the matching cursor are committed together.
+          batchFiles++;
+          batchBytes += read.end - from;
+          final commit =
+              !_startup ||
+              ends.isEmpty ||
+              index + 1 == files.length ||
+              batchFiles >= 50 ||
+              batchBytes + ends[index + 1] > 32 * 1024 * 1024;
+          pendingPlayers.addAll(read.commanders.keys);
           final states = <StateChanges>[];
           final (count, cells, scans) = await writeFile((txn) async {
             if (resetCarrier) FleetCarrierStore.resetJournal(txn);
@@ -820,33 +841,35 @@ class VisitedSystems {
             for (final fid in read.carriers) {
               FleetCarrierStore.write(txn, fid, carriers[fid]!);
             }
-            for (final fid in read.commanders.keys) {
-              final state = players.commanders[fid];
-              if (state == null) continue;
-              if (PlayerStateStore.write(txn.execute, fid, state)
-                  case final changes?) {
-                states.add(changes);
+            if (commit) {
+              for (final fid in pendingPlayers) {
+                final state = players.commanders[fid];
+                if (state == null) continue;
+                if (PlayerStateStore.write(txn.execute, fid, state)
+                    case final changes?) {
+                  states.add(changes);
+                }
               }
+              txn.execute(
+                'INSERT OR REPLACE INTO journal_read '
+                '(id, file, offset, commander_id, last_system_address, scan_system_address, telepresence, res_drop, station_drop, importer_version, '
+                'full_read_started, full_read_at) '
+                'VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [
+                  file.toString(),
+                  read.end,
+                  read.fid,
+                  lastAddresses[read.fid],
+                  read.scanAddress,
+                  read.telepresence ? 1 : 0,
+                  read.resDrop?.name,
+                  read.stations.pending,
+                  version,
+                  fullReadStarted,
+                  fullReadAt,
+                ],
+              );
             }
-            txn.execute(
-              'INSERT OR REPLACE INTO journal_read '
-              '(id, file, offset, commander_id, last_system_address, scan_system_address, telepresence, res_drop, station_drop, importer_version, '
-              'full_read_started, full_read_at) '
-              'VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-              [
-                file.toString(),
-                read.end,
-                read.fid,
-                lastAddresses[read.fid],
-                read.scanAddress,
-                read.telepresence ? 1 : 0,
-                read.resDrop?.name,
-                read.stations.pending,
-                version,
-                fullReadStarted,
-                fullReadAt,
-              ],
-            );
             final results = await txn.flush();
             for (final (fid, change) in read.claims) {
               if (change.claimed) {
@@ -868,11 +891,19 @@ class VisitedSystems {
             await txn.flush();
             final count = results.fold<int>(0, (sum, count) => sum + count);
             return (count, changedCells, changedScans);
-          });
-          for (final changes in states) {
-            changes.saved();
+          }, commit: commit);
+          pendingVisits += count;
+          if (commit) {
+            for (final changes in states) {
+              changes.saved();
+            }
+            players.position = (file.toString(), read.end);
+            added += pendingVisits;
+            friendEvents.addAll(pendingFriends);
+            pendingFriends.clear();
+            pendingPlayers.clear();
+            batchBytes = batchFiles = pendingVisits = 0;
           }
-          players.position = (file.toString(), read.end);
           if (isActive) {
             live!.onRead?.call((path: position!.path, end: read.end));
           }
@@ -883,7 +914,6 @@ class VisitedSystems {
           if (read.deleted.isNotEmpty && count == 0) {
             cellChanges.publishVisits();
           }
-          added += count;
           cellChanges.publish(cells);
           cellChanges.publishScans(scans);
           if (read.res.isNotEmpty) resKept = true;
@@ -897,7 +927,7 @@ class VisitedSystems {
         telepresence = read.telepresence;
         progress?.call((done: index + 1, files: files.length));
         if (pending) {
-          // Only count the last block once the cursor is safely committed.
+          // Progress measures bytes read. The final file ends a transaction.
           report(end - from);
           processed += end - from;
         }
@@ -2365,13 +2395,14 @@ RegExp _eventPattern(final Set<String> names) =>
     RegExp(r'"event"[ \t]*:[ \t]*"(?:' + names.join('|') + r')"');
 
 const _arrivals = {'Location', 'FSDJump', 'CarrierJump'};
-final _stationContextLine = _eventPattern({
+final _stationEvents = {
   ...JournalTelepresence.events,
   ..._arrivals,
   'Commander',
   'StartJump',
   'FSSSignalDiscovered',
-});
+};
+final _stationContextLine = _eventPattern(_stationEvents);
 
 /// The events which tell of Resource Extraction Sites, see
 /// [ResSightingTracker]. Only the RES symbols below need decoding here.
@@ -2395,13 +2426,13 @@ final _moreEvents = {
   'StartJump',
   'FSDTarget',
 };
-final _journalEvents = _eventPattern({
+final _journalEvents = {
   // Most signals are of no interest, see [_journalLine].
   ..._moreEvents.difference(const {'FSSSignalDiscovered'}),
   ...JournalTelepresence.events,
   ...PlayerState.events,
   'Friends',
-});
+};
 
 /// Who the event [json] says is playing.
 String? _commanderOf(final Map<String, dynamic> json) => switch (json) {
@@ -2410,13 +2441,45 @@ String? _commanderOf(final Map<String, dynamic> json) => switch (json) {
     id,
   _ => null,
 };
-final _journalLine = RegExp(
-  '${_journalEvents.pattern}'
-  r'|"SignalType"[ \t]*:[ \t]*"(?:'
+final _signalLine = RegExp(
+  r'"SignalType"[ \t]*:[ \t]*"(?:'
   '${StationObservations.signalTypes.keys.join('|')}|FleetCarrier)"'
   r'|"IsStation"[ \t]*:[ \t]*true'
   r'|"SignalName"[ \t]*:[ \t]*"\$MULTIPLAYER_SCENARIO(?:14|77|78|79)_TITLE;"',
 );
+
+final _journalLine = RegExp(
+  '${_eventPattern(_journalEvents).pattern}|${_signalLine.pattern}',
+);
+
+// The game normally writes a fixed header. Only trust the event name
+// immediately following that timestamp, never a nested event in the payload.
+// Nonstandard spacing, field order and escapes take the general path.
+const _timePrefix = '{ "timestamp":"';
+const _stampLength = 20;
+
+String? _eventName(Uint8List data, int start, int end) {
+  const event = '", "event":"';
+  final stamp = start + _timePrefix.length;
+  final key = stamp + _stampLength;
+  final name = key + event.length;
+  if (name >= end) return null;
+  for (var i = 0; i < _timePrefix.length; i++) {
+    if (data[start + i] != _timePrefix.codeUnitAt(i)) return null;
+  }
+  for (var i = stamp; i < key; i++) {
+    final c = data[i];
+    if (c < 32 || c == 34 || c == 92 || c >= 128) return null;
+  }
+  for (var i = 0; i < event.length; i++) {
+    if (data[key + i] != event.codeUnitAt(i)) return null;
+  }
+  for (var i = name; i < end; i++) {
+    if (data[i] == 34) return String.fromCharCodes(data, name, i);
+    if (data[i] == 92 || data[i] > 127) return null;
+  }
+  return null;
+}
 
 final class _CarrierMarketReads {
   _CarrierMarketReads(this.files, this.observations);
@@ -2617,6 +2680,7 @@ _readJournal(
   // Whether there was something to keep, and more than about the commander.
   var any = false;
   var more = false;
+  final names = stationContextOnly ? _stationEvents : _journalEvents;
   final relevant = stationContextOnly ? _stationContextLine : _journalLine;
   try {
     final last = records != null ? until! : knownEnd ?? await file.length();
@@ -2844,14 +2908,42 @@ _readJournal(
         }
       }
 
-      void readLine(String line) {
+      // Large snapshots often repeat unchanged apart from their timestamp.
+      // Keep at most one per kind per file and still deliver every event.
+      final snapshots =
+          <String, ({String fields, Map<String, dynamic> json})>{};
+      void readLine(String line, String? event) {
+        const start = _timePrefix.length;
+        const end = start + _stampLength;
+        final cache = const {
+          'ShipLocker',
+          'Loadout',
+          'StoredModules',
+          'Materials',
+        }.contains(event);
+        if (cache) {
+          final previous = snapshots[event];
+          if (previous != null &&
+              line.length == end + previous.fields.length &&
+              line.endsWith(previous.fields)) {
+            take({...previous.json, 'timestamp': line.substring(start, end)});
+            return;
+          }
+        }
         final Object? json;
         try {
           json = jsonDecode(line);
         } on FormatException {
           return;
         }
-        if (json is Map<String, dynamic>) take(json);
+        if (json is! Map<String, dynamic>) return;
+        if (cache &&
+            event != null &&
+            (event != 'ShipLocker' || json['Items'] is List) &&
+            json['timestamp'] == line.substring(start, end)) {
+          snapshots[event] = (fields: line.substring(end), json: json);
+        }
+        take(json);
       }
 
       if (records != null) {
@@ -2882,45 +2974,33 @@ _readJournal(
         final split = block.lastIndexOf(0x0a) + 1;
         if (split > 0) {
           partial.add(split == block.length ? block : block.sublist(0, split));
-          // Offsets are bytes, while regexp positions are UTF-16. Only the
-          // one block straddling the old cursor needs an extra conversion.
           final data = partial.takeBytes();
           final through = cutoff - end;
           end += data.length;
-          final text = decoder.convert(data);
-          final oldChars = through <= 0
-              ? 0
-              : through >= data.length
-              ? text.length
-              : decoder.convert(data, 0, through).length;
-          // Search the whole block once. Only allocate strings for matching
-          // records, and never process a line twice for a nested event key.
-          var next = 0;
-          for (final match in relevant.allMatches(text)) {
-            if (match.start < next) continue;
-            final start = text.lastIndexOf('\n', match.start) + 1;
-            final end = text.indexOf('\n', match.end);
-            next = end + 1;
-            historical = next <= oldChars;
-            final line = text.substring(start, end);
-            // JSON accepts the trailing CR of CRLF. Preserve the old splitter
-            // for files that also use a bare CR between two records.
-            final cr = line.indexOf('\r');
-            if (cr >= 0 && cr < line.length - 1) {
-              for (final record in LineSplitter.split(line)) {
-                if (!relevant.hasMatch(record)) continue;
-                readLine(record);
-                if (pendingMarket case final Future<void> read) {
-                  pendingMarket = null;
-                  await read;
-                }
-              }
-            } else {
-              readLine(line);
-              if (pendingMarket case final Future<void> read) {
-                pendingMarket = null;
-                await read;
-              }
+          var start = 0;
+          for (var i = 0; i < data.length; i++) {
+            if (data[i] != 10 && data[i] != 13) continue;
+            final first = start;
+            final stop = i;
+            // Keep the entire CRLF on the same side of the migration cursor.
+            if (data[i] == 13 && data[i + 1] == 10) i++;
+            start = i + 1;
+            if (stop == first) continue;
+            final event = _eventName(data, first, stop);
+            final known = names.contains(event);
+            if (!known && event != null && event != 'FSSSignalDiscovered') {
+              continue;
+            }
+            final line = decoder.convert(data, first, stop);
+            if (!known) {
+              final filter = event == null ? relevant : _signalLine;
+              if (!filter.hasMatch(line)) continue;
+            }
+            historical = start <= through;
+            readLine(line, event);
+            if (pendingMarket case final Future<void> read) {
+              pendingMarket = null;
+              await read;
             }
           }
         }

@@ -254,8 +254,12 @@ class LockerTracker {
   /// locker or the backpack changed. [companion] is the content of the file a
   /// `ShipLocker` or `Backpack` event announces.
   bool apply(final Map<String, dynamic> json, {final Object? companion}) {
-    final before = _signature();
-    switch ('${json['event']}'.toLowerCase()) {
+    final event = '${json['event']}'.toLowerCase();
+    // Stacks are immutable. Compare by key and count, leaving sorting to
+    // the UI and the per-file checkpoint.
+    final beforeLocker = Map.of(_locker);
+    final beforePack = Map.of(_backpack);
+    switch (event) {
       case 'shiplocker':
         _replace(_locker, companion ?? json);
       case 'backpack':
@@ -330,13 +334,17 @@ class LockerTracker {
       case 'sellmicroresources':
         _list(_locker, json['MicroResources'], -1, categoryKey: 'Category');
     }
-    return before != _signature();
+    return _changed(beforeLocker, _locker) || _changed(beforePack, _backpack);
   }
 
-  String _signature() => [
-    ..._sorted(_locker).map((s) => 'l${s.category.index}${s.name}=${s.count}'),
-    ..._sorted(
-      _backpack,
-    ).map((s) => 'b${s.category.index}${s.name}=${s.count}'),
-  ].join(',');
+  static bool _changed(
+    Map<String, LockerStack> before,
+    Map<String, LockerStack> after,
+  ) {
+    if (before.length != after.length) return true;
+    for (final key in before.keys) {
+      if (before[key]!.count != after[key]?.count) return true;
+    }
+    return false;
+  }
 }

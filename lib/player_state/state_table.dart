@@ -154,6 +154,7 @@ final class StateTable {
 
   static Object? _get(final Object? json, final String field) {
     if (field.isEmpty) return json;
+    if (!field.contains('.')) return json is Map ? json[field] : null;
     Object? value = json;
     for (final name in field.split('.')) {
       value = value is Map ? value[name] : null;

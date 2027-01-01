@@ -62,7 +62,19 @@ class FactionWatch {
   final Map<int, _Visit> _visits = {};
   List<FactionChange> _changes = [];
 
+  // A visit changes the stored timestamp even if no faction changed.
+  Set<int> _updated = {};
+
+  Set<int> takeUpdatedSystems() {
+    final systems = _updated;
+    _updated = {};
+    return systems;
+  }
+
+  void retrySystems(Set<int> systems) => _updated.addAll(systems);
+
   void clear() {
+    _updated.addAll(_visits.keys);
     _visits.clear();
     _changes = [];
   }
@@ -74,16 +86,18 @@ class FactionWatch {
     return changes;
   }
 
-  Map<String, Object?> toJson() => {
+  Map<String, Object?> toJson({Set<int>? systems}) => {
     'visits': {
-      for (final MapEntry(:key, value: v) in _visits.entries)
-        '$key': {'at': v.at.toIso8601String(), 'states': v.states},
+      for (final key in systems ?? _visits.keys)
+        if (_visits[key] case final v?)
+          '$key': {'at': v.at.toIso8601String(), 'states': v.states},
     },
   };
 
   void restore(final Object? json) {
     clear();
     merge(json);
+    _updated.clear();
   }
 
   /// Adds the visits of [json], see [toJson], unless there are later ones.
@@ -98,6 +112,7 @@ class FactionWatch {
       if (_visits[address] case final known? when known.at.isAfter(at)) {
         continue;
       }
+      _updated.add(address);
       _visits[address] = (
         at: at,
         states: {
@@ -127,13 +142,14 @@ class FactionWatch {
     final last = _visits[address];
     if (last != null && !at.isAfter(last.at)) return false;
     final now = {for (final f in politics.factions) f.name: _statesOf(f)};
+    _updated.add(address);
     _visits[address] = (at: at, states: now);
     if (_visits.length > keep) {
-      _visits.remove(
-        _visits.entries
-            .reduce((a, b) => a.value.at.isBefore(b.value.at) ? a : b)
-            .key,
-      );
+      final oldest = _visits.entries
+          .reduce((a, b) => a.value.at.isBefore(b.value.at) ? a : b)
+          .key;
+      _visits.remove(oldest);
+      _updated.add(oldest);
     }
     if (last == null) return false;
     final changes = [
