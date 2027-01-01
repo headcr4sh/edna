@@ -8,14 +8,18 @@ abstract final class CommanderKey {
     final DatabaseExecutor db, [
     final String name = 'commander',
   ]) => db.execute(
-    'CREATE TABLE $name (fid TEXT NOT NULL PRIMARY KEY, name TEXT) '
+    'CREATE TABLE $name (fid TEXT NOT NULL PRIMARY KEY, name TEXT, created_at INTEGER) '
     'WITHOUT ROWID',
   );
 
-  /// Puts the Frontier ID in place of the number versions before 30 gave each
-  /// commander, in every table there is. Foreign keys have to be off.
+  /// Upgrade both the pre-30 numeric keys and the earlier FID tables in
+  /// one rebuild. A commander owns all their rows except the shared journal
+  /// cursor. Foreign keys must be off while replacing the tables.
   static Future<void> migrate(final DatabaseExecutor db) async {
-    if (!await StateTableStore.has(db, 'commander', 'id')) return;
+    final numeric = await StateTableStore.has(db, 'commander', 'id');
+    if (!numeric) {
+      await StateTableStore.addColumn(db, 'commander', 'created_at INTEGER');
+    }
     final tables = await db.rawQuery(
       "SELECT name, sql FROM sqlite_master WHERE type = 'table' "
       "AND name IN (SELECT m.name FROM sqlite_master m "
@@ -23,21 +27,29 @@ abstract final class CommanderKey {
     );
     for (final row in tables) {
       final table = row['name']! as String;
+      final sql = row['sql']! as String;
+      final action = table == 'journal_read' ? 'SET NULL' : 'CASCADE';
+      final original = sql.substring(sql.indexOf('('));
+      final definition = original
+          .replaceFirst(
+            'commander_id INTEGER PRIMARY KEY',
+            'commander_id TEXT NOT NULL PRIMARY KEY',
+          )
+          .replaceFirst('commander_id INTEGER', 'commander_id TEXT')
+          .replaceAll(
+            RegExp(
+              r'\bREFERENCES\s+commander\s*\((?:fid|id)\)(?!\s+ON DELETE)',
+              caseSensitive: false,
+            ),
+            'REFERENCES commander(fid) ON DELETE $action',
+          );
+      if (definition == original) continue;
       final indexes = await db.rawQuery(
         "SELECT sql FROM sqlite_master WHERE type = 'index' "
         'AND tbl_name = ? AND sql IS NOT NULL',
         [table],
       );
-      final sql = row['sql']! as String;
-      await db.execute(
-        'CREATE TABLE ${table}__new ${sql.substring(sql.indexOf('('))}'
-            .replaceFirst(
-              'commander_id INTEGER PRIMARY KEY',
-              'commander_id TEXT NOT NULL PRIMARY KEY',
-            )
-            .replaceFirst('commander_id INTEGER', 'commander_id TEXT')
-            .replaceAll(RegExp(r'\bcommander\s*\(id\)'), 'commander(fid)'),
-      );
+      await db.execute('CREATE TABLE ${table}__new $definition');
       final columns = [
         for (final column in await db.rawQuery(
           'SELECT name FROM pragma_table_info(?)',
@@ -47,8 +59,8 @@ abstract final class CommanderKey {
       ];
       // Rows of a number which stands for nobody are left out.
       await db.execute(
-        'INSERT OR IGNORE INTO ${table}__new (${columns.join(', ')}) '
-        'SELECT ${[for (final c in columns) c == 'commander_id' ? '(SELECT fid FROM commander WHERE id = t.commander_id)' : 't.$c'].join(', ')} '
+        'INSERT${numeric ? ' OR IGNORE' : ''} INTO ${table}__new (${columns.join(', ')}) '
+        'SELECT ${[for (final c in columns) numeric && c == 'commander_id' ? '(SELECT fid FROM commander WHERE id = t.commander_id)' : 't.$c'].join(', ')} '
         'FROM $table t',
       );
       if (sql.contains('AUTOINCREMENT')) {
@@ -68,6 +80,7 @@ abstract final class CommanderKey {
         await db.execute(index['sql']! as String);
       }
     }
+    if (!numeric) return;
     await create(db, 'commander__new');
     await db.execute(
       'INSERT INTO commander__new (fid, name) SELECT fid, name FROM commander',

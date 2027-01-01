@@ -454,10 +454,9 @@ void main() {
       'commander_codex': <Object?>[],
       'fleet_carrier': [null],
       'commander_status': <Object?>[],
-      // What was: not what is.
-      'codex_find': [7],
-      'visit': [1],
-      'game_session': [10, 1000],
+      'codex_find': <Object?>[],
+      'visit': <Object?>[],
+      'game_session': [1000],
     };
     expect(rows(), after);
     final reset = (await store.colonisation('F1'))!;
@@ -480,6 +479,168 @@ void main() {
     expect(again.depots, isEmpty);
     expect(again.claim, isNull);
   });
+
+  String career(int hour) => _line('NewCommander', {
+    'FID': 'F1',
+    'Name': 'Jameson',
+    'Package': 'starter',
+    'timestamp': '2026-12-31T$hour:00:00Z',
+  });
+
+  test('a reset in one file drops only the old personal records', () async {
+    log(10).writeAsStringSync(
+      _login('F2') +
+          _jump(3) +
+          career(10) +
+          _login() +
+          _jump(1) +
+          _mission(7) +
+          _site +
+          _line('Scan', {
+            'BodyID': 3,
+            'BodyName': 'System 1 3',
+            'PlanetClass': 'Rocky body',
+            'ScanType': 'Detailed',
+            'SystemAddress': 1,
+          }) +
+          _line('SAAScanComplete', {
+            'BodyID': 3,
+            'SystemAddress': 1,
+            'ProbesUsed': 3,
+          }) +
+          career(11) +
+          (_login() + _jump(2) + _mission(8)).replaceAll('T10:', 'T11:'),
+    );
+    await store.importJournals(journal);
+    void check() => committed((db) {
+      expect(
+        db
+            .select(
+              'SELECT commander_id, system_address FROM visit ORDER BY commander_id',
+            )
+            .rows,
+        [
+          ['F1', 2],
+          ['F2', 3],
+        ],
+      );
+      expect(db.select('SELECT * FROM commander_body'), isEmpty);
+      expect(
+        db.select('SELECT body_id FROM body WHERE system_address=1').rows,
+        [
+          [3],
+        ],
+      );
+      expect(
+        db.select('SELECT * FROM colony WHERE system_address=42'),
+        isEmpty,
+      );
+      expect(db.select('SELECT * FROM construction_site'), isEmpty);
+      expect(
+        db
+            .select("SELECT created_at FROM commander WHERE fid='F1'")
+            .single
+            .values
+            .single,
+        DateTime.utc(2026, 12, 31, 11).millisecondsSinceEpoch,
+      );
+      expect(db.select('PRAGMA foreign_key_check'), isEmpty);
+    });
+    check();
+    expect(missions(), [8]);
+    await store.colonisation('F1', claim: (address: 44, claimed: true));
+    await store.readJournalsAgain(journal, onBytes: (_) {});
+    check();
+    expect(missions(), [8]);
+    expect((await store.colonisation('F1'))!.ownedSystems, {'44'});
+  });
+
+  test(
+    'the live reader counts the first visit even in the same system',
+    () async {
+      final file = log(10)
+        ..writeAsStringSync(career(10) + _login() + _jump(1) + _mission(7));
+      final recorder = follow();
+      await until(() => !session.isLoading && session.missions.isNotEmpty);
+      expect(shown(), [7]);
+      final next =
+          career(11) +
+          (_login() +
+                  _jump(1).replaceFirst('FSDJump', 'Location') +
+                  _mission(8))
+              .replaceAll('T10:', 'T11:');
+      file.writeAsStringSync(next, mode: FileMode.append);
+      await until(
+        () => session.journalState?.position?.end == file.lengthSync(),
+      );
+      await recorder.commit();
+      expect(shown(), [8]);
+      expect(visits(), [1]);
+      expect(missions(), [8]);
+    },
+  );
+
+  test('a failed career change rolls back the cascade and cursor', () async {
+    final file = log(10)
+      ..writeAsStringSync(career(10) + _login() + _jump(1) + _mission(9));
+    await store.importJournals(journal);
+    final oldPosition = position();
+    committed(
+      (db) => db.execute(
+        "CREATE TRIGGER broken BEFORE INSERT ON journal_read BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+      ),
+    );
+    file.writeAsStringSync(
+      career(11) + _login().replaceAll('T10:', 'T11:'),
+      mode: FileMode.append,
+    );
+    await store.importJournals(journal);
+    expect(position(), oldPosition);
+    expect(visits(), [1]);
+    expect(missions(), [9]);
+    committed((db) => db.execute('DROP TRIGGER broken'));
+    await store.importJournals(journal);
+    expect(position()!.$2, file.lengthSync());
+    expect(visits(), isEmpty);
+    expect(missions(), isEmpty);
+  });
+
+  test(
+    'a clear only deletes an identified career and leaves the cursor',
+    () async {
+      final file = log(10)..writeAsStringSync(career(10) + _login() + _jump(1));
+      await store.importJournals(journal);
+      file.writeAsStringSync(
+        _line('ClearSavedGame', {'Name': 'Jameson'}),
+        mode: FileMode.append,
+      );
+      await store.importJournals(journal);
+      expect(visits(), [1]);
+      file.writeAsStringSync(
+        _line('ClearSavedGame', {
+          'timestamp': '2026-12-31T11:00:00Z',
+          'FID': 'F1',
+          'Name': 'Jameson',
+        }),
+        mode: FileMode.append,
+      );
+      await store.importJournals(journal);
+      expect(visits(), isEmpty);
+      expect(position()!.$2, file.lengthSync());
+      committed((db) {
+        expect(db.select('SELECT * FROM commander'), isEmpty);
+        expect(
+          db
+              .select('SELECT commander_id FROM journal_read')
+              .single
+              .values
+              .single,
+          isNull,
+        );
+        expect(db.select('SELECT address FROM system').single.values.single, 1);
+      });
+    },
+  );
 
   test('the first log of a career read again keeps what is kept', () async {
     String at(final int hour, final String lines) =>

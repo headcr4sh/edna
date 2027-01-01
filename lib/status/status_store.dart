@@ -53,16 +53,6 @@ abstract final class StatusStore {
     },
   });
 
-  /// Forgets a status from before the commander [fid] began anew at [career].
-  static void startOver(
-    final void Function(String sql, List<Object?> values) execute,
-    final String fid,
-    final DateTime career,
-  ) => execute('DELETE FROM ${table.name} WHERE commander_id = ? AND at < ?', [
-    fid,
-    career.toUtc().toIso8601String(),
-  ]);
-
   static Future<Status?> read(
     final DatabaseExecutor db,
     final String fid,

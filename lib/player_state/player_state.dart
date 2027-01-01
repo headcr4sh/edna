@@ -56,7 +56,6 @@ final class StatePart {
     required this.restore,
     required this.clear,
     this.merge,
-    this.startOver,
   });
 
   final List<StateTable> tables;
@@ -77,11 +76,6 @@ final class StatePart {
   /// takes the same event twice without harm: when all journals are read again,
   /// it keeps what came from journals which are gone.
   final void Function(Object? json)? merge;
-
-  /// Forgets what is older than a new career, for a part which keeps more than
-  /// the journals tell: the first log of every commander begins with one, and
-  /// is read again with the others.
-  final void Function(DateTime career)? startOver;
 }
 
 /// What the journal says about one commander: each part is kept in tables of
@@ -223,7 +217,6 @@ class PlayerState {
       toJson: codex.toJson,
       restore: codex.restore,
       merge: codex.merge,
-      startOver: codex.startOver,
       clear: codex.clear,
     ),
     PlayerPart.factions: StatePart(
@@ -233,7 +226,6 @@ class PlayerState {
       toJson: factions.toJson,
       restore: factions.restore,
       merge: factions.merge,
-      startOver: factions.startOver,
       clear: factions.clear,
     ),
     PlayerPart.news: StatePart(
@@ -322,10 +314,6 @@ class PlayerState {
       last = at;
     }
     final changed = <PlayerPart>{};
-    if (event == 'NewCommander') {
-      _startOver(last);
-      changed.addAll(parts.keys);
-    }
     for (final MapEntry(key: name, value: part) in parts.entries) {
       if (!part.events.contains(event)) continue;
       _pending.add(name);
@@ -372,24 +360,6 @@ class PlayerState {
       _pending.add(name);
     }
     first = last = null;
-  }
-
-  /// A career begins at [at]. Under a Frontier ID which had one before - the
-  /// player deleted their save - nothing of that is left, but its past sessions
-  /// and codex finds in the database.
-  void _startOver(final DateTime? at) {
-    _history
-      ..addAll(earnings.takeHistory())
-      ..addAll(codex.takeFinds());
-    for (final MapEntry(key: name, value: part) in parts.entries) {
-      if ((at, part.startOver) case (final at?, final startOver?)) {
-        startOver(at);
-      } else {
-        part.clear();
-      }
-      _pending.add(name);
-    }
-    first = last;
   }
 
   String? _name;

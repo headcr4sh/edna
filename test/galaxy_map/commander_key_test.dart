@@ -37,7 +37,7 @@ void main() {
             'SELECT * FROM pragma_foreign_key_list(?)',
             [table['name']],
           ))
-            '${k['from']} > ${k['table']}.${k['to']}',
+            '${k['from']} > ${k['table']}.${k['to']} ${k['on_delete']}',
         },
         {
           for (final i in db.select('SELECT * FROM pragma_index_list(?)', [
@@ -55,6 +55,62 @@ void main() {
         },
       ],
   };
+
+  test('every personal table cascades except the shared cursor', () async {
+    final db = await upgraded('actions');
+    final refs = db.select('''
+      SELECT m.name AS name, f.on_delete AS action FROM sqlite_master m
+      JOIN pragma_foreign_key_list(m.name) f
+      WHERE m.type='table' AND f."table"='commander'
+    ''');
+    expect(refs, isNotEmpty);
+    for (final ref in refs) {
+      expect(
+        ref['action'],
+        ref['name'] == 'journal_read' ? 'SET NULL' : 'CASCADE',
+        reason: ref['name'] as String,
+      );
+    }
+    expect(
+      db.select('''
+      SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c
+      WHERE m.type='table' AND c.name='commander_id'
+      AND NOT EXISTS (SELECT 1 FROM pragma_foreign_key_list(m.name) WHERE "table"='commander')
+    '''),
+      isEmpty,
+    );
+  });
+
+  test('schema 33 keeps the cursor when deleting one commander', () async {
+    final old = await upgraded('existing');
+    old.execute('''
+      PRAGMA foreign_keys = OFF;
+      ALTER TABLE commander DROP COLUMN created_at;
+      DROP TABLE journal_read;
+      CREATE TABLE journal_read (id INTEGER PRIMARY KEY, file TEXT NOT NULL,
+        offset INTEGER NOT NULL, commander_id TEXT REFERENCES commander(fid),
+        importer_version INTEGER NOT NULL);
+      DROP TABLE colony;
+      CREATE TABLE colony(system_address INTEGER PRIMARY KEY,
+        commander_id TEXT NOT NULL REFERENCES commander(fid), claimed_at INTEGER);
+      INSERT INTO commander VALUES ('F1','One'),('F2','Two');
+      INSERT INTO journal_read VALUES(1,'previous',94,'F1',8);
+      INSERT INTO colony VALUES(1,'F1',1),(2,'F2',2);
+      PRAGMA user_version=33;
+    ''');
+    final db = await upgraded('existing');
+    db.execute("PRAGMA foreign_keys=ON; DELETE FROM commander WHERE fid='F1'");
+    expect(
+      db.select('SELECT file,offset,commander_id FROM journal_read').rows,
+      [
+        ['previous', 94, null],
+      ],
+    );
+    expect(db.select('SELECT * FROM colony').rows, [
+      [2, 'F2'],
+    ]);
+    expect(db.select('PRAGMA foreign_key_check'), isEmpty);
+  });
 
   test('version 22 gets the Frontier ID as the key of commanders', () async {
     final old = sqlite3.open(file('old').path)
@@ -101,8 +157,8 @@ void main() {
     List<Object?> rows(final String sql) => db.select(sql).rows;
 
     expect(rows('SELECT * FROM commander ORDER BY fid'), [
-      ['F30', 'Jameson'],
-      ['F70', null],
+      ['F30', 'Jameson', null],
+      ['F70', null, null],
     ]);
     expect(rows('SELECT commander_id, at FROM visit ORDER BY at'), [
       ['F30', 1],
@@ -179,5 +235,14 @@ void main() {
     for (final table in fresh.keys) {
       expect(now[table], fresh[table], reason: table);
     }
+    db.execute("PRAGMA foreign_keys=ON; DELETE FROM commander WHERE fid='F30'");
+    expect(rows('SELECT * FROM fleet_carrier_order_item'), isEmpty);
+    expect(rows('SELECT commander_id FROM planned_facility'), [
+      ['F70'],
+    ]);
+    db.execute("DELETE FROM commander WHERE fid='F70'");
+    expect(rows('SELECT * FROM planned_facility'), isEmpty);
+    expect(rows('SELECT * FROM body'), hasLength(1));
+    expect(rows('PRAGMA foreign_key_check'), isEmpty);
   });
 }

@@ -17,13 +17,13 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart' show DatabaseExecutor;
 abstract final class PlanStore {
   static Future<void> create(DatabaseExecutor db) async {
     await db.execute('''CREATE TABLE IF NOT EXISTS colony_slots(
-      commander_id TEXT NOT NULL REFERENCES commander(fid),
+      commander_id TEXT NOT NULL REFERENCES commander(fid) ON DELETE CASCADE,
       system_address INTEGER NOT NULL, body_id INTEGER NOT NULL,
       orbit INTEGER NOT NULL, surface INTEGER NOT NULL,
       PRIMARY KEY(commander_id, system_address, body_id)) WITHOUT ROWID''');
     await db.execute('''CREATE TABLE IF NOT EXISTS planned_facility(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      commander_id TEXT NOT NULL REFERENCES commander(fid),
+      commander_id TEXT NOT NULL REFERENCES commander(fid) ON DELETE CASCADE,
       system_address INTEGER NOT NULL, parent_id INTEGER NOT NULL,
       name TEXT COLLATE NOCASE NOT NULL, type TEXT NOT NULL, subtype TEXT, layout TEXT,
       paused INTEGER NOT NULL DEFAULT 0, primary_port INTEGER NOT NULL DEFAULT 0,
@@ -37,12 +37,12 @@ abstract final class PlanStore {
       }
     }
     await db.execute('''CREATE TABLE IF NOT EXISTS planned_demolition(
-      commander_id TEXT NOT NULL REFERENCES commander(fid),
+      commander_id TEXT NOT NULL REFERENCES commander(fid) ON DELETE CASCADE,
       system_address INTEGER NOT NULL, market_id INTEGER NOT NULL,
       PRIMARY KEY(commander_id, system_address, market_id)) WITHOUT ROWID''');
     await db.execute('''CREATE TABLE IF NOT EXISTS colony_blueprint(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      commander_id TEXT NOT NULL REFERENCES commander(fid),
+      commander_id TEXT NOT NULL REFERENCES commander(fid) ON DELETE CASCADE,
       system_address INTEGER NOT NULL, name TEXT NOT NULL COLLATE NOCASE,
       created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
       data TEXT NOT NULL, baseline TEXT,

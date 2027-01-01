@@ -14,7 +14,7 @@ abstract final class PlayerStateStore {
   static Future<void> create(final DatabaseExecutor db) async {
     await db.execute(
       'CREATE TABLE IF NOT EXISTS player_state (commander_id TEXT NOT NULL '
-      'PRIMARY KEY REFERENCES commander(fid), built INTEGER, '
+      'PRIMARY KEY REFERENCES commander(fid) ON DELETE CASCADE, built INTEGER, '
       'first_at INTEGER, last_at INTEGER)',
     );
     for (final table in PlayerState.tables) {
@@ -56,10 +56,26 @@ abstract final class PlayerStateStore {
     final commanders = await db.query('commander');
     final taken = <String, PlayerState>{};
     final done = <Map<String, Object?>>[];
-    void take(final Map<String, Object?> to, final PlayerPart part, json) =>
-        (taken[to['fid']! as String] =
-                players.commanders[to['fid']! as String] ??= PlayerState())
-            .takeOver(part, json);
+    void take(final Map<String, Object?> to, final PlayerPart part, json) {
+      final fid = to['fid']! as String;
+      final state = taken[fid] = players.commanders[fid] ??= PlayerState();
+      final start = players.createdAt[fid];
+      // The legacy files are merged after the journal replay. They can still
+      // contain entries from before the last reset, even under the same name.
+      if (start != null && json is Map) {
+        for (final key in const ['logged', 'sold', 'visits']) {
+          if (json[key] case final Map<String, Object?> entries) {
+            entries.removeWhere((_, entry) {
+              if (entry is! Map) return true;
+              final at = DateTime.tryParse('${entry['at'] ?? entry['first']}');
+              return at == null || at.isBefore(start);
+            });
+          }
+        }
+      }
+      state.takeOver(part, json);
+    }
+
     final visits = <String, Object?>{};
     final current = commanders
         .where((c) => c['fid'] == players.current)
@@ -72,11 +88,10 @@ abstract final class PlayerStateStore {
           'SELECT address FROM system WHERE name = ? LIMIT 1',
           [key],
         );
-        if (system.isNotEmpty) {
-          visits['${system.single['address']}'] = jsonDecode(
-            row['json']! as String,
-          );
-        }
+        if (system.isEmpty) continue;
+        visits['${system.single['address']}'] = jsonDecode(
+          row['json']! as String,
+        );
       } else if (key.startsWith('commander:')) {
         final name = key.substring('commander:'.length);
         final to = commanders.where((c) => c['name'] == name).firstOrNull;
@@ -125,6 +140,14 @@ abstract final class PlayerStateStore {
       'JOIN commander c ON c.fid = s.commander_id ORDER BY s.last_at DESC',
     );
     return PlayerStates(
+      createdAt: {
+        for (final row in await db.query(
+          'commander',
+          columns: ['fid', 'created_at'],
+          where: 'created_at IS NOT NULL',
+        ))
+          row['fid']! as String: _time(row['created_at'])!,
+      },
       commanders: {
         for (final row in states)
           row['fid']! as String: PlayerState()

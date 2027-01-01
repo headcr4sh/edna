@@ -203,6 +203,71 @@ void main() {
     expect(waiting(), isNull);
   });
 
+  test('legacy data belongs to the current career only', () async {
+    final journals = Directory('${dir.path}/journals')..createSync();
+    File('${journals.path}/Journal.2026-03-01T100000.01.log').writeAsStringSync(
+      '${jsonEncode({'timestamp': '2026-03-01T10:00:00Z', 'event': 'NewCommander', 'FID': 'F1', 'Name': 'Jameson'})}\n'
+      '${jsonEncode({
+        'timestamp': '2026-03-01T10:01:00Z',
+        'event': 'Location',
+        'StarSystem': 'Sol',
+        'SystemAddress': 5,
+        'StarPos': [0, 0, 0],
+      })}\n',
+    );
+    await store.importJournals(journals);
+    await store.close();
+    raw((db) {
+      db.execute(
+        'CREATE TABLE kept_state (owner TEXT, key TEXT, json BLOB, PRIMARY KEY (owner, key)) WITHOUT ROWID',
+      );
+      const old = '2026-01-01T11:00:00Z';
+      const fresh = '2026-03-01T11:00:00Z';
+      for (final (owner, key, json) in [
+        (
+          'codex',
+          'commander:Jameson',
+          {
+            'logged': {
+              for (final (id, at) in [('7', old), ('8', fresh)])
+                id: {
+                  'name': 'Fumarole',
+                  'symbol': 's',
+                  'system': 'Sol',
+                  'first': at,
+                  'last': at,
+                  'regions': ['Inner Orion Spur'],
+                },
+            },
+          },
+        ),
+        for (final system in ['Sol', 'Ross 23'])
+          (
+            'factions',
+            system,
+            {
+              'at': old,
+              'states': {
+                'Free': ['Boom'],
+              },
+            },
+          ),
+      ]) {
+        db.execute('INSERT INTO kept_state VALUES (?, ?, jsonb(?))', [
+          owner,
+          key,
+          jsonEncode(json),
+        ]);
+      }
+    });
+    PlayerState? shown;
+    store = VisitedSystems(file: db)..onPlayer = (state, _) => shown = state;
+    await store.importJournals(journals);
+    expect(shown!.codex.log.finds.keys, [8]);
+    expect((shown!.factions.toJson() as Map)['visits'], isEmpty);
+    expect(waiting(), ['Ross 23']);
+  });
+
   test('a damaged file is no reason to fail', () async {
     File('${dir.path}/faction_states.json').writeAsStringSync('{nope');
     expect(await store.openPath(), isNotNull);

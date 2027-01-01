@@ -63,6 +63,44 @@ void main() {
     });
   });
 
+  test(
+    'a new save under the same FID clears the session without a database',
+    () {
+      fakeAsync((async) {
+        final session = SessionStorage();
+        final source = _Source();
+        session.listenTo(source);
+        source.controller
+          ..add(_event('Commander'))
+          ..add(
+            _event('LoadGame', {
+              'FID': 'F1',
+              'Commander': 'Jameson',
+              'Credits': 200,
+            })..endsReplay = true,
+          );
+        async.flushMicrotasks();
+        final previous = session.player;
+        expect(session.cmdr?.name, 'Jameson');
+        source.controller.add(
+          _event('NewCommander', {
+            'FID': 'F1',
+            'Name': 'Fresh',
+            'Package': 'starter',
+          }),
+        );
+        async.flushMicrotasks();
+        expect(session.player, isNot(same(previous)));
+        expect(session.cmdr?.name, 'Fresh');
+        expect(session.loadGame, isNull);
+        source.controller.add(_event('ClearSavedGame', {'FID': 'F1'}));
+        async.flushMicrotasks();
+        expect(session.cmdr, isNull);
+        session.clear();
+      });
+    },
+  );
+
   test('a replay ending in Shutdown is not a running game', () {
     fakeAsync((async) {
       final session = SessionStorage();

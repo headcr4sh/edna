@@ -143,7 +143,7 @@ class VisitedSystems {
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
   @visibleForTesting
-  static const schemaVersion = 33;
+  static const schemaVersion = 34;
 
   final File Function() _file;
   final bool _startup;
@@ -180,7 +180,15 @@ class VisitedSystems {
 
   void _tellPlayer(final Set<PlayerPart> changed) {
     final state = _players?.state;
-    if (state == null || _onPlayer == null) return;
+    if (_onPlayer == null) return;
+    if (state == null) {
+      if (_shown != null && _players != null) {
+        _shown = null;
+        final empty = PlayerState();
+        _onPlayer!(empty, empty.parts.keys.toSet());
+      }
+      return;
+    }
     // Another commander, or read back from the database.
     final parts = identical(state, _shown) ? changed : state.parts.keys.toSet();
     _shown = state;
@@ -427,7 +435,16 @@ class VisitedSystems {
     final changed = <PlayerPart>{};
     for (final record in live.records) {
       final json = record.rawJson;
-      if (_commanderOf(json) case final fid?) players.current = fid;
+      if (json['event'] == 'ClearSavedGame') {
+        if (json['FID'] case final String id when id.isNotEmpty) {
+          players.forget(id);
+        }
+        continue;
+      }
+      if (_commanderOf(json) case final fid?) {
+        if (json['event'] == 'NewCommander') players.forget(fid);
+        players.current = fid;
+      }
       if (players.current case final fid?) {
         changed.addAll(players.apply(fid, json, record.companion));
       }
@@ -550,8 +567,7 @@ class VisitedSystems {
         'SELECT * FROM journal_read WHERE id = 1',
       )).firstOrNull;
       // A position an older importer reached is forgotten: every journal
-      // is read again from the first one, over what is kept already, which
-      // every statement here only adds to. The position keeps the version
+      // is read again from the first one. The position keeps the version
       // of the importer which reached it, so a reading which stopped goes
       // on from there, and one which reached the newest journal is done.
       final readBy = stored?['importer_version'] as int? ?? 0;
@@ -708,7 +724,7 @@ class VisitedSystems {
           until: isActive ? position!.end : null,
           records: isActive ? buffered : null,
           onBytes: pending ? report : null,
-          onLogIn: players.logIn,
+          players: players,
           onPlayer: (fid, json, file) => changed.addAll(
             players.apply(fid, json, file ?? _announced(json, announced)),
           ),
@@ -735,16 +751,24 @@ class VisitedSystems {
           final states = <StateChanges>[];
           final (count, cells, scans) = await writeFile((txn) async {
             if (resetCarrier) FleetCarrierStore.resetJournal(txn);
+            for (final fid in read.deleted) {
+              txn.execute('DELETE FROM commander WHERE fid = ?', [fid]);
+              lastAddresses.remove(fid);
+            }
+            // The live writer batches statements. Lookups for Location and
+            // scans below must already see the deletion in this transaction.
+            if (read.deleted.isNotEmpty) await txn.flush();
             for (final MapEntry(key: fid, value: name)
                 in read.commanders.entries) {
               txn.execute(
-                'INSERT INTO commander (fid, name) VALUES (?, ?) '
-                'ON CONFLICT(fid) DO UPDATE SET name = COALESCE(excluded.name, commander.name)',
-                [fid, name],
+                'INSERT INTO commander (fid, name, created_at) VALUES (?, ?, ?) '
+                'ON CONFLICT(fid) DO UPDATE SET name = COALESCE(excluded.name, commander.name), '
+                'created_at = COALESCE(excluded.created_at, commander.created_at)',
+                [fid, name, players.createdAt[fid]?.millisecondsSinceEpoch],
               );
             }
-            for (final (fid, change, at) in read.claims) {
-              ConstructionStore.setClaim(txn, fid, change, at);
+            for (final (fid, change) in read.claims) {
+              ConstructionStore.setClaim(txn, fid, change);
             }
             final changedCells = await _storeSystems(
               txn,
@@ -784,10 +808,6 @@ class VisitedSystems {
                 [fid, visit.address, visit.at, visit.transport, visit.carrier],
               );
             }
-            for (final MapEntry(key: fid, value: at) in read.careers.entries) {
-              StatusStore.startOver(txn.execute, fid, at);
-              ConstructionStore.startOver(txn, fid, at);
-            }
             for (final fid in read.carriers) {
               FleetCarrierStore.write(txn, fid, carriers[fid]!);
             }
@@ -819,7 +839,7 @@ class VisitedSystems {
               ],
             );
             final results = await txn.flush();
-            for (final (fid, change, _) in read.claims) {
+            for (final (fid, change) in read.claims) {
               if (change.claimed) {
                 await PlanStore.seedClaim(txn, fid, change.address);
               }
@@ -850,6 +870,9 @@ class VisitedSystems {
           resetCarrier = false;
           for (final fid in read.carriers) {
             carriers[fid]!.clearWritten();
+          }
+          if (read.deleted.isNotEmpty && count == 0) {
+            cellChanges.publishVisits();
           }
           added += count;
           cellChanges.publish(cells);
@@ -978,7 +1001,7 @@ class VisitedSystems {
         await db.transaction((transaction) async {
           final txn = JournalWriter.live(transaction);
           await _addCommander(transaction, fid);
-          ConstructionStore.setClaim(txn, fid, claim, DateTime.now());
+          ConstructionStore.setClaim(txn, fid, claim);
           if (claim.claimed) {
             await PlanStore.seedClaim(txn, fid, claim.address);
           }
@@ -1904,7 +1927,7 @@ class VisitedSystems {
             await db.execute('PRAGMA cache_size = -262144');
             // Tables others refer to are replaced, see [CommanderKey.migrate].
             await db.execute(
-              'PRAGMA foreign_keys = ${version < 30 ? 'OFF' : 'ON'}',
+              'PRAGMA foreign_keys = ${version < 34 ? 'OFF' : 'ON'}',
             );
           },
           onCreate: (db, _) async {
@@ -1922,7 +1945,11 @@ class VisitedSystems {
               rebuilt = true;
               return;
             }
-            if (from < 30) await CommanderKey.migrate(db);
+            await CommanderKey.migrate(db);
+            // Intermediate schema 33 builds timestamped individual claims.
+            if (await StateTableStore.has(db, 'colony', 'claimed_at')) {
+              await db.execute('ALTER TABLE colony DROP COLUMN claimed_at');
+            }
             if (from < 6) await _createSpanshTables(db);
             if (from < 7) {
               await db.execute(
@@ -1983,6 +2010,11 @@ class VisitedSystems {
             }
             if (from < 20) await PlanStore.create(db);
             if (from < 19) await StationStore.createCarrierNames(db);
+            // Replay once to learn the start of each career. The cursor is
+            // still available if the journals are no longer on this machine.
+            if (from >= 23) {
+              await db.execute('UPDATE journal_read SET importer_version = 7');
+            }
             if (from < 33) {
               // Had only the ship flown, and not all engineering changed.
               for (final table
@@ -1998,15 +2030,8 @@ class VisitedSystems {
                 ('commander_payment', 'station TEXT'),
                 ('visit', 'transport TEXT'),
                 ('visit', 'carrier TEXT'),
-                ('colony', 'claimed_at INTEGER'),
               ]) {
                 await StateTableStore.addColumn(db, table, column);
-              }
-              // New tables of the state are made from all journals.
-              if (from >= 23) {
-                await db.execute(
-                  'UPDATE journal_read SET importer_version = 7',
-                );
               }
               await PlayerStateStore.takeFleets(db);
               await BodyStore.takeJson(db);
@@ -2145,13 +2170,13 @@ class VisitedSystems {
     );
     await CommanderKey.create(db);
     await db.execute(
-      'CREATE TABLE visit (commander_id TEXT NOT NULL REFERENCES commander(fid), '
+      'CREATE TABLE visit (commander_id TEXT NOT NULL REFERENCES commander(fid) ON DELETE CASCADE, '
       'system_address INTEGER NOT NULL REFERENCES system(address), at INTEGER NOT NULL, transport TEXT, carrier TEXT, '
       'PRIMARY KEY (commander_id, system_address, at)) WITHOUT ROWID',
     );
     await db.execute(
       'CREATE TABLE journal_read (id INTEGER PRIMARY KEY, file TEXT NOT NULL, '
-      'offset INTEGER NOT NULL, commander_id TEXT REFERENCES commander(fid), '
+      'offset INTEGER NOT NULL, commander_id TEXT REFERENCES commander(fid) ON DELETE SET NULL, '
       'last_system_address INTEGER, scan_system_address INTEGER, '
       'telepresence INTEGER NOT NULL DEFAULT 0, res_drop TEXT, '
       'importer_version INTEGER NOT NULL DEFAULT 0, '
@@ -2184,12 +2209,12 @@ class VisitedSystems {
       'CREATE TABLE IF NOT EXISTS frontier_visit (commander_id TEXT NOT NULL '
       // Most systems are not in `system` until a catalogue or the journal
       // tells where they are: no placeholder row keeps that from it.
-      'REFERENCES commander(fid), system_address INTEGER NOT NULL, PRIMARY KEY (commander_id, system_address)) '
+      'REFERENCES commander(fid) ON DELETE CASCADE, system_address INTEGER NOT NULL, PRIMARY KEY (commander_id, system_address)) '
       'WITHOUT ROWID',
     );
     await db.execute(
       'CREATE TABLE IF NOT EXISTS frontier_visit_import (commander_id TEXT NOT NULL PRIMARY KEY '
-      'REFERENCES commander(fid), at INTEGER NOT NULL, systems INTEGER NOT NULL, '
+      'REFERENCES commander(fid) ON DELETE CASCADE, at INTEGER NOT NULL, systems INTEGER NOT NULL, '
       'new_systems INTEGER NOT NULL)',
     );
   }
@@ -2343,6 +2368,7 @@ const _resEvents = {
 final _moreEvents = {
   'Commander',
   'NewCommander',
+  'ClearSavedGame',
   ...FleetManifest.events,
   ..._arrivals,
   ...CarrierTracker.events,
@@ -2438,8 +2464,8 @@ Future<
     List<_Scan> scans,
     Set<String> carriers,
     Set<String> colonies,
-    Map<String, DateTime> careers,
-    List<(String, ColonyClaimChange, DateTime?)> claims,
+    Set<String> deleted,
+    List<(String, ColonyClaimChange)> claims,
     int end,
     String? fid,
     int? scanAddress,
@@ -2466,7 +2492,7 @@ _readJournal(
     Map<String, dynamic>? file,
   )?
   onPlayer,
-  void Function(String fid, String? previous)? onLogIn,
+  PlayerStates? players,
   List<PlayerJournalEventRecord>? records,
   bool stationContextOnly = false,
   int? scanAddress,
@@ -2487,9 +2513,39 @@ _readJournal(
   final scans = <_Scan>[];
   final carrierUpdates = <String>{};
   final colonyUpdates = <String>{};
-  final careers = <String, DateTime>{};
-  final claims = <(String, ColonyClaimChange, DateTime?)>[];
+  final deleted = <String>{};
+  final claims = <(String, ColonyClaimChange)>[];
   final friends = <Map<String, dynamic>>[];
+
+  // A file can contain both careers. Discard its uncommitted personal
+  // changes too, keeping the shared observations of bodies and stations.
+  void forget(String id) {
+    deleted.add(id);
+    players?.forget(id);
+    commanders.remove(id);
+    visits.removeWhere((v) => v.fid == id);
+    claims.removeWhere((c) => c.$1 == id);
+    stations.encounters.removeWhere((e) => e.fid == id);
+    for (var i = 0; i < scans.length; i++) {
+      final scan = scans[i];
+      if (scan.fid == id) {
+        scans[i] = (fid: null, address: scan.address, event: scan.event);
+      }
+    }
+    carriers?.remove(id);
+    colonies?.remove(id);
+    carrierUpdates.remove(id);
+    colonyUpdates.remove(id);
+    if (fid == id) {
+      fid = null;
+      scanAddress = null;
+      res.dropped = null;
+      stations.clearDrop();
+      stations.siteParent = null;
+      stationTypes?.clear();
+    }
+  }
+
   // Whether there was something to keep, and more than about the commander.
   var any = false;
   var more = false;
@@ -2524,40 +2580,56 @@ _readJournal(
           }
         }
         if (remote) return;
+        if (event == 'ClearSavedGame') {
+          // A legacy name alone is not a stable identity.
+          final id = json['FID'];
+          final at = DateTime.tryParse('${json['timestamp']}');
+          if (id is String && id.isNotEmpty && at != null) {
+            final start = players?.createdAt[id];
+            if (start == null || at.isAfter(start)) forget(id);
+          }
+          return;
+        }
         if (event == 'Commander' ||
             event == 'NewCommander' ||
             event == 'LoadGame') {
           if (_commanderOf(json) case final id?) {
+            final start = players?.createdAt[id];
+            final at = DateTime.tryParse('${json['timestamp']}')?.toUtc();
+            if (start != null && at != null && at.isBefore(start)) {
+              // No personal owner for the rest of this old session. Shared
+              // galaxy data still goes through the normal import below.
+              fid = null;
+              scanAddress = null;
+              return;
+            }
+            if (event == 'NewCommander') {
+              if (at == null) return;
+              // On the first replay of an older database we may see the
+              // original creation of the very career we already have.
+              final first = players?.commanders[id]?.first;
+              if (start != null
+                  ? at.isAfter(start)
+                  : first != null && first.isBefore(at)) {
+                forget(id);
+              }
+              players?.createdAt[id] = at;
+            }
             if (id != fid) {
               scanAddress = null;
-              onLogIn?.call(id, fid);
+              players?.logIn(id, fid);
             }
             fid = id;
             final name = json[event == 'LoadGame' ? 'Commander' : 'Name'];
             commanders[id] = name is String && name.isNotEmpty
                 ? name
                 : commanders[id];
-          } else if (event == 'Commander') {
+          } else if (event != 'LoadGame') {
             fid = null;
             scanAddress = null;
           }
         }
         final commander = fid;
-        if (event == 'NewCommander' && commander != null) {
-          // The first log of every commander begins like this, too: only
-          // what is older goes.
-          if (DateTime.tryParse('${json['timestamp']}') case final at?) {
-            careers[commander] = at;
-            if (carriers?[commander] case final carrier?) {
-              carrier.startOver();
-              carrierUpdates.add(commander);
-            }
-            if (colonies?[commander] case final sites?) {
-              sites.startOver(at);
-              colonyUpdates.add(commander);
-            }
-          }
-        }
         if (commander != null && PlayerState.events.contains(event)) {
           onPlayer?.call(commander, json, companion);
         }
@@ -2583,11 +2655,7 @@ _readJournal(
           final parent = event == 'Docked' ? stations.siteParent : null;
           if (tracker.applyJournal(
             parent == null ? json : {...json, 'siteParent': parent},
-            onClaim: (change) => claims.add((
-              commander,
-              change,
-              DateTime.tryParse('${json['timestamp']}'),
-            )),
+            onClaim: (change) => claims.add((commander, change)),
           )) {
             colonyUpdates.add(commander);
           }
@@ -2782,7 +2850,7 @@ _readJournal(
       scans: scans,
       carriers: carrierUpdates,
       colonies: colonyUpdates,
-      careers: careers,
+      deleted: deleted,
       claims: claims,
       end: end,
       fid: fid,

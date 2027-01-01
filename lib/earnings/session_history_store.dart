@@ -20,19 +20,19 @@ abstract final class SessionHistoryStore {
   static Future<void> create(final DatabaseExecutor db) async {
     for (final sql in const [
       'CREATE TABLE IF NOT EXISTS game_session ('
-          'commander_id TEXT NOT NULL REFERENCES commander(fid), '
+          'commander_id TEXT NOT NULL REFERENCES commander(fid) ON DELETE CASCADE, '
           'started_at INTEGER NOT NULL, ended_at INTEGER NOT NULL, mode TEXT, '
           'private_group TEXT, credits INTEGER, interrupted INTEGER, '
           'PRIMARY KEY (commander_id, started_at)) WITHOUT ROWID',
       'CREATE TABLE IF NOT EXISTS credit_transaction ('
-          'commander_id TEXT NOT NULL REFERENCES commander(fid), '
+          'commander_id TEXT NOT NULL REFERENCES commander(fid) ON DELETE CASCADE, '
           'session INTEGER NOT NULL, number INTEGER NOT NULL, '
           'at INTEGER NOT NULL, event TEXT, kind TEXT NOT NULL, '
           'amount INTEGER NOT NULL, note TEXT, '
           'system_address INTEGER, market_id INTEGER, station TEXT, '
           'PRIMARY KEY (commander_id, session, number)) WITHOUT ROWID',
       'CREATE TABLE IF NOT EXISTS credit_transaction_item ('
-          'commander_id TEXT NOT NULL REFERENCES commander(fid), '
+          'commander_id TEXT NOT NULL REFERENCES commander(fid) ON DELETE CASCADE, '
           'session INTEGER NOT NULL, number INTEGER NOT NULL, '
           'position INTEGER NOT NULL, symbol TEXT NOT NULL, '
           'name TEXT NOT NULL, count INTEGER NOT NULL, '

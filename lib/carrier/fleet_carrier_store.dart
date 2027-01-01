@@ -52,18 +52,6 @@ final class FleetCarrierJournal {
     retired.clear();
   }
 
-  /// The player deleted their save: the carrier is gone with it.
-  void startOver() {
-    final market = tracker.state.id;
-    final gone = {...retired, ?market};
-    tracker.clear();
-    clearWritten();
-    retired.addAll(gone);
-    emptyAfter = null;
-    emptyAt = fuelAt = dynamicAt = null;
-    revision++;
-  }
-
   void _record(int market, CarrierHistoryEvent event) {
     history.add((market, event));
     historyRevision++;
@@ -312,7 +300,7 @@ abstract final class FleetCarrierStore {
     await StateTableStore.create(db, table);
     await db.execute(
       'CREATE TABLE IF NOT EXISTS fleet_carrier_move (commander_id TEXT NOT NULL '
-      'REFERENCES commander(fid), sequence INTEGER NOT NULL, market INTEGER NOT NULL, '
+      'REFERENCES commander(fid) ON DELETE CASCADE, sequence INTEGER NOT NULL, market INTEGER NOT NULL, '
       'at INTEGER NOT NULL, symbol TEXT NOT NULL, tons INTEGER NOT NULL, space_tons INTEGER, '
       'PRIMARY KEY(commander_id, sequence)) WITHOUT ROWID',
     );
@@ -322,12 +310,12 @@ abstract final class FleetCarrierStore {
     );
     await db.execute(
       'CREATE TABLE IF NOT EXISTS fleet_carrier_frontier (commander_id TEXT NOT NULL PRIMARY KEY '
-      'REFERENCES commander(fid), market INTEGER NOT NULL, at INTEGER NOT NULL, '
+      'REFERENCES commander(fid) ON DELETE CASCADE, market INTEGER NOT NULL, at INTEGER NOT NULL, '
       'snapshot TEXT NOT NULL)',
     );
     await db.execute(
       'CREATE TABLE IF NOT EXISTS fleet_carrier_history (id INTEGER PRIMARY KEY, '
-      'commander_id TEXT NOT NULL REFERENCES commander(fid), market INTEGER NOT NULL, '
+      'commander_id TEXT NOT NULL REFERENCES commander(fid) ON DELETE CASCADE, market INTEGER NOT NULL, '
       'at INTEGER NOT NULL, kind TEXT NOT NULL, action TEXT, subject TEXT, detail TEXT, amount INTEGER)',
     );
     await db.execute(
@@ -336,7 +324,7 @@ abstract final class FleetCarrierStore {
     );
     await db.execute(
       'CREATE TABLE IF NOT EXISTS fleet_carrier_order (id INTEGER PRIMARY KEY, '
-      'commander_id TEXT NOT NULL REFERENCES commander(fid), market INTEGER NOT NULL, '
+      'commander_id TEXT NOT NULL REFERENCES commander(fid) ON DELETE CASCADE, market INTEGER NOT NULL, '
       'at INTEGER NOT NULL, $_change)',
     );
     await db.execute(

@@ -5,12 +5,23 @@ import 'package:edna/player_state/player_state.dart';
 class PlayerStates {
   PlayerStates({
     final Map<String, PlayerState>? commanders,
+    Map<String, DateTime>? createdAt,
     this.current,
     this.position,
-  }) : commanders = commanders ?? {};
+  }) : commanders = commanders ?? {},
+       createdAt = createdAt ?? {};
 
   /// By Frontier ID.
   final Map<String, PlayerState> commanders;
+
+  /// Only an explicit NewCommander establishes the start of a career.
+  final Map<String, DateTime> createdAt;
+
+  void forget(String fid) {
+    commanders.remove(fid);
+    createdAt.remove(fid);
+    if (current == fid) current = null;
+  }
 
   /// Who played last.
   String? current;

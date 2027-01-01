@@ -1091,6 +1091,23 @@ class SessionStorage with ChangeNotifier implements SessionHost {
       updated = true;
       mapChanged = true;
     }
+    final id = event.rawJson['FID'];
+    if ((event.event == 'NewCommander' || event.event == 'ClearSavedGame') &&
+        id is String &&
+        id.isNotEmpty) {
+      if (!_playerIsKept) _players.forget(id);
+      if (id == _fid) {
+        _leavePlayer();
+        _clearRecords();
+        loadGame = null;
+        _fid = null;
+        _since = null;
+        _fleetLocations.clear();
+        carrierPart.clear();
+        colonisationPart.clear();
+        updated = mapChanged = true;
+      }
+    }
     if (_store(event)) updated = true;
     if (const {'Commander', 'NewCommander', 'LoadGame'}.contains(event.event)) {
       final fid = event.rawJson['FID'];

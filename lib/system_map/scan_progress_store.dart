@@ -39,7 +39,7 @@ final class ScanProgressStore {
   static Future<void> create(final Database db) async {
     await db.execute('''
       CREATE TABLE commander_system (
-        commander_id TEXT NOT NULL REFERENCES commander(fid),
+        commander_id TEXT NOT NULL REFERENCES commander(fid) ON DELETE CASCADE,
         system_address INTEGER NOT NULL,
         honked INTEGER NOT NULL DEFAULT 0, honked_at INTEGER,
         body_count INTEGER, progress REAL,
@@ -50,7 +50,7 @@ final class ScanProgressStore {
     ''');
     await db.execute('''
       CREATE TABLE commander_body (
-        commander_id TEXT NOT NULL REFERENCES commander(fid),
+        commander_id TEXT NOT NULL REFERENCES commander(fid) ON DELETE CASCADE,
         system_address INTEGER NOT NULL, body_id INTEGER NOT NULL,
         scanned INTEGER NOT NULL DEFAULT 0, scan_type TEXT,
         first_scanned_at INTEGER, last_scanned_at INTEGER,
@@ -85,7 +85,7 @@ final class ScanProgressStore {
     ''');
     await db.execute('''
       CREATE TABLE commander_organism (
-        commander_id TEXT NOT NULL REFERENCES commander(fid),
+        commander_id TEXT NOT NULL REFERENCES commander(fid) ON DELETE CASCADE,
         organism_id INTEGER NOT NULL REFERENCES body_organism(id),
         codex_scanned INTEGER NOT NULL DEFAULT 0, codex_at INTEGER, was_logged INTEGER,
         samples INTEGER NOT NULL DEFAULT 0, sampled_at INTEGER, analysed_at INTEGER,

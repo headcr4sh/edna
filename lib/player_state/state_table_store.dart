@@ -11,7 +11,7 @@ abstract final class StateTableStore {
     for (final (t, keys) in table.withKeys()) {
       await db.execute(
         'CREATE TABLE IF NOT EXISTS ${t.name} ('
-        'commander_id TEXT NOT NULL REFERENCES commander(fid), '
+        'commander_id TEXT NOT NULL REFERENCES commander(fid) ON DELETE CASCADE, '
         '${[for (final key in keys) '$key INTEGER NOT NULL, '].join()}'
         '${[for (final column in t.columns.values) '$column, '].join()}'
         'PRIMARY KEY (${['commander_id', ...keys].join(', ')})) WITHOUT ROWID',
