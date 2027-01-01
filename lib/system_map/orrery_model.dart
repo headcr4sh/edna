@@ -8,7 +8,14 @@ import 'package:edna/system_map/system_body.dart';
 /// The ordered parent chains also locate ScanBaryCentre events, which have
 /// orbital elements but no Parents field of their own.
 final class OrreryModel {
-  OrreryModel(SystemMap map) {
+  /// Only the visualisation may assign a phase to an undated catalogue
+  /// orbit. Survey routes and surface lighting require measured positions.
+  OrreryModel.forDisplay(SystemMap map)
+    : this._(map, map.addressKey ?? map.name);
+
+  OrreryModel(SystemMap map) : this._(map, null);
+
+  OrreryModel._(SystemMap map, String? system) {
     final tree = BodyTree.orbital(
       map.bodies.where(
         (b) => b.countsForDiscovery || b.kind == BodyKind.barycentre,
@@ -17,7 +24,7 @@ final class OrreryModel {
       predictMissing: false,
     );
     for (final root in tree.roots) {
-      final node = OrreryNode._(root, null, OrbitAxes.reference);
+      final node = OrreryNode._(root, null, OrbitAxes.reference, system);
       if (node.descendants.any((n) => n.visible)) roots.add(node);
     }
     // A disconnected component can be inspected in its own local frame.
@@ -27,7 +34,9 @@ final class OrreryModel {
         if (member.isBarycentre) barycentres.add(member);
         if (!member.visible) continue;
         bodies.add(member);
-        if (member.body.isMainStar) primary = root;
+        if (member.body.isMainStar) {
+          primary = system == null ? root : member.frame;
+        }
       }
     }
     primary ??= roots.firstOrNull;
@@ -72,16 +81,24 @@ final class OrreryModel {
 /// One orbital frame. The axes of a satellite are relative to its parent's
 /// equator. A barycentre has no axial tilt or visible disc.
 final class OrreryNode {
-  OrreryNode._(BodyNode node, this.parent, OrbitAxes reference)
-    : body = node.body,
-      visible = !node.placeholder && node.body.countsForDiscovery,
-      orbit = parent == null
-          ? null
-          : KeplerOrbit.fromBody(
-              node.body,
-              parent: reference,
-              allowMissingNode: true,
-            ) {
+  OrreryNode._(
+    BodyNode node,
+    this.parent,
+    OrbitAxes reference,
+    String? system, [
+    SystemBody? partner,
+  ]) : body = node.body,
+       visible = !node.placeholder && node.body.countsForDiscovery,
+       orbit = parent == null
+           ? null
+           : KeplerOrbit.fromBody(
+               node.body,
+               parent: reference,
+               allowMissingNode: true,
+               preview: system != null && node.body.knownToEdsm
+                   ? (system: system, source: partner ?? node.body)
+                   : null,
+             ) {
     final axes = orbit?.axes ?? OrbitAxes.reference;
     final tilt = body.axialTilt;
     equator = tilt != null && tilt.isFinite ? axes.tilt(tilt) : axes;
@@ -96,13 +113,53 @@ final class OrreryNode {
           binary != null &&
           (child.body.orbitalPeriodDays ?? 0) >
               binary.period * _periodTolerance;
-      children.add(OrreryNode._(child, this, wider ? binary.axes : equator));
+      children.add(
+        OrreryNode._(
+          child,
+          this,
+          wider ? binary.axes : equator,
+          system,
+          system != null && isBarycentre && child.body.knownToEdsm
+              ? _phaseSource(child.body, node.children)
+              : null,
+        ),
+      );
     }
   }
 
   // The periods of the two binary members can differ in the last digits
   // after conversion to catalogue days.
   static const _periodTolerance = 1.000001;
+
+  // Binary members have opposite periapses but advance through the same
+  // mean anomaly. Use a dated sibling when possible, else the lower ID.
+  // Wider circumbinary planets must keep their own phase.
+  static SystemBody? _phaseSource(SystemBody body, List<BodyNode> siblings) {
+    final period = body.orbitalPeriodDays;
+    final angle = body.argumentOfPeriapsis;
+    if (period == null || angle == null || body.anomalyEpoch != null) {
+      return null;
+    }
+    for (final sibling in siblings) {
+      final other = sibling.body;
+      final p = other.orbitalPeriodDays;
+      final w = other.argumentOfPeriapsis;
+      if (p == null ||
+          !p.isFinite ||
+          p <= 0 ||
+          w == null ||
+          p > period * _periodTolerance ||
+          period > p * _periodTolerance ||
+          ((angle - w) % 360 - 180).abs() > .01) {
+        continue;
+      }
+      if ((other.anomalyEpoch != null && other.meanAnomaly?.isFinite == true) ||
+          (other.id ?? 0) < (body.id ?? 0)) {
+        return other;
+      }
+    }
+    return null;
+  }
 
   static ({double period, OrbitAxes axes})? _binaryReference(
     List<BodyNode> children,
@@ -158,8 +215,8 @@ final class OrreryNode {
     }
   }
 
-  /// The highest ancestor for which the full chain of offsets is known.
-  OrreryNode get frame => orbit?.timed == true ? parent!.frame : this;
+  /// The highest ancestor for which the full chain of offsets can be drawn.
+  OrreryNode get frame => orbit?.canPosition == true ? parent!.frame : this;
 
   double get _radius {
     final radius = body.physicalRadiusKm;
@@ -175,7 +232,7 @@ final class OrreryNode {
       return math.max(
         radius,
         path.a * (1 + path.e) +
-            (path.timed ? math.max(child.span, child._radius) : 0),
+            (path.canPosition ? math.max(child.span, child._radius) : 0),
       );
     },
   );
@@ -199,14 +256,17 @@ final class OrreryNode {
       final x = path.a * normal.dot(path.p);
       final y = path.b * normal.dot(path.q);
       final far = math.sqrt(x * x + y * y) - path.e * x;
-      result = math.max(result, far + (path.timed ? child.extent(normal) : 0));
+      result = math.max(
+        result,
+        far + (path.canPosition ? child.extent(normal) : 0),
+      );
     }
     return result;
   }
 
-  /// A timed body can be followed even without satellites. An undated leaf
-  /// has only a path to focus on, relative to its parent.
-  OrreryNode get focus => orbit?.timed == false && span == 0 ? parent! : this;
+  /// When only a path is known, frame it relative to its parent.
+  OrreryNode get focus =>
+      orbit?.canPosition == false && span == 0 ? parent! : this;
 
   /// Keep the usual orbital scale when centring a leaf. A barycentre frames
   /// just its binary, even with much wider circumbinary planets.
@@ -239,7 +299,7 @@ final class OrreryNode {
     final size =
         _binarySpan ??
         math.max(_radius, math.max(outerRingRadiusKm, pulsar?.extentKm ?? 0.0));
-    return path.a * (1 + path.e) + (path.timed ? size : 0);
+    return path.a * (1 + path.e) + (path.canPosition ? size : 0);
   }
 
   /// Frame both halves of a binary, without zooming out to any wider
@@ -263,8 +323,7 @@ final class OrreryNode {
     return radius;
   }
 
-  /// Only dated measurements yield positions. Orbit-only children appear
-  /// in [children] for the renderer but are never placed at an invented phase.
+  /// Positions relative to this frame, including its drawable satellites.
   Map<OrreryNode, OrbitPoint> positions(DateTime time) {
     final result = <OrreryNode, OrbitPoint>{};
     void visit(OrreryNode node, OrbitPoint center) {

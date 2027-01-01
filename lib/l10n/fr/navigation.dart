@@ -142,6 +142,8 @@ const Map<String, String> frNavigation = {
   'Return to real time': 'Revenir au temps réel',
   'Scan bodies to reveal their orbits.':
       'Scannez les astres pour voir leurs orbites.',
+  'Dashed orbits use simulated starting positions.':
+      'Les orbites en pointillés utilisent des positions initiales simulées.',
   'Orbit data incomplete': 'Données orbitales incomplètes',
   'Local view': 'Vue locale',
   '3D rendering is unavailable.': 'Le rendu 3D est indisponible.',

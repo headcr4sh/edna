@@ -132,10 +132,6 @@ BodySurface _classify(
   final key = address != null && body?.id != null
       ? '$address:${body!.id}'
       : (body?.name ?? type).toLowerCase();
-  var hash = 0;
-  for (final code in key.codeUnits) {
-    hash = (hash * 65599 + code) & 0x7fffffff;
-  }
   final temp = body?.temperatureK;
   BodySurface surface(
     SurfaceKind pattern,
@@ -147,7 +143,7 @@ BodySurface _classify(
     color: _reflect(rgb, pattern == SurfaceKind.lava ? null : host),
     lavaExposure: exposure,
     polarCap: cap,
-    seed: ((hash % 65521) * 40507 % 65521) / 1024,
+    seed: bodySeed(key) / 1024,
   );
   BodySurface bands(int color) => surface(SurfaceKind.bands, color);
   if (kind == BodyKind.star) {

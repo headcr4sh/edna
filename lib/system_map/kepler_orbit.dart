@@ -61,9 +61,14 @@ final class OrbitAxes {
 }
 
 /// One ellipse in the reference frame of its parent. Body positions require
-/// a dated mean anomaly and a period. A partial orbit can still be drawn.
+/// a dated mean anomaly and a period unless the view requests a preview.
 final class KeplerOrbit {
-  KeplerOrbit._(this.body, this.a, this.e, this.axes);
+  KeplerOrbit._(this.body, this.a, this.e, this.axes, this._preview);
+
+  // The reference date anchors the simulated angle across visits and
+  // changes to the time scale. It is never attached to the scan.
+  static final _referenceDate = DateTime.utc(2000);
+  final ({String system, SystemBody source})? _preview;
 
   final SystemBody body;
   final double a, e;
@@ -77,12 +82,17 @@ final class KeplerOrbit {
     SystemBody body, {
     OrbitAxes parent = OrbitAxes.reference,
     bool allowMissingNode = false,
+    ({String system, SystemBody source})? preview,
   }) {
     final a = body.semiMajorAxisKm;
-    final e = body.eccentricity;
-    final inclination = body.orbitalInclination;
-    final periapsis = body.argumentOfPeriapsis;
-    final node = body.ascendingNode ?? (allowMissingNode ? 0.0 : null);
+    final fallback = preview == null ? null : 0.0;
+    final e = body.eccentricity ?? fallback;
+    final inclination = body.orbitalInclination ?? fallback;
+    final periapsis = body.argumentOfPeriapsis ?? fallback;
+    final node =
+        body.ascendingNode ??
+        preview?.source.ascendingNode ??
+        (allowMissingNode ? 0.0 : null);
     if (a == null ||
         !a.isFinite ||
         a <= 0 ||
@@ -104,27 +114,55 @@ final class KeplerOrbit {
         ._turnInPlane(-node)
         .tilt(inclination)
         ._turnInPlane(-periapsis);
-    return KeplerOrbit._(body, a, e, axes);
+    return KeplerOrbit._(body, a, e, axes, preview);
   }
 
   OrbitPoint at(double eccentricAnomaly) =>
       p * (a * (math.cos(eccentricAnomaly) - e)) +
       q * (b * math.sin(eccentricAnomaly));
 
+  late final bool _hasPeriod =
+      body.orbitalPeriodDays?.isFinite == true && body.orbitalPeriodDays! > 0;
+
+  /// Only measured elements qualify for a solid line.
   late final bool timed =
+      _hasPeriod &&
+      body.eccentricity != null &&
+      body.orbitalInclination != null &&
+      body.argumentOfPeriapsis != null &&
       body.ascendingNode != null &&
       body.meanAnomaly?.isFinite == true &&
-      body.anomalyEpoch != null &&
-      body.orbitalPeriodDays?.isFinite == true &&
-      body.orbitalPeriodDays! > 0;
+      body.anomalyEpoch != null;
+
+  /// Some catalogue orbits (e.g. Triton) have a signed period.
+  bool get canPosition =>
+      timed ||
+      (_preview != null &&
+          body.orbitalPeriodDays?.isFinite == true &&
+          body.orbitalPeriodDays != 0);
+
+  late final _motion = _makeMotion();
+  ({DateTime epoch, double phase, double period}) _makeMotion() {
+    final source = timed ? body : _preview!.source;
+    final measured =
+        source.meanAnomaly?.isFinite == true && source.anomalyEpoch != null;
+    return (
+      epoch: measured ? source.anomalyEpoch! : _referenceDate,
+      phase: measured
+          ? source.meanAnomaly! * _rad
+          : _turn *
+                bodySeed('${_preview!.system}:${source.id ?? source.name}') /
+                65521,
+      period: source.orbitalPeriodDays! * Duration.secondsPerDay,
+    );
+  }
 
   OrbitPoint? position(DateTime time) {
-    if (!timed) return null;
+    if (!canPosition) return null;
+    final (:epoch, :phase, :period) = _motion;
     final seconds =
-        time.difference(body.anomalyEpoch!).inMicroseconds /
-        Duration.microsecondsPerSecond;
-    final period = body.orbitalPeriodDays! * Duration.secondsPerDay;
-    final mean = body.meanAnomaly! * _rad + _turn * (seconds % period) / period;
+        time.difference(epoch).inMicroseconds / Duration.microsecondsPerSecond;
+    final mean = phase + _turn * (seconds % period.abs()) / period;
     return at(_eccentricAnomaly(mean));
   }
 

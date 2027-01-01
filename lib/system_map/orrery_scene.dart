@@ -177,7 +177,9 @@ final class OrreryScene extends CustomPainter {
         final orbit = child.orbit;
         if (orbit == null) continue;
         if (orbitOpacity > 0) _orbits.add(child);
-        if (!orbit.timed && child.visible) _pathLabel(child, position, orbit);
+        if (!orbit.canPosition && child.visible) {
+          _pathLabel(child, position, orbit);
+        }
       }
       if (node.isBarycentre && unresolved) minimum[node] = limit;
       if (node.visible) {

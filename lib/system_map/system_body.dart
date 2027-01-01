@@ -20,6 +20,16 @@ const double _metresPerAu = 149597870700;
 const double _secondsPerDay = 86400;
 const double _solarRadiusMetres = 695700000;
 
+/// Stable across native and web, including 64-bit addresses passed as text.
+/// Spread adjacent IDs over the range 0..65520.
+int bodySeed(String key) {
+  var hash = 0;
+  for (final code in key.codeUnits) {
+    hash = (hash * 65599 + code) & 0x7fffffff;
+  }
+  return (hash % 65521) * 40507 % 65521;
+}
+
 /// What a body orbits: the `Parents` of a journal `Scan`, e.g. `{Planet: 3}`.
 final class BodyParent {
   const BodyParent(this.type, this.id);

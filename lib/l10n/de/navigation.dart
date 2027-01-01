@@ -142,6 +142,8 @@ const Map<String, String> deNavigation = {
   'Return to real time': 'Zurück zur Echtzeit',
   'Scan bodies to reveal their orbits.':
       'Scanne Himmelskörper, um ihre Umlaufbahnen zu sehen.',
+  'Dashed orbits use simulated starting positions.':
+      'Gestrichelte Bahnen verwenden simulierte Startpositionen.',
   'Orbit data incomplete': 'Bahndaten unvollständig',
   'Local view': 'Lokale Ansicht',
   '3D rendering is unavailable.': '3D-Darstellung ist nicht verfügbar.',

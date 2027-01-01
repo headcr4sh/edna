@@ -141,6 +141,8 @@ const Map<String, String> itNavigation = {
   'Return to real time': 'Torna al tempo reale',
   'Scan bodies to reveal their orbits.':
       'Scansiona i corpi celesti per vedere le loro orbite.',
+  'Dashed orbits use simulated starting positions.':
+      'Le orbite tratteggiate usano posizioni iniziali simulate.',
   'Orbit data incomplete': 'Dati orbitali incompleti',
   'Local view': 'Vista locale',
   '3D rendering is unavailable.': 'Il rendering 3D non è disponibile.',

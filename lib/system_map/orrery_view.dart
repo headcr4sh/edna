@@ -110,7 +110,7 @@ class OrreryView extends StatefulWidget {
 
 class _OrreryViewState extends State<OrreryView>
     with TickerProviderStateMixin, BodyHoverSource {
-  late OrreryModel _model = OrreryModel(widget.map);
+  late OrreryModel _model = OrreryModel.forDisplay(widget.map);
   OrreryNode? _target;
   bool _ownOrbit = false;
   OrreryNode? get _anchor =>
@@ -215,8 +215,10 @@ class _OrreryViewState extends State<OrreryView>
     if (widget.showSurveyProgress != oldWidget.showSurveyProgress) {
       _bodyItems = null;
     }
-    if (!listEquals(widget.map.bodies, oldWidget.map.bodies)) {
-      _model = OrreryModel(widget.map);
+    if (widget.map.addressKey != oldWidget.map.addressKey ||
+        widget.map.name != oldWidget.map.name ||
+        !listEquals(widget.map.bodies, oldWidget.map.bodies)) {
+      _model = OrreryModel.forDisplay(widget.map);
       _bodyItems = null;
       _target = _model.match(_target?.body);
       _scheduleFit();
@@ -547,6 +549,9 @@ class _OrreryViewState extends State<OrreryView>
         widget.orrerySelected && over?.ring == null ? over?.node.body : null,
       );
       final partial = _model.bodies.any((n) => !positions.containsKey(n));
+      final estimated = positions.keys.any(
+        (n) => n != frame && n.orbit?.timed == false,
+      );
       final local = frame?.parent != null || _model.roots.length > 1;
       final noOrbits =
           (frame == null || frame.span == 0) &&
@@ -625,7 +630,7 @@ class _OrreryViewState extends State<OrreryView>
                     left: 12,
                     child: IgnorePointer(child: _FrameStats()),
                   ),
-                if (partial)
+                if (partial || estimated)
                   Positioned(
                     top: widget.padding.top,
                     left: 12,
@@ -634,9 +639,16 @@ class _OrreryViewState extends State<OrreryView>
                       child: Opacity(
                         opacity: t,
                         child: Text(
-                          noOrbits
-                              ? tr('Scan bodies to reveal their orbits.')
-                              : tr('Orbit data incomplete'),
+                          [
+                            if (partial)
+                              noOrbits
+                                  ? tr('Scan bodies to reveal their orbits.')
+                                  : tr('Orbit data incomplete'),
+                            if (estimated)
+                              tr(
+                                'Dashed orbits use simulated starting positions.',
+                              ),
+                          ].join('\n'),
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             shadows: [

@@ -140,6 +140,8 @@ const Map<String, String> esNavigation = {
   'Return to real time': 'Volver al tiempo real',
   'Scan bodies to reveal their orbits.':
       'Escanea los cuerpos para ver sus órbitas.',
+  'Dashed orbits use simulated starting positions.':
+      'Las órbitas discontinuas usan posiciones iniciales simuladas.',
   'Orbit data incomplete': 'Datos orbitales incompletos',
   'Local view': 'Vista local',
   '3D rendering is unavailable.': 'El renderizado 3D no está disponible.',

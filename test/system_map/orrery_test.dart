@@ -6,6 +6,7 @@ import 'package:edna/system_map/kepler_orbit.dart';
 import 'package:edna/system_map/orrery_model.dart';
 import 'package:edna/system_map/orrery_scene.dart';
 import 'package:edna/system_map/orrery_view.dart';
+import 'package:edna/system_map/surface_position.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -38,6 +39,22 @@ SystemBody _satellite({bool dated = true, bool moon = false, double e = 0}) =>
       anomalyEpoch: dated ? _epoch : null,
       orbitalPeriodDays: moon ? 1 : 365,
     );
+
+SystemBody _cataloguePlanet({int id = 3, double? period = 4}) =>
+    SystemBody.fromEdsm({
+      'name': 'Test $id',
+      'type': 'Planet',
+      'bodyId': id,
+      'parents': [
+        {'Star': 0},
+      ],
+      'isLandable': true,
+      'radius': 2000,
+      'semiMajorAxis': 1,
+      'orbitalPeriod': period,
+      'rotationalPeriod': 1,
+      'argOfPeriapsis': 0,
+    })!;
 
 void main() {
   test(
@@ -80,6 +97,81 @@ void main() {
   );
 
   test(
+    'catalogue motion is repeatable and stays out of measured positions',
+    () {
+      final planet = _cataloguePlanet();
+      final moon = _satellite(moon: true);
+      final map = SystemMap(
+        name: 'Test',
+        address: 123,
+        bodies: [_star, planet, moon],
+      );
+      final model = OrreryModel.forDisplay(map);
+      final root = model.primary!;
+      final node = model.match(planet)!;
+      final start = root.positions(_epoch);
+      expect(start, hasLength(3));
+      expect(node.frame, same(root));
+      expect(node.focus, same(node));
+      expect(node.orbit!.timed, isFalse);
+      expect(node.orbit!.e, 0);
+      expect(root.span, greaterThan(node.orbit!.a));
+      expect(
+        start[model.match(moon)!]!.x,
+        closeTo(start[node]!.x + moon.semiMajorAxisKm!, 1e-6),
+      );
+      final again = OrreryModel.forDisplay(map);
+      expect(
+        again.primary!.positions(_epoch)[again.match(planet)!],
+        start[node],
+      );
+      expect(
+        root.positions(_epoch.add(const Duration(days: 4)))[node],
+        start[node],
+      );
+      final opposite = root.positions(
+        _epoch.add(const Duration(days: 2)),
+      )[node]!;
+      expect(opposite.x, closeTo(-start[node]!.x, 1e-6));
+      expect(opposite.z, closeTo(-start[node]!.z, 1e-6));
+      final measured = OrreryModel(map);
+      expect(
+        measured.match(planet)!.frame,
+        isNot(measured.match(_star)!.frame),
+      );
+      expect(
+        SurfaceSun.forSpot(map, (body: planet, latitude: 0.0, longitude: 0.0)),
+        isEmpty,
+      );
+      expect(planet.anomalyEpoch, isNull);
+      expect(planet.meanAnomaly, isNull);
+      expect(planet.ascendingNode, isNull);
+    },
+  );
+
+  test(
+    'a negative catalogue period runs backwards and a missing period stays undated',
+    () {
+      OrbitPoint? at(double? period, int days) {
+        final planet = _cataloguePlanet(period: period);
+        final model = OrreryModel.forDisplay(
+          SystemMap(name: 'Test', bodies: [_star, planet]),
+        );
+        return model
+            .match(planet)!
+            .orbit!
+            .position(_epoch.add(Duration(days: days)));
+      }
+
+      final difference = at(-4, 1)! - at(4, -1)!;
+      expect(difference.dot(difference), lessThan(1e-12));
+      expect(at(-4, 1), isNot(at(4, 1)));
+      expect(at(0, 1), isNull);
+      expect(at(null, 1), isNull);
+    },
+  );
+
+  test(
     'catalogue binaries share a frame despite slightly different rounded periods',
     () {
       SystemBody star(int id) => SystemBody.fromEdsm({
@@ -103,12 +195,45 @@ void main() {
       expect(model.primary!.span, greaterThan(0));
       expect(model.match(star(1))!.orbitSpan, model.primary!.span);
       expect(model.primary!.positions(_epoch), hasLength(1));
+      final preview = OrreryModel.forDisplay(
+        SystemMap(name: 'Test', bodies: [star(2), star(1)]),
+      );
+      final positions = preview.primary!.positions(_epoch);
+      expect(positions, hasLength(3));
+      final first = positions[preview.match(star(1))!]!;
+      final second = positions[preview.match(star(2))!]!;
+      final sum = first * 2 + second;
+      expect(sum.dot(sum), lessThan(1e-10));
       expect(
         model.bodies.first.orbit!.p.dot(model.bodies.last.orbit!.p),
         closeTo(-1, 1e-12),
       );
     },
   );
+
+  test('a catalogue pair without a shared orbit remains locally focusable', () {
+    SystemBody member(int id) => SystemBody.fromEdsm({
+      'name': 'Test $id',
+      'type': 'Planet',
+      'bodyId': id,
+      'parents': [
+        {'Null': 1},
+        {'Star': 0},
+      ],
+      'semiMajorAxis': .001,
+      'orbitalPeriod': 5,
+      'argOfPeriapsis': id == 2 ? 0 : 180,
+    })!;
+    final model = OrreryModel.forDisplay(
+      SystemMap(name: 'Test', bodies: [_star, member(2), member(4)]),
+    );
+    final first = model.match(member(2))!;
+    final second = model.match(member(4))!;
+    expect(first.frame, same(second.frame));
+    expect(first.frame, isNot(model.match(_star)!.frame));
+    expect(first.frame.positions(_epoch).keys, containsAll([first, second]));
+    expect(first.focus, same(first));
+  });
 
   testWidgets(
     'open Orrery, receive scans, visit a moon system, control time and return',
@@ -167,7 +292,22 @@ void main() {
       expect(tester.getCenter(incomplete).dy, lessThan(150));
       expect(scene().positions, hasLength(1));
       expect(scene().view.distance, greaterThan(1e8));
-      await show([_star, _satellite(), _satellite(moon: true)]);
+      await show([_star, _cataloguePlanet()]);
+      final preview = find.text(
+        'Dashed orbits use simulated starting positions.',
+      );
+      expect(preview, findsOneWidget);
+      expect(incomplete, findsNothing);
+      expect(scene().positions, hasLength(2));
+      expect(scene().positions.keys.last.orbit!.timed, isFalse);
+      await show([
+        _star,
+        _cataloguePlanet().merge(_satellite()),
+        _satellite(moon: true),
+      ]);
+      expect(preview, findsNothing);
+      expect(scene().positions.keys.elementAt(1).orbit!.timed, isTrue);
+
       expect(hint, findsNothing);
       expect(incomplete, findsNothing);
       expect(scene().positions, hasLength(3));
