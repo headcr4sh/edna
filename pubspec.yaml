@@ -66,6 +66,7 @@ flutter:
   shaders:
   - assets/atmosphere.frag
   - assets/body.frag
+  - assets/jet_canvas.frag
   - assets/map_aa.frag
   - assets/terminator.frag
   - path: assets/overlay/visor.frag
@@ -101,7 +102,15 @@ flutter:
   - assets/journal-importer.json
   - path: assets/galaxy/
     platforms: [web]
+  - path: assets/jet.frag
+    platforms: [web]
+  - path: assets/jet.glsl
+    platforms: [web]
   - path: assets/mesh.vert
+    platforms: [web]
+  - path: assets/accretion.frag
+    platforms: [web]
+  - path: assets/accretion.glsl
     platforms: [web]
   - path: assets/globe.frag
     platforms: [web]

@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/system_map/body_surface.dart';
 import 'package:edna/system_map/kepler_orbit.dart';
+import 'package:edna/system_map/pulsar.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:flutter/widgets.dart' show Matrix4;
 
@@ -39,7 +40,14 @@ final class OrreryDisc {
     final base = star
         ? (14 + math.log(1 + size / 150000) * 2).clamp(14.0, 23.0)
         : (3 + math.log(1 + size / 1200) * 2).clamp(3.0, 12.0);
-    final minimum = base * math.sqrt(view.distance / depth).clamp(.65, 1.6);
+    final minimum =
+        base *
+        math.sqrt(view.distance / depth).clamp(.65, 1.6) *
+        (body.isBlackHole
+            ? diagramShadowScale
+            : Pulsar.of(body) != null
+            ? .30
+            : 1);
 
     // Tangents from the eye give a circle on axis. Off axis the apparent
     // centre moves outwards and the silhouette stretches in that direction.
@@ -152,11 +160,13 @@ final class OrreryDisc {
     final normal = east * x + Offset(east.dy, -east.dx) * up;
     final w = 1 - k * towardEye;
     final local = normal * (radius * math.sqrt(1 - k * k) / w);
+    return (point: center + projectOffset(local), facing: (towardEye - k) / w);
+  }
+
+  /// Stretch a displacement along the apparent major axis, as in [transform].
+  Offset projectOffset(Offset local) {
     final along = local.dx * _axis.dx + local.dy * _axis.dy;
-    return (
-      point: center + local + _axis * (along * (_stretch - 1)),
-      facing: (towardEye - k) / w,
-    );
+    return local + _axis * (along * (_stretch - 1));
   }
 
   Offset localPoint(Offset point) {

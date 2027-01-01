@@ -7,6 +7,14 @@
     "type": "fragment",
     "file": "assets/globe.frag"
   },
+  "JetFragment": {
+    "type": "fragment",
+    "file": "assets/jet.frag"
+  },
+  "AccretionFragment": {
+    "type": "fragment",
+    "file": "assets/accretion.frag"
+  },
   "TrackFragment": {
     "type": "fragment",
     "file": "assets/track.frag"

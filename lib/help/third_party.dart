@@ -265,6 +265,12 @@ const List<ThirdPartyCredit> bundledAssets = [
         'https://forums.frontier.co.uk/threads/exploration-value-formulae.232000/',
   ),
   ThirdPartyCredit(
+    name: 'Elite Pulsar – Neutron star jets',
+    author: 'CMDR Kayahr and Aster',
+    license: 'Community research, no licence stated',
+    url: 'https://github.com/asterborne/elite-pulsar',
+  ),
+  ThirdPartyCredit(
     name: 'Elite Meridian – Planetary rotation',
     author: 'CMDR Kayahr and Codex',
     license: 'Community research, no licence stated',

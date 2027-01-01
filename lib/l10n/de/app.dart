@@ -147,6 +147,7 @@ const Map<String, String> deApp = {
   'Eccentricity': 'Exzentrizität',
   'Orbital period': 'Umlaufzeit',
   '{value} days': '{value} Tage',
+  'Jet reach (est. from spin)': 'Jetlänge (aus Rotation geschätzt)',
   'Rotation': 'Rotation',
   'First discovered by you': 'Zuerst von dir entdeckt',
   'Estimated cartographics payout': 'Geschätzter Kartografieerlös',

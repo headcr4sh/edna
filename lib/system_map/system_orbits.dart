@@ -17,6 +17,7 @@ import 'package:edna/system_map/body_surface.dart';
 import 'package:edna/system_map/body_tree.dart';
 import 'package:edna/system_map/orrery_scene.dart';
 import 'package:edna/system_map/orrery_view.dart';
+import 'package:edna/system_map/pulsar.dart';
 import 'package:edna/system_map/station_glyph.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/system_map/system_toolbar.dart';
@@ -217,7 +218,10 @@ class _SystemOrbitsState extends State<SystemOrbits>
       final radius =
           BodyGlyph.discRadius(body.kind, layout.tiles[entry.key]!.size) *
           pose.scale;
-      if (!(Offset.zero & size).inflate(radius).contains(center)) continue;
+      final extent = body.isBlackHole
+          ? radius * diagramShadowScale * accretionExtent
+          : radius * (Pulsar.of(body)?.diagramReach ?? 1);
+      if (!(Offset.zero & size).inflate(extent).contains(center)) continue;
       clock.radius = radius;
       _visible[clock] = surfaceIntervalMs(body, radius);
     }
@@ -382,7 +386,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
     final animated = bodies
         .where(
           (b) =>
-              hasGranulation(b) ||
+              hasStellarActivity(b) ||
               (b.rotationPeriodDays?.isFinite == true &&
                   b.rotationPeriodDays != 0),
         )
@@ -689,6 +693,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
                               // labels, station widgets or selection markers.
                               child: RepaintBoundary(
                                 child: CustomPaint(
+                                  key: const ValueKey('orbit-meshes'),
                                   painter: _DiagramMeshes(
                                     gpu,
                                     layout,

@@ -4,6 +4,8 @@ import 'package:hooks/hooks.dart';
 void main(final List<String> args) async {
   await build(args, (final input, final output) async {
     output.dependencies.add(input.packageRoot.resolve('assets/surface.glsl'));
+    output.dependencies.add(input.packageRoot.resolve('assets/jet.glsl'));
+    output.dependencies.add(input.packageRoot.resolve('assets/accretion.glsl'));
     output.dependencies.add(
       input.packageRoot.resolve('assets/scene_inputs.glsl'),
     );

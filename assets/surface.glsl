@@ -40,6 +40,7 @@ const float kBrokenCloud = 16.;
 const float kBandedTauri = 17.;
 const float kRedTauri = 18.;
 const float kGoldTauri = 19.;
+const float kBlackHole = 20.;
 
 // On cold T Tauri stars the broad belts stay in place as their edges
 // churn. The blue channel stays almost constant across the disc.
@@ -329,6 +330,7 @@ vec3 overcast(vec3 uv,vec3 offset) {
 }
 
 vec3 surfaceColour(vec3 normal, float z, float daylight) {
+  if (surface == kBlackHole) return base;
   vec2 axis = vec2(cos(angle),sin(angle));
   float x = dot(normal.xy,axis);
   float up = dot(normal.xy,vec2(axis.y,-axis.x));

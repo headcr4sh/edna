@@ -522,7 +522,7 @@ void main() {
     expect(rotationAngle(1, null), 0);
   });
 
-  test('only resolved photospheres need updates without axial spin', () {
+  test('only resolved stellar activity needs updates without axial spin', () {
     SystemBody star(String type) =>
         SystemBody(id: 1, name: 'Test', kind: BodyKind.star, subType: type);
 
@@ -530,14 +530,60 @@ void main() {
     expect(surfaceIntervalMs(sun, 20), 1000);
     expect(surfaceIntervalMs(sun, 60), inInclusiveRange(17, 33));
     expect(surfaceIntervalMs(sun, 200), 16);
-    for (final type in [
-      'Black Hole',
-      'Neutron Star',
-      'White Dwarf',
-      'T Star',
-    ]) {
+    for (final type in ['Black Hole', 'Supermassive Black Hole']) {
+      expect(surface(type, kind: BodyKind.star).kind, SurfaceKind.blackHole);
+      expect(surfaceIntervalMs(star(type), 6), 1000);
+      expect(surfaceIntervalMs(star(type), 20), 33);
+      expect(surfaceIntervalMs(star(type), 200), 16);
+    }
+    for (final type in ['Neutron Star', 'White Dwarf', 'T Star']) {
       expect(surfaceIntervalMs(star(type), 200), 1000);
     }
+  });
+
+  testWidgets('the black hole has a dark core and a looping luminous disc', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      bodyProgram.value = await ui.FragmentProgram.fromAsset(
+        'assets/body.frag',
+      );
+      const body = SystemBody(
+        id: 0,
+        name: 'Example',
+        kind: BodyKind.star,
+        subType: 'Black Hole',
+      );
+      Future<List<int>> profile(int ms) async {
+        final recorder = ui.PictureRecorder();
+        BodyGlyph.paintAt(
+          ui.Canvas(recorder),
+          const ui.Offset(160, 160),
+          body,
+          48 / BodyGlyph.discRadius(body.kind, 1),
+          surfaceView: (roll: 0, latitude: .22, longitude: 0, perspective: 0),
+          activityTime: DateTime.fromMillisecondsSinceEpoch(ms),
+        );
+        final picture = recorder.endRecording();
+        final image = await picture.toImage(320, 320);
+        final pixels = (await image.toByteData())!;
+        final center = (160 * 320 + 160) * 4;
+        expect(pixels.getUint8(center), lessThan(10));
+        expect(pixels.getUint8(center + 3), 255);
+        expect(pixels.getUint8(3), 0);
+        final red = [
+          for (var y = 48; y < 113; y++) pixels.getUint8((y * 320 + 160) * 4),
+        ];
+        expect(red.reduce(math.max), greaterThan(160));
+        image.dispose();
+        picture.dispose();
+        return red;
+      }
+
+      final first = await profile(0);
+      expect(await profile(1000), isNot(equals(first)));
+      expect(await profile(60000), equals(first));
+    });
   });
 
   testWidgets('stellar activity and axial rotation use independent clocks', (

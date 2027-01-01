@@ -147,6 +147,7 @@ const Map<String, String> frApp = {
   'Eccentricity': 'Excentricité',
   'Orbital period': 'Période orbitale',
   '{value} days': '{value} jours',
+  'Jet reach (est. from spin)': 'Portée du jet (estimée selon la rotation)',
   'Rotation': 'Rotation',
   'First discovered by you': 'Découvert en premier par vous',
   'Estimated cartographics payout': 'Paiement cartographique estimé',

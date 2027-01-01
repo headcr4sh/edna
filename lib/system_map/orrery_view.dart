@@ -384,8 +384,16 @@ class _OrreryViewState extends State<OrreryView>
         padding: widget.padding,
       );
       if (closeUp || (_camera.distance / orbit.distance - 1).abs() < 1e-6) {
-        fitRadius = km;
-        diameter = _size.shortestSide / 2;
+        // Frame both poles instead of zooming past the jets to the tiny core.
+        if (anchor!.pulsar case final pulsar?) {
+          fitRadius = pulsar.extentKm;
+          final area = widget.padding.deflateRect(Offset.zero & _size);
+          diameter =
+              (area.isEmpty ? _size.shortestSide : area.shortestSide) * .82;
+        } else {
+          fitRadius = km;
+          diameter = _size.shortestSide * (anchor.body.isBlackHole ? .30 : .50);
+        }
       }
     }
     _camera.fitSphere(

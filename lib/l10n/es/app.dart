@@ -149,6 +149,7 @@ const Map<String, String> esApp = {
   'Eccentricity': 'Excentricidad',
   'Orbital period': 'Periodo orbital',
   '{value} days': '{value} días',
+  'Jet reach (est. from spin)': 'Alcance del chorro (estimado por rotación)',
   'Rotation': 'Rotación',
   'First discovered by you': 'Descubierto primero por ti',
   'Estimated cartographics payout': 'Pago cartográfico estimado',

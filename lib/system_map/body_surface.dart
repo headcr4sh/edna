@@ -1,11 +1,13 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:edna/system_map/pulsar.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:flutter/foundation.dart';
 
 // Load on first use and repaint when ready.
 final atmosphereProgram = _loadProgram('assets/atmosphere.frag');
+final jetProgram = _loadProgram('assets/jet_canvas.frag');
 final bodyProgram = _loadProgram('assets/body.frag');
 final terminatorProgram = _loadProgram('assets/terminator.frag');
 
@@ -39,10 +41,11 @@ enum SurfaceKind {
   brokenCloud,
   bandedTauri,
   redTauri,
-  goldTauri;
+  goldTauri,
+  blackHole;
 
   bool get activeStar => switch (this) {
-    star || bandedTauri || redTauri || goldTauri => true,
+    star || bandedTauri || redTauri || goldTauri || blackHole => true,
     _ => false,
   };
 }
@@ -148,10 +151,12 @@ BodySurface _classify(
   );
   BodySurface bands(int color) => surface(SurfaceKind.bands, color);
   if (kind == BodyKind.star) {
-    if (type.contains('black hole')) {
-      return surface(SurfaceKind.compact, 0x020204);
+    if (SystemBody.blackHoleType(type)) {
+      return surface(SurfaceKind.blackHole, 0x010103);
     }
-    if (type.contains('neutron')) return surface(SurfaceKind.compact, 0xdbd9ff);
+    if (type.contains('neutron') || type == 'n') {
+      return surface(SurfaceKind.compact, 0xe9f8ff);
+    }
     if (type.contains('white dwarf')) {
       return surface(SurfaceKind.compact, 0xe0e2fa);
     }
@@ -368,9 +373,22 @@ const diagramSurface = (
   perspective: 0.0,
 );
 
-bool hasGranulation(SystemBody body) =>
+// Look up at the disc so its broad, bright arc runs below the shadow.
+const blackHoleDiagramSurface = (
+  roll: -math.pi / 5,
+  latitude: -math.pi / 7,
+  longitude: 0.0,
+  perspective: 0.0,
+);
+
+bool hasStellarActivity(SystemBody body) =>
     body.kind == BodyKind.star &&
     bodySurface(body.kind, body.subType, body).kind.activeStar;
+
+// The complete lensed image fits the diagram glyph. In perspective the
+// scanned radius belongs to the shadow alone. The light fades by 3.6 radii.
+const accretionExtent = 3.6;
+const diagramShadowScale = .43;
 
 /// The diagram scales the cached glyph from outside its repaint boundary.
 /// Use its on-screen radius to fade out activity on tiny stars.
@@ -385,6 +403,15 @@ double stellarDetail(double radius) => ((radius - 24) / 80).clamp(0.0, 1.0);
 /// Keep equatorial motion below 1/20 of a screen pixel per frame, up to
 /// about 60 Hz. Granulation evolves independently of axial rotation.
 int surfaceIntervalMs(SystemBody body, double radius) {
+  if (Pulsar.of(body) case final jet?) return jet.intervalMs(radius);
+  // A black hole has no visible surface to spin. Only animate resolved gas.
+  if (body.isBlackHole) {
+    return switch (radius) {
+      < 10 => 1000,
+      < 60 => 33,
+      _ => 16,
+    };
+  }
   final days = body.rotationPeriodDays;
   var interval = 1000;
   if (days != null && days.isFinite && days != 0 && radius > 0) {
@@ -392,7 +419,7 @@ int surfaceIntervalMs(SystemBody body, double radius) {
     interval = (period / (40 * math.pi * radius)).clamp(16, 0x7fffffff).floor();
   }
   final detail = stellarDetail(radius);
-  if (detail > 0 && hasGranulation(body)) {
+  if (detail > 0 && hasStellarActivity(body)) {
     return math.min(interval, (33 - 17 * detail).round());
   }
   return interval;

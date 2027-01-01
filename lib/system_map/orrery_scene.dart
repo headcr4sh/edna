@@ -18,6 +18,7 @@ import 'package:edna/system_map/orrery_light.dart';
 import 'package:edna/system_map/orrery_model.dart';
 import 'package:edna/system_map/orrery_path.dart';
 import 'package:edna/system_map/orrery_rings.dart';
+import 'package:edna/system_map/pulsar.dart';
 import 'package:edna/system_map/station_glyph.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/theme/edna_theme.dart';
@@ -144,6 +145,7 @@ final class OrreryScene extends CustomPainter {
   }) : super(
          repaint: Listenable.merge([
            bodyProgram,
+           jetProgram,
            atmosphereProgram,
            terminatorProgram,
            surfaceClock,
@@ -179,6 +181,33 @@ final class OrreryScene extends CustomPainter {
       }
       if (node.isBarycentre && unresolved) minimum[node] = limit;
       if (node.visible) {
+        if (node.pulsar case final jet?) {
+          final reach = jet.extentKm;
+          // A cone can cross the viewport when its star is off screen.
+          final center = view.project(
+            position,
+            clipViewport: false,
+            clipDepth: false,
+          );
+          final bound = depth > reach
+              ? reach *
+                    (_focalPixels + (center! - view.center).distance) /
+                    (depth - reach)
+              : double.infinity;
+          if ((flyingToBody && progress < 1) ||
+              (depth > -reach &&
+                  (depth <= reach ||
+                      viewport.inflate(bound).contains(center!)))) {
+            final px =
+                jet.lengthKm * _focalPixels / math.max(depth, jet.lengthKm);
+            if (px > 1 || progress < 1) {
+              _jets.add((node: node, jet: jet, position: position, pixels: px));
+              if (surfaceClock != null) {
+                surfaceTickMs = math.min(surfaceTickMs, jet.intervalMs(px));
+              }
+            }
+          }
+        }
         OrreryLight? illumination() =>
             OrreryLight.at(node.body, position, stars, view, progress);
         final disc = OrreryDisc.project(view, position, node.body);
@@ -216,7 +245,9 @@ final class OrreryScene extends CustomPainter {
         // A camera flight can move the destination off screen while the
         // symbol is still crossing the diagram.
         final bounds = flyingToBody ? symbol : disc;
-        final margin = BodyGlyph.maxRingScale * bounds.outerRadius;
+        final extent = node.body.isBlackHole ? accretionExtent : 1.0;
+        final margin =
+            math.max(BodyGlyph.maxRingScale, extent) * bounds.outerRadius;
         if (!viewport.inflate(margin).contains(bounds.center)) {
           // A wide ring can cross the viewport long after its planet leaves.
           final outer = node.outerRingRadiusKm;
@@ -228,7 +259,10 @@ final class OrreryScene extends CustomPainter {
           }
         }
         if (surfaceClock != null &&
-            viewport.inflate(symbol.outerRadius).contains(symbol.center)) {
+            node.pulsar == null &&
+            viewport
+                .inflate(symbol.outerRadius * extent)
+                .contains(symbol.center)) {
           surfaceTickMs = math.min(
             surfaceTickMs,
             surfaceIntervalMs(node.body, symbol.outerRadius),
@@ -325,6 +359,8 @@ final class OrreryScene extends CustomPainter {
   final BodyRing? selectedRing;
   late final OrreryHit? hovered;
   final _symbols = <_Symbol>[];
+  final _jets =
+      <({OrreryNode node, Pulsar jet, OrbitPoint position, double pixels})>[];
   final _ringsOnly = <OrreryRings>[];
   final _unresolved = <OrreryNode>{};
   final _orbits = <OrreryNode>[];
@@ -735,6 +771,43 @@ final class OrreryScene extends CustomPainter {
     return result;
   }
 
+  // The transition and the canvas fallback project each pole separately.
+  void _paintJets(Canvas canvas) {
+    final now = surfaceClock?.value ?? DateTime.now();
+    for (final (:node, :jet, :position, pixels: _) in _jets) {
+      final body = node.body;
+      final origin = diagram[body];
+      final seed = bodySurface(body.kind, body.subType, body).seed;
+      final angle = jet.phase(now);
+      final opacity = _preview(body)
+          ? edsmPreviewOpacity
+          : (origin?.dimmed == true ? .6 : 1.0);
+      for (final sign in [-1.0, 1.0]) {
+        final tip = position + node.equator.normal * (sign * jet.lengthKm);
+        final projected = view.projectSegment(position, tip);
+        if (projected == null) continue;
+        var (from, to) = projected;
+        var width =
+            jet.lengthKm *
+            jet.spread *
+            _focalPixels /
+            math.max(view.depth(tip), view.distance * .0007);
+        if (origin != null && progress < 1) {
+          final length = origin.radius * jet.diagramReach;
+          from = Offset.lerp(origin.center, from, progress)!;
+          to = Offset.lerp(
+            origin.center +
+                Offset.fromDirection(Pulsar.diagramAngle, length * sign),
+            to,
+            progress,
+          )!;
+          width = lerpDouble(length * jet.spread, width, progress)!;
+        }
+        BodyGlyph.paintJet(canvas, from, to, width, jet, angle, seed, opacity);
+      }
+    }
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
@@ -750,6 +823,7 @@ final class OrreryScene extends CustomPainter {
     }
     if (flightRoute.length > 1 && orbitOpacity > 0) _drawRoute(canvas);
     if (renderer == null) {
+      if (_jets.isNotEmpty) _paintJets(canvas);
       for (final rings in _ringsOnly) {
         final body = rings.node.body;
         rings.paint(
@@ -997,7 +1071,10 @@ final class OrreryScene extends CustomPainter {
   SurfaceView _surfaceView(OrreryNode node, OrreryDisc disc) {
     final delta = view.frustum.eye - positions[node]!;
     final distance = math.sqrt(delta.dot(delta));
-    if (distance == 0 || !distance.isFinite) return diagramSurface;
+    final start = node.body.isBlackHole
+        ? blackHoleDiagramSurface
+        : diagramSurface;
+    if (distance == 0 || !distance.isFinite) return start;
     final eye = delta * (1 / distance);
     final (:right, :down) = discAxes(view, eye);
     final axes = node.equator;
@@ -1007,12 +1084,11 @@ final class OrreryScene extends CustomPainter {
     // the direction of the projected spin axis alone is ambiguous.
     final east = right * math.cos(roll) + down * math.sin(roll);
     final longitude = math.atan2(east.dot(axes.q), east.dot(axes.p));
-    final offset =
-        (roll - diagramSurface.roll + math.pi) % (2 * math.pi) - math.pi;
+    final offset = (roll - start.roll + math.pi) % (2 * math.pi) - math.pi;
     return (
-      roll: diagramSurface.roll + offset * progress,
+      roll: start.roll + offset * progress,
       latitude: lerpDouble(
-        diagramSurface.latitude,
+        start.latitude,
         math.asin(pole.dot(eye).clamp(-1, 1)),
         progress,
       )!,
@@ -1249,10 +1325,15 @@ final class OrreryScene extends CustomPainter {
     OrreryDisc disc,
     DiagramBody? origin,
     Size text,
-    bool atmosphere,
+    SystemBody body,
   ) {
-    final right =
-        disc.extentX + (atmosphere ? math.min(7.0, disc.radius * .43) : 0) + 7;
+    final right = body.isBlackHole
+        ? disc.extentX * 2.9 + 7
+        : disc.extentX +
+              (body.hasSurfaceAtmosphere
+                  ? math.min(7.0, disc.radius * .43)
+                  : 0) +
+              7;
     if (origin == null || progress == 1) {
       return disc.center.translate(right, -text.height / 2);
     }
@@ -1302,16 +1383,13 @@ final class OrreryScene extends CustomPainter {
           ? 1 - progress
           : 1.0;
       var text = _text(node, active, opacity);
-      final scale = disc == null ? 1.0 : BodyGlyph.labelScale(2 * disc.radius);
+      final scale = disc == null || node.pulsar != null
+          ? 1.0
+          : BodyGlyph.labelScale(2 * disc.radius);
       final labelSize = text.size * scale;
       final topLeft = disc == null
           ? start.translate(0, -text.height / 2)
-          : _labelPosition(
-              disc,
-              diagram[node.body],
-              labelSize,
-              node.body.hasSurfaceAtmosphere,
-            );
+          : _labelPosition(disc, diagram[node.body], labelSize, node.body);
       final box = topLeft & labelSize;
       if (!(Offset.zero & size).overlaps(box)) {
         if (renderer == null) text.dispose();

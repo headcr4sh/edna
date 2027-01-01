@@ -346,6 +346,16 @@ final class SystemBody {
   /// Unlike the game's BodyID it also identifies entries without a scan.
   final int? edsmOnlyId;
 
+  bool get isBlackHole => kind == BodyKind.star && blackHoleType(subType);
+
+  static bool blackHoleType(String? type) => switch (type?.toLowerCase()) {
+    'h' ||
+    'black hole' ||
+    'supermassive black hole' ||
+    'supermassiveblackhole' => true,
+    _ => false,
+  };
+
   /// Distances in a common unit for comparing orbits, surfaces and rings.
   double? get semiMajorAxisKm => semiMajorAxisAu == null
       ? null

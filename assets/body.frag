@@ -21,9 +21,14 @@ out vec4 frag_color;
 
 #define bodyPixels radius
 #include "surface.glsl"
+#include "accretion.glsl"
 
 void main() {
   vec2 xy = (FlutterFragCoord().xy-center)/radius;
+  if (surface == kBlackHole) {
+    frag_color = accretion(xy,angle,latitude,activityPhase,seed,radius,longitude);
+    return;
+  }
   float z = sqrt(max(0.0,1.0-dot(xy,xy)));
   // Intersect the viewing ray with the sphere. At close range the visible
   // cap ends before the equator. Rotate into the body's fixed 3D frame.

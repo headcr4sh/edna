@@ -3,6 +3,7 @@ import 'dart:ui' as ui show Gradient;
 
 import 'package:edna/system_map/body_surface.dart';
 import 'package:edna/system_map/kepler_orbit.dart';
+import 'package:edna/system_map/pulsar.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -152,6 +153,46 @@ class BodyGlyph extends StatelessWidget {
     return null;
   }
 
+  /// A side view of one cone, also used during the flight into the Orrery.
+  static void paintJet(
+    Canvas canvas,
+    Offset center,
+    Offset tip,
+    double width,
+    Pulsar jet,
+    double phase,
+    double seed,
+    double opacity,
+  ) {
+    final delta = tip - center;
+    final length = delta.distance;
+    if (length < .5 || !length.isFinite || !width.isFinite || width <= 0) {
+      return;
+    }
+    final shader = jetProgram.value?.fragmentShader();
+    if (shader == null) return;
+    shader
+      ..setFloat(0, phase)
+      ..setFloat(1, jet.activity)
+      ..setFloat(2, seed)
+      ..setFloat(3, opacity)
+      ..setFloat(4, length)
+      ..setFloat(5, width)
+      ..setFloat(6, 0)
+      ..setFloat(7, 0);
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(delta.direction);
+    canvas.drawRect(
+      Rect.fromLTRB(0, -width, length, width),
+      Paint()
+        ..shader = shader
+        ..blendMode = BlendMode.screen,
+    );
+    canvas.restore();
+    shader.dispose();
+  }
+
   /// Draw the same symbol directly into a projected map.
   static void paintAt(
     Canvas canvas,
@@ -249,7 +290,9 @@ class BodyGlyph extends StatelessWidget {
         ? math.max(11.0, hazeExtent(radius))
         : 11.0;
     if (body.kind == BodyKind.star) {
-      margin = _starGlowExtent(radius, projected: true);
+      margin = body.isBlackHole
+          ? radius * (accretionExtent - 1)
+          : _starGlowExtent(radius, projected: true);
     }
     if (schematicRings) {
       margin = math.max(margin, radius * (ringScale(body.rings) - 1));
@@ -371,6 +414,7 @@ class _GlyphPainter extends CustomPainter {
   }) : super(
          repaint: Listenable.merge([
            bodyProgram,
+           if (body != null && Pulsar.of(body) != null) jetProgram,
            if (projected && hasAtmosphere) atmosphereProgram,
            clock,
          ]),
@@ -408,7 +452,31 @@ class _GlyphPainter extends CustomPainter {
 
     final r = BodyGlyph.discRadius(kind, size.shortestSide);
     final surface = bodySurface(kind, subType, body);
-    final starColour = kind == BodyKind.star ? surface.color : null;
+    final hole = surface.kind == SurfaceKind.blackHole;
+    final jet = body == null ? null : Pulsar.of(body!);
+    final scale = hole
+        ? diagramShadowScale
+        : jet != null
+        ? Pulsar.coreScale
+        : 1.0;
+    final core = r * (1 - (1 - scale) * diagram);
+    if (jet != null && !decorationsOnly && !projected) {
+      final reach = r * jet.diagramReach;
+      final axis = Offset.fromDirection(Pulsar.diagramAngle, reach);
+      for (final end in [c - axis, c + axis]) {
+        BodyGlyph.paintJet(
+          canvas,
+          c,
+          end,
+          reach * jet.spread,
+          jet,
+          jet.phase(time ?? clock?.value),
+          surface.seed,
+          1,
+        );
+      }
+    }
+    final starColour = kind == BodyKind.star && !hole ? surface.color : null;
     final halo = projected && hasAtmosphere
         ? r + math.min(7.0, r * .43)
         : BodyGlyph._limb(r, hasAtmosphere);
@@ -419,25 +487,45 @@ class _GlyphPainter extends CustomPainter {
         Path()
           ..fillType = PathFillType.evenOdd
           ..addRect(canvas.getLocalClipBounds())
-          ..addOval(Rect.fromCircle(center: c, radius: r)),
+          ..addOval(Rect.fromCircle(center: c, radius: core)),
       );
     }
     if (starColour != null) {
       // A mask blur allocates a texture for the entire transformed path,
       // even when only a sliver of an oblique star is on screen.
-      final extent = BodyGlyph._starGlowExtent(r, projected: projected);
-      final outer = r + extent;
+      final extent = jet == null
+          ? BodyGlyph._starGlowExtent(core, projected: projected)
+          : math.min(core * 6.5, 96.0);
+      final outer = core + extent;
       circle(
         outer,
         Paint()
           ..shader = RadialGradient(
-            colors: [
-              for (final alpha in const [.52, .28, .13, .082, .026, .004, 0.0])
-                starColour.withValues(alpha: alpha),
-            ],
+            colors: jet != null
+                ? const [
+                    Color(0xDBBBE9FF),
+                    Color(0x998DAEFF),
+                    Color(0x615B6CFF),
+                    Color(0x2F4857ED),
+                    Color(0x133436AC),
+                    Color(0x043234AD),
+                    Color(0x003234AD),
+                  ]
+                : [
+                    for (final alpha in const [
+                      .52,
+                      .28,
+                      .13,
+                      .082,
+                      .026,
+                      .004,
+                      0.0,
+                    ])
+                      starColour.withValues(alpha: alpha),
+                  ],
             stops: [
               for (final t in const [0, .04, .13, .39, .58, .8, 1])
-                (r + extent * t) / outer,
+                (core + extent * t) / outer,
             ],
           ).createShader(Rect.fromCircle(center: c, radius: outer)),
       );
@@ -453,27 +541,32 @@ class _GlyphPainter extends CustomPainter {
       final splitLava =
           shader != null && shade != null && surface.kind == SurfaceKind.lava;
       if (shader != null) {
+        final view = hole && diagram == 1
+            ? blackHoleDiagramSurface
+            : surfaceView;
         final instant = time ?? clock?.value;
         final plasma = surface.kind.activeStar ? activityTime ?? instant : null;
         shader
           ..setFloat(0, c.dx)
           ..setFloat(1, c.dy)
-          ..setFloat(2, r)
+          ..setFloat(2, core)
           ..setFloat(3, surface.seed)
           ..setFloat(4, surface.kind.index.toDouble())
           ..setFloat(5, color.r)
           ..setFloat(6, color.g)
           ..setFloat(7, color.b)
-          ..setFloat(8, surfaceView.roll)
+          ..setFloat(8, view.roll)
           ..setFloat(9, starColour == null ? diagram : 0)
           ..setFloat(10, surface.polarCap)
-          ..setFloat(11, surfaceView.latitude)
+          ..setFloat(11, view.latitude)
           ..setFloat(
             12,
-            surfaceView.longitude -
-                rotationAngle(body?.rotationPeriodDays, instant),
+            hole
+                ? view.longitude
+                : view.longitude -
+                      rotationAngle(body?.rotationPeriodDays, instant),
           )
-          ..setFloat(13, surfaceView.perspective)
+          ..setFloat(13, view.perspective)
           // Integer harmonics in the shader join smoothly at each minute.
           ..setFloat(
             14,
@@ -490,9 +583,9 @@ class _GlyphPainter extends CustomPainter {
             18,
             hasAtmosphere && projected ? BodyGlyph.atmosphereOpacity(r) : 0,
           );
-        circle(r, Paint()..shader = shader);
-      } else if (starColour != null) {
-        circle(r, Paint()..color = color);
+        circle(hole ? core * accretionExtent : core, Paint()..shader = shader);
+      } else if (starColour != null || hole) {
+        circle(core, Paint()..color = color);
       } else {
         circle(
           r,
@@ -500,16 +593,6 @@ class _GlyphPainter extends CustomPainter {
             ..shader = RadialGradient(
               colors: [color, Color.lerp(color, Colors.black, .16 * diagram)!],
             ).createShader(Rect.fromCircle(center: c, radius: r)),
-        );
-      }
-      if (subType?.toLowerCase().contains('black hole') == true) {
-        final width = math.min(1.0, r / 30);
-        circle(
-          r - width / 2,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = width
-            ..color = const Color(0xFF41464A),
         );
       }
       if (starColour == null) shade?.call(canvas, c, r);

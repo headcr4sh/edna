@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:edna/system_map/body_tree.dart';
 import 'package:edna/system_map/kepler_orbit.dart';
+import 'package:edna/system_map/pulsar.dart';
 import 'package:edna/system_map/system_body.dart';
 
 /// The ordered parent chains also locate ScanBaryCentre events, which have
@@ -139,6 +140,7 @@ final class OrreryNode {
 
   /// The ring plane and reference frame for satellite orbits.
   late final OrbitAxes equator;
+  late final Pulsar? pulsar = visible ? Pulsar.of(body) : null;
   late final double outerRingRadiusKm = body.rings.fold<double>(
     0,
     (radius, ring) =>
@@ -161,25 +163,27 @@ final class OrreryNode {
   }
 
   /// Bound all the paths, rings and discs drawn relative to this body.
-  late final double span = children.fold<double>(outerRingRadiusKm, (
-    radius,
-    child,
-  ) {
-    final path = child.orbit;
-    if (path == null) return radius;
-    return math.max(
-      radius,
-      path.a * (1 + path.e) +
-          (path.timed ? math.max(child.span, child._radius) : 0),
-    );
-  });
+  late final double span = children.fold<double>(
+    math.max(outerRingRadiusKm, pulsar?.extentKm ?? 0.0),
+    (radius, child) {
+      final path = child.orbit;
+      if (path == null) return radius;
+      return math.max(
+        radius,
+        path.a * (1 + path.e) +
+            (path.timed ? math.max(child.span, child._radius) : 0),
+      );
+    },
+  );
 
   /// Maximum dot product with a frustum plane normal over every phase.
   /// An ellipse projects to an interval about its centre, displaced from
   /// the focus by -ae. Add the satellite's own extent recursively so moon
   /// systems stay in frame even when the simulation clock is accelerated.
   double extent(OrbitPoint normal) {
-    var result = _radius * math.sqrt(normal.dot(normal));
+    var result =
+        math.max(_radius, pulsar?.extentKm ?? 0.0) *
+        math.sqrt(normal.dot(normal));
     if (outerRingRadiusKm > 0) {
       final x = normal.dot(equator.p);
       final y = normal.dot(equator.q);
@@ -228,7 +232,9 @@ final class OrreryNode {
   /// when the companion is itself a binary. Frame wider satellites separately.
   double get _envelope {
     final path = orbit!;
-    final size = _binarySpan ?? math.max(_radius, outerRingRadiusKm);
+    final size =
+        _binarySpan ??
+        math.max(_radius, math.max(outerRingRadiusKm, pulsar?.extentKm ?? 0.0));
     return path.a * (1 + path.e) + (path.timed ? size : 0);
   }
 

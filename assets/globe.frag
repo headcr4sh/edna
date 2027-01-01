@@ -35,7 +35,6 @@ vec3 shadeGlobe(vec3 n) {
   }
   vec3 colour = surfaceColour(normal,z,daylight);
   if (globe.down.w > 0.0) colour = airlight(colour,z,daylight,globe.down.w);
-  if (globe.pose.x > 0.0 && z*z < 2.0*globe.pose.x) colour=vec3(.255,.275,.29);
   return mix(vec3(.020,.035,.051),colour,globe.tint.a);
 }
 

@@ -10,6 +10,21 @@ const _globe = Program(
   blend: Compositing.opaque,
   fragmentBlock: 'GlobeInfo',
 );
+const _jet = Program(
+  'Jet',
+  _vertex,
+  vertex: 'Mesh',
+  depth: DepthTest.read,
+  blend: Compositing.screen,
+  fragmentBlock: 'JetInfo',
+);
+const _accretion = Program(
+  'Accretion',
+  _vertex,
+  vertex: 'Mesh',
+  depth: DepthTest.read,
+  fragmentBlock: 'DiscInfo',
+);
 const _band = Program(
   'Band',
   _vertex,
@@ -60,12 +75,13 @@ Float32List _sphere(int segments) {
 
 final class OrreryRenderer {
   OrreryRenderer(this._gpu, this.refresh, this._aa);
-  static const _programs = [_globe, _band, _track, _sprite];
+  static const _programs = [_globe, _jet, _accretion, _band, _track, _sprite];
   static bool _msaa(OrreryAA aa) => aa == OrreryAA.auto || aa == OrreryAA.msaa;
 
   static Future<void> prepareDevice(OrreryAA aa) async {
     // The animated transition also uses the canvas shaders.
     bodyProgram;
+    jetProgram;
     atmosphereProgram;
     terminatorProgram;
     await MapGpu.prepare('orrery', _programs, msaa: _msaa(aa));
@@ -351,9 +367,7 @@ final class OrreryRenderer {
         color.g,
         color.b,
         opacity,
-        body.subType?.toLowerCase().contains('black hole') == true
-            ? math.min(1 / pixels, 1 / 30)
-            : 0,
+        0,
         0,
         -rotationAngle(body.rotationPeriodDays, now),
         0,
@@ -368,6 +382,112 @@ final class OrreryRenderer {
       ]);
 
     return data;
+  }
+
+  // One strip for both open cones. Repeated apex vertices join the two
+  // fans. The third column is the vector from the centre to the axial tip.
+  static final _cones = Float32List.fromList([
+    for (final pole in [-1.0, 1.0]) ...[
+      0,
+      0,
+      0,
+      0,
+      for (var i = 0; i <= 48; i++) ...[
+        math.cos(i * math.pi / 24),
+        math.sin(i * math.pi / 24),
+        pole,
+        0,
+        0,
+        0,
+        0,
+        0,
+      ],
+    ],
+  ]);
+
+  void _jets(
+    Submit submit,
+    Float32List lens,
+    SystemBody body,
+    Pulsar jet,
+    vm.Matrix4 model,
+    double width,
+    DateTime? now,
+    double opacity, [
+    double azimuth = 0,
+  ]) {
+    _mesh(
+      submit,
+      _jet,
+      _cones,
+      model,
+      lens,
+      Float32List.fromList([
+        jet.phase(now) + azimuth,
+        jet.activity,
+        bodySurface(body.kind, body.subType, body).seed,
+        opacity,
+        width,
+        0,
+        0,
+        0,
+      ]),
+    );
+  }
+
+  // The lens is an image in the observer's plane. Its two axes follow
+  // the projected silhouette, with depth tested against the opaque globes.
+  void _drawAccretion(
+    Submit submit,
+    Float32List lens,
+    SystemBody body,
+    vm.Vector3 center,
+    double radius,
+    double pixelRatio,
+    SurfaceView orientation,
+    double phase,
+    double opacity, {
+    OrreryDisc? disc,
+  }) {
+    final side = 2 * accretionExtent * radius;
+    final x = disc?.projectOffset(Offset(side, 0)) ?? Offset(side, 0);
+    final y = disc?.projectOffset(Offset(0, side)) ?? Offset(0, side);
+    final model = vm.Matrix4(
+      x.dx,
+      -x.dy,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      y.dx,
+      -y.dy,
+      0,
+      0,
+      center.x,
+      center.y,
+      center.z,
+      1,
+    );
+    final surface = bodySurface(body.kind, body.subType, body);
+    _mesh(
+      submit,
+      _accretion,
+      _quad,
+      model,
+      lens,
+      Float32List.fromList([
+        orientation.roll,
+        orientation.latitude,
+        phase,
+        surface.seed,
+        2 * accretionExtent,
+        (disc?.radius ?? radius) * pixelRatio,
+        opacity,
+        orientation.longitude,
+      ]),
+    );
   }
 
   /// Orthographic pass for the entire diagram, clipped to one viewport.
@@ -415,29 +535,65 @@ final class OrreryRenderer {
     }
     _paint(canvas, size, ratio, (submit) {
       for (final e in entries) {
-        final r = e.radius;
-        if (r <= 0 || !(Offset.zero & size).inflate(r).contains(e.center)) {
+        final jet = Pulsar.of(e.body);
+        final r = jet == null ? e.radius : e.radius * Pulsar.coreScale;
+        final extentPx = e.body.isBlackHole
+            ? r * accretionExtent * diagramShadowScale
+            : e.radius * (jet?.diagramReach ?? 1);
+        if (r <= 0 ||
+            !(Offset.zero & size).inflate(extentPx).contains(e.center)) {
           continue;
         }
         final phase =
             (e.time?.microsecondsSinceEpoch ?? 0) %
             Duration.microsecondsPerMinute *
             (2 * math.pi / Duration.microsecondsPerMinute);
-        final data =
-            _surface(
-                e.body,
-                r,
-                e.time,
-                phase,
-                0,
-                _opacity(showSurveyProgress && e.body.edsmOnly, e.dimmed),
-              )
-              ..[5] = diagramSurface.latitude
-              ..[7] = e.body.kind == BodyKind.star ? 0 : 1
-              ..[16] = 1
-              ..[19] = diagramSurface.roll
-              ..[21] = -1
-              ..[26] = 1;
+        final opacity = _opacity(
+          showSurveyProgress && e.body.edsmOnly,
+          e.dimmed,
+        );
+        if (e.body.isBlackHole) {
+          _drawAccretion(
+            submit,
+            lens,
+            e.body,
+            vm.Vector3(e.center.dx, -e.center.dy, 0),
+            r * diagramShadowScale,
+            ratio,
+            blackHoleDiagramSurface,
+            phase,
+            opacity,
+          );
+          continue;
+        }
+        if (jet != null) {
+          final axis = Offset.fromDirection(Pulsar.diagramAngle, extentPx);
+          final model =
+              vm.Matrix4.translationValues(e.center.dx, -e.center.dy, 0)
+                ..setEntry(0, 0, -axis.dy * jet.spread)
+                ..setEntry(1, 0, -axis.dx * jet.spread)
+                ..setEntry(1, 1, 0)
+                ..setEntry(0, 2, axis.dx)
+                ..setEntry(1, 2, -axis.dy)
+                ..setEntry(2, 2, 0);
+          _jets(
+            submit,
+            lens,
+            e.body,
+            jet,
+            model,
+            extentPx * jet.spread * ratio,
+            e.time,
+            opacity,
+          );
+        }
+        final data = _surface(e.body, r, e.time, phase, 0, opacity)
+          ..[5] = diagramSurface.latitude
+          ..[7] = e.body.kind == BodyKind.star ? 0 : 1
+          ..[16] = 1
+          ..[19] = diagramSurface.roll
+          ..[21] = -1
+          ..[26] = 1;
         // Cover the outer half of the edge pixels as well. The shader
         // recovers the original silhouette in physical pixels.
         final pixels = r * ratio;
@@ -777,6 +933,58 @@ final class OrreryRenderer {
             ..[5] = arc.width * 5
             ..[6] = arc._span
             ..[7] = (frame.flow?.value ?? 0) - arc._offset,
+        );
+      }
+      for (final (:node, :jet, :position, :pixels) in frame._jets) {
+        final axes = node.equator;
+        final facing = axes.facing(view.frustum.eye - position);
+        final reach = jet.lengthKm / unit;
+        final model = vm.Matrix4.translation(point(position));
+        void column(int index, OrbitPoint direction, double scale) {
+          final v = rotate(direction) * scale;
+          model
+            ..setEntry(0, index, v.x)
+            ..setEntry(1, index, v.y)
+            ..setEntry(2, index, v.z);
+        }
+
+        column(0, facing.x, reach * jet.spread);
+        column(1, facing.y, reach * jet.spread);
+        column(2, axes.normal, reach);
+        final body = node.body;
+        final azimuth = math.atan2(facing.x.dot(axes.q), facing.x.dot(axes.p));
+        _jets(
+          submit,
+          lens,
+          body,
+          jet,
+          model,
+          pixels * jet.spread * pixelRatio,
+          plasma,
+          _opacity(frame._preview(body), frame.diagram[body]?.dimmed == true),
+          -azimuth,
+        );
+      }
+      // Composite the transparent light after the tracks. The sphere
+      // itself wrote depth at the scanned radius in the opaque pass.
+      for (final symbol in frame._symbols) {
+        final body = symbol.node.body;
+        if (!body.isBlackHole) continue;
+        final disc = symbol.disc;
+        final depth = symbol.depth / unit;
+        final scale = depth / focal;
+        final offset = (disc.center - view.center) * scale;
+        _drawAccretion(
+          submit,
+          lens,
+          body,
+          vm.Vector3(offset.dx, -offset.dy, -depth),
+          disc.radius * scale,
+          pixelRatio,
+          frame._surfaceView(symbol.node, disc),
+          phase,
+          _opacity(frame._preview(body), frame.diagram[body]?.dimmed == true),
+          disc: disc,
         );
       }
       for (final slot in markers) {

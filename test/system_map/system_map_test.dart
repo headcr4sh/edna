@@ -145,10 +145,15 @@ double _bracketStroke(WidgetTester tester, Finder brackets) {
 
 List<Rect> _orbitSegments(final WidgetTester tester, final Finder diagram) {
   final canvas = TestRecordingCanvas();
+  // With the GPU ready, the orbit path is painted in the same layer as
+  // the globes, leaving just the interactive children in the diagram.
+  final layer = tester.widget<CustomPaint>(diagram).painter != null
+      ? diagram
+      : find.byKey(const ValueKey('orbit-meshes'));
   tester
-      .widget<CustomPaint>(diagram)
+      .widget<CustomPaint>(layer)
       .painter!
-      .paint(canvas, tester.getSize(diagram));
+      .paint(canvas, tester.getSize(layer));
   final draw = canvas.invocations.singleWhere(
     (final record) => record.invocation.memberName == #drawPath,
   );

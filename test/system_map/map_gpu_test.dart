@@ -1,11 +1,14 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:edna/app_settings.dart';
 import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/render/map_gpu.dart';
+import 'package:edna/system_map/body_surface.dart';
 import 'package:edna/system_map/kepler_orbit.dart';
+import 'package:edna/system_map/orrery_disc.dart';
 import 'package:edna/system_map/orrery_model.dart';
 import 'package:edna/system_map/orrery_scene.dart';
 import 'package:edna/system_map/station_glyph.dart';
@@ -16,6 +19,8 @@ import 'package:flutter_test/flutter_test.dart';
 /// a graphics context in the widget test runner.
 class _Capture implements MapGpu {
   int sprites = 0;
+  final jets = <(Float32List, Float32List)>[];
+  final accretion = <(Float32List, Float32List)>[];
   final axes = <Float32List>[];
   final tracks = <Float32List>[];
   final frames = <Float32List>[];
@@ -58,12 +63,31 @@ class _Capture implements MapGpu {
         }
         return;
       }
+      if (p.name == 'Jet') {
+        expect(p.depth, DepthTest.read);
+        final ends = [for (var i = 2; i < vertices.length; i += 4) vertices[i]];
+        expect(ends.toSet(), {-1.0, 0.0, 1.0});
+        jets.add((
+          Float32List.fromList(frame),
+          Float32List.fromList(fragment!),
+        ));
+        return;
+      }
+      if (p.name == 'Accretion') {
+        expect(p.depth, DepthTest.read);
+        expect(count, 4);
+        accretion.add((
+          Float32List.fromList(frame),
+          Float32List.fromList(fragment!),
+        ));
+        return;
+      }
       if (p.name == 'Band') return;
       expect(p.name, 'Globe');
       expect(p.depth, DepthTest.write);
       if (frame[23] > 0) {
-        expect(fragment![27], 160);
-        expect(frame[0], 80.5);
+        expect(fragment![27], greaterThan(0));
+        expect(frame[0] * 2, closeTo(fragment[27] + 1, 1e-4));
       } else {
         expect(fragment![27], lessThanOrEqualTo(0));
       }
@@ -82,6 +106,165 @@ class _Capture implements MapGpu {
 }
 
 void main() {
+  test(
+    'the diagram animates jets and the Orrery projects their full axial reach',
+    () {
+      final body = SystemBody.fromScan({
+        'BodyName': 'Puekeau PE-E d13-128 A',
+        'BodyID': 2,
+        'StarType': 'N',
+        'Radius': 11175.780273,
+        'RotationPeriod': .275584,
+        'AxialTilt': .4,
+      })!;
+      final node = OrreryModel(
+        SystemMap(name: 'Example', bodies: [body]),
+      ).primary!;
+      const size = Size(800, 600);
+      final capture = _Capture();
+      final renderer = OrreryRenderer(capture, () {}, null);
+      final recorder = PictureRecorder();
+      final canvas = Canvas(recorder);
+      for (final ms in [0, 100]) {
+        renderer.diagram(canvas, size, 2, [
+          (
+            body: body,
+            center: size.center(Offset.zero),
+            radius: 80.0,
+            dimmed: false,
+            time: DateTime.fromMillisecondsSinceEpoch(ms),
+          ),
+        ]);
+      }
+      expect(capture.jets, hasLength(2));
+      expect(capture.jets.first.$2[0], isNot(capture.jets.last.$2[0]));
+      expect(node.span, greaterThan(node.pulsar!.lengthKm));
+      for (final distance in [8000000.0, 100000000.0]) {
+        final camera = OrbitCamera(
+          galacticBounds: false,
+          pose: (
+            focus: orbitOrigin,
+            azimuth: .1,
+            elevation: .2,
+            distance: distance,
+          ),
+        );
+        final view = camera.view(size);
+        final scene = OrreryScene(
+          view,
+          'Example',
+          {node: orbitOrigin},
+          null,
+          null,
+          renderer: renderer,
+        );
+        renderer.render(canvas, scene, 1);
+        final (model, _) = capture.jets.last;
+        expect(model[23], lessThan(0));
+        final reach =
+            math.sqrt(
+              model[8] * model[8] + model[9] * model[9] + model[10] * model[10],
+            ) *
+            distance;
+        expect(reach, closeTo(3171543.58, 1.0));
+        for (final sign in [-1.0, 1.0]) {
+          final depth = -(model[14] + sign * model[10]);
+          final projected = Offset(
+            400 + 400 * model[16] * (model[12] + sign * model[8]) / depth,
+            300 - 300 * model[17] * (model[13] + sign * model[9]) / depth,
+          );
+          final expected = view.project(
+            node.equator.normal * (sign * node.pulsar!.lengthKm),
+            clipViewport: false,
+            clipDepth: false,
+          )!;
+          expect((projected - expected).distance, lessThan(.001));
+        }
+        camera.dispose();
+      }
+      expect(capture.jets, hasLength(4));
+      renderer.dispose();
+      recorder.endRecording().dispose();
+    },
+  );
+
+  test(
+    'black holes use diagram scale, then the scanned radius and viewing angle',
+    () {
+      final body = SystemBody.fromScan({
+        'BodyName': 'Example',
+        'BodyID': 0,
+        'StarType': 'H',
+        'Radius': 12479.796875,
+      })!;
+      expect(body.isBlackHole, isTrue);
+      expect(body.physicalRadiusKm, closeTo(12.479796875, 1e-8));
+      final node = OrreryModel(
+        SystemMap(name: 'Example', bodies: [body]),
+      ).primary!;
+      const size = Size(800, 600);
+      final capture = _Capture();
+      final renderer = OrreryRenderer(capture, () {}, null);
+      final recorder = PictureRecorder();
+      final canvas = Canvas(recorder);
+      renderer.diagram(canvas, size, 2, [
+        (
+          body: body,
+          center: size.center(Offset.zero),
+          radius: 80.0,
+          dimmed: false,
+          time: null,
+        ),
+      ]);
+      final (model, disc) = capture.accretion.single;
+      expect(disc[0], closeTo(blackHoleDiagramSurface.roll, 1e-6));
+      expect(disc[1], closeTo(blackHoleDiagramSurface.latitude, 1e-6));
+      expect(disc[1], isNegative, reason: 'view the disc from below');
+      expect(disc[5], closeTo(160 * diagramShadowScale, 1e-4));
+      expect(model[0], closeTo(disc[5] * accretionExtent, 1e-4));
+      for (final elevation in [.1, 1.1]) {
+        final camera = OrbitCamera(
+          galacticBounds: false,
+          pose: (
+            focus: orbitOrigin,
+            azimuth: .1,
+            elevation: elevation,
+            distance: 85.0,
+          ),
+        );
+        final view = camera.view(size);
+        final projected = OrreryDisc.project(view, orbitOrigin, body)!;
+        expect(projected.enlarged, isFalse);
+        final scene = OrreryScene(
+          view,
+          'Example',
+          {node: orbitOrigin},
+          null,
+          null,
+          renderer: renderer,
+        );
+        renderer.render(canvas, scene, 2);
+        expect(
+          capture.frames.last[0],
+          closeTo(body.physicalRadiusKm! / 85, 1e-6),
+        );
+        final (frame, info) = capture.accretion.last;
+        expect(info[5], closeTo(projected.radius * 2, 1e-4));
+        expect(
+          frame[0] * view.focalLength * size.height / 2,
+          closeTo(projected.radius * 2 * accretionExtent, 1e-3),
+        );
+        camera.dispose();
+      }
+      expect(
+        capture.accretion[1].$2[1],
+        isNot(closeTo(capture.accretion[2].$2[1], .1)),
+      );
+      renderer.dispose();
+      recorder.endRecording().dispose();
+    },
+  );
+
   test('only survey progress dims EDSM globes in both projections', () {
     const body = SystemBody(
       id: 1,

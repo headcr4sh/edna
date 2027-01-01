@@ -22,6 +22,7 @@ import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/system_map/body_value.dart';
+import 'package:edna/system_map/pulsar.dart';
 import 'package:edna/system_map/surface_details.dart';
 import 'package:edna/system_map/surface_position.dart';
 import 'package:edna/system_map/system_body.dart';
@@ -29,6 +30,7 @@ import 'package:edna/system_map/system_station.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/detail_facts.dart';
 import 'package:edna/widgets/edna_heading.dart';
+import 'package:edna/widgets/focus_visible.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart'
     show kDoubleTapTimeout, kDoubleTapTouchSlop;
@@ -1144,6 +1146,13 @@ class BodyDetails extends StatefulWidget {
 class _BodyDetailsState extends State<BodyDetails> with BodyHoverSource {
   TapUpDetails? _release;
   bool _overBelt = false;
+  bool _focused = false;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusVisible.watch();
+  }
 
   @override
   Widget build(final BuildContext context) {
@@ -1220,6 +1229,10 @@ class _BodyDetailsState extends State<BodyDetails> with BodyHoverSource {
               hoverBody(over ? widget.body : null);
             }
           },
+          onFocusChange: indicator == null
+              ? null
+              : (value) => setState(() => _focused = value),
+          focusColor: indicator == null ? null : Colors.transparent,
           hoverColor: indicator == null ? null : Colors.transparent,
           highlightColor: indicator == null ? null : Colors.transparent,
           splashFactory: indicator == null ? null : NoSplash.splashFactory,
@@ -1228,7 +1241,18 @@ class _BodyDetailsState extends State<BodyDetails> with BodyHoverSource {
               : Stack(
                   fit: StackFit.passthrough,
                   clipBehavior: Clip.none,
-                  children: [widget.child, if (color != null) indicator(color)],
+                  children: [
+                    widget.child,
+                    if (color != null)
+                      indicator(color)
+                    else if (_focused)
+                      ValueListenableBuilder<bool>(
+                        valueListenable: FocusVisible.shown,
+                        builder: (_, visible, _) => visible
+                            ? indicator(Colors.white)
+                            : const SizedBox.shrink(),
+                      ),
+                  ],
                 ),
         ),
       ),
@@ -2239,7 +2263,17 @@ List<(String, String)> _orbitFacts(final SystemBody b) => [
     (tr('Mean anomaly'), '${_number(value)}°'),
   if (b.orbitalPeriodDays case final value?)
     (tr('Orbital period'), _days(value)),
-  if (b.rotationPeriodDays case final value?) (tr('Rotation'), _days(value)),
+  if (Pulsar.of(b) case final pulsar?) ...[
+    (
+      tr('Rotation'),
+      '${_number(1 / pulsar.frequency.abs(), digits: 6)} s · ${_number(pulsar.frequency.abs(), digits: 3)} Hz',
+    ),
+    (
+      tr('Jet reach (est. from spin)'),
+      tr('{ls} ls', {'ls': _number(pulsar.lightSeconds, digits: 3)}),
+    ),
+  ] else if (b.rotationPeriodDays case final value?)
+    (tr('Rotation'), _days(value)),
   if (b.axialTilt case final value?) (tr('Axial tilt'), '${_number(value)}°'),
   if (b.tidallyLocked case final value?) (tr('Tidally locked'), _yesNo(value)),
 ];
