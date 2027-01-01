@@ -13,9 +13,32 @@ float jetNoise(vec2 p) {
              mix(jetHash(i+vec2(0,1)),jetHash(i+vec2(1,1)),f.x),f.y);
 }
 
+// White dwarfs show a slow, outward wind. The filaments follow the
+// pole without winding around it. Integer harmonics join at the loop.
+vec4 dwarfWind(float t, vec2 radial, vec4 motion, float widthPx) {
+  float phase = motion.x;
+  float key = motion.z;
+  float detail = smoothstep(2.,16.,widthPx);
+  float x = radial.x;
+  float wave = 27.*t - 4.*phase + key;
+  float drift = .055*sin(13.*t - 2.*phase + key);
+  float filament = jetNoise(vec2(8.*(x+drift), 3.*t + .3*sin(wave)) + key);
+  float wisps = jetNoise(vec2(19.*(x+drift), 5.*t + .38*cos(wave)) + key);
+  float front = .5 + .5*sin(wave + filament*4. + x*3.);
+  float edge = sin(wave*2. + 2.8*wisps + key);
+  float veil = .39 + .68*filament + .32*front + detail*(.53*(wisps-.5) + .09*edge);
+  float crossSection = exp(-2.2*x*x) * (1.-smoothstep(.58,1.,abs(x)));
+  float tail = 1.-smoothstep(.32,1.,t);
+  float density = veil*crossSection*tail;
+  vec3 ice = mix(vec3(.68,1.42,2.1),vec3(.09,.49,1.1),smoothstep(.23,.82,t));
+  vec3 light = 1.-exp(-ice*density);
+  return vec4(light,light.b)*motion.w;
+}
+
 // motion = angular phase, activity, stable seed and opacity.
 // radial = position on the circular cross section, seen from the camera.
-vec4 jetLight(float t, vec2 radial, vec4 motion, float widthPx) {
+vec4 jetLight(float t, vec2 radial, vec4 motion, float widthPx, float dwarf) {
+  if (dwarf > .5) return dwarfWind(t,radial,motion,widthPx);
   float spin = motion.y;
   float detail = smoothstep(2.,16.,widthPx);
   float flow = motion.x - t*(3.3+24.*spin) + motion.z;

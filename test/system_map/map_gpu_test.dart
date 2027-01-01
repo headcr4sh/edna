@@ -11,6 +11,7 @@ import 'package:edna/system_map/kepler_orbit.dart';
 import 'package:edna/system_map/orrery_disc.dart';
 import 'package:edna/system_map/orrery_model.dart';
 import 'package:edna/system_map/orrery_scene.dart';
+import 'package:edna/system_map/pulsar.dart';
 import 'package:edna/system_map/station_glyph.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -87,7 +88,8 @@ class _Capture implements MapGpu {
       expect(p.depth, DepthTest.write);
       if (frame[23] > 0) {
         expect(fragment![27], greaterThan(0));
-        expect(frame[0] * 2, closeTo(fragment[27] + 1, 1e-4));
+        final pixelRatio = width / frame[20];
+        expect(frame[0] * pixelRatio, closeTo(fragment[27] + 1, 1e-4));
       } else {
         expect(fragment![27], lessThanOrEqualTo(0));
       }
@@ -106,6 +108,76 @@ class _Capture implements MapGpu {
 }
 
 void main() {
+  test(
+    'white dwarf plumes follow the displayed core without changing orbital scale',
+    () {
+      final body = SystemBody.fromScan({
+        'BodyName': 'Example',
+        'BodyID': 0,
+        'StarType': 'DC',
+        'Radius': 7195266.0,
+      })!;
+      final node = OrreryModel(
+        SystemMap(name: 'Example', bodies: [body]),
+      ).primary!;
+      expect(node.pulsar, isNull);
+      expect(node.span, 0);
+      const size = Size(800, 600);
+      final capture = _Capture();
+      final renderer = OrreryRenderer(capture, () {}, null);
+      final recorder = PictureRecorder();
+      final canvas = Canvas(recorder);
+      final time = DateTime.utc(2027);
+      renderer.diagram(canvas, size, 1, [
+        (
+          body: body,
+          center: size.center(Offset.zero),
+          radius: 80.0,
+          dimmed: false,
+          time: time,
+        ),
+      ]);
+      expect(capture.jets.single.$2[6], 1);
+      expect(
+        capture.frames.single[0],
+        closeTo(80 * const WhiteDwarfJets().coreScale + 1, 1e-4),
+      );
+      for (final distance in [60000.0, 1e7]) {
+        final camera = OrbitCamera(
+          galacticBounds: false,
+          pose: (
+            focus: orbitOrigin,
+            azimuth: .1,
+            elevation: .2,
+            distance: distance,
+          ),
+        );
+        final scene = OrreryScene(
+          camera.view(size),
+          'Example',
+          {node: orbitOrigin},
+          null,
+          null,
+          renderer: renderer,
+        );
+        renderer.render(canvas, scene, 1);
+        final (model, info) = capture.jets.last;
+        expect(info[6], 1);
+        final reach = math.sqrt(
+          model[8] * model[8] + model[9] * model[9] + model[10] * model[10],
+        );
+        expect(
+          reach / capture.frames.last[0],
+          closeTo(WhiteDwarfJets.radii, 1e-5),
+        );
+        camera.dispose();
+      }
+      expect(capture.jets, hasLength(3));
+      renderer.dispose();
+      recorder.endRecording().dispose();
+    },
+  );
+
   test(
     'the diagram animates jets and the Orrery projects their full axial reach',
     () {

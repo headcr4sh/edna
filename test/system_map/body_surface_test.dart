@@ -536,7 +536,9 @@ void main() {
       expect(surfaceIntervalMs(star(type), 20), 33);
       expect(surfaceIntervalMs(star(type), 200), 16);
     }
-    for (final type in ['Neutron Star', 'White Dwarf', 'T Star']) {
+    expect(surfaceIntervalMs(star('White Dwarf'), 200), 33);
+    expect(surfaceIntervalMs(star('White Dwarf'), 4), 1000);
+    for (final type in ['Neutron Star', 'T Star']) {
       expect(surfaceIntervalMs(star(type), 200), 1000);
     }
   });

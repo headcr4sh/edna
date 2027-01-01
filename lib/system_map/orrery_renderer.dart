@@ -409,7 +409,7 @@ final class OrreryRenderer {
     Submit submit,
     Float32List lens,
     SystemBody body,
-    Pulsar jet,
+    StellarJets jet,
     vm.Matrix4 model,
     double width,
     DateTime? now,
@@ -423,13 +423,13 @@ final class OrreryRenderer {
       model,
       lens,
       Float32List.fromList([
-        jet.phase(now) + azimuth,
-        jet.activity,
+        jet.phase(now) + (jet is Pulsar ? azimuth : 0),
+        jet is Pulsar ? jet.activity : 0,
         bodySurface(body.kind, body.subType, body).seed,
         opacity,
         width,
         0,
-        0,
+        jet is WhiteDwarfJets ? 1 : 0,
         0,
       ]),
     );
@@ -535,8 +535,8 @@ final class OrreryRenderer {
     }
     _paint(canvas, size, ratio, (submit) {
       for (final e in entries) {
-        final jet = Pulsar.of(e.body);
-        final r = jet == null ? e.radius : e.radius * Pulsar.coreScale;
+        final jet = StellarJets.of(e.body);
+        final r = jet == null ? e.radius : e.radius * jet.coreScale;
         final extentPx = e.body.isBlackHole
             ? r * accretionExtent * diagramShadowScale
             : e.radius * (jet?.diagramReach ?? 1);
@@ -567,7 +567,7 @@ final class OrreryRenderer {
           continue;
         }
         if (jet != null) {
-          final axis = Offset.fromDirection(Pulsar.diagramAngle, extentPx);
+          final axis = Offset.fromDirection(StellarJets.diagramAngle, extentPx);
           final model =
               vm.Matrix4.translationValues(e.center.dx, -e.center.dy, 0)
                 ..setEntry(0, 0, -axis.dy * jet.spread)
@@ -935,10 +935,10 @@ final class OrreryRenderer {
             ..[7] = (frame.flow?.value ?? 0) - arc._offset,
         );
       }
-      for (final (:node, :jet, :position, :pixels) in frame._jets) {
+      for (final (:node, :jet, :position, :pixels, :length) in frame._jets) {
         final axes = node.equator;
         final facing = axes.facing(view.frustum.eye - position);
-        final reach = jet.lengthKm / unit;
+        final reach = length / unit;
         final model = vm.Matrix4.translation(point(position));
         void column(int index, OrbitPoint direction, double scale) {
           final v = rotate(direction) * scale;

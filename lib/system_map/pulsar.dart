@@ -1,10 +1,56 @@
 import 'dart:math' as math;
 
+import 'package:edna/exploration/survey_options.dart' show StarInterest;
 import 'package:edna/system_map/system_body.dart';
+
+/// A shared appearance for the two polar outflows. Only [Pulsar] has a
+/// predicted warning distance.
+sealed class StellarJets {
+  const StellarJets();
+
+  static StellarJets? of(SystemBody body) {
+    if (body.kind != BodyKind.star) return null;
+    if (WhiteDwarfJets.matches(body.subType)) return const WhiteDwarfJets();
+    return Pulsar.of(body);
+  }
+
+  static const diagramAngle = -.78;
+  double get coreScale;
+  double get spread;
+  double get diagramReach;
+  double phase(DateTime? time);
+  int intervalMs(double pixels);
+}
+
+/// A local effect measured in display radii, independent of spin. No
+/// distance, orbit fit or hazard boundary is inferred for a white dwarf.
+final class WhiteDwarfJets extends StellarJets {
+  const WhiteDwarfJets();
+
+  static bool matches(String? type) =>
+      type != null &&
+      (type.toLowerCase().contains('white dwarf') ||
+          StarInterest.fromSubType(type) == StarInterest.whiteDwarf);
+
+  static const radii = 3.8;
+  static const _cycle = 12 * Duration.microsecondsPerSecond;
+
+  @override
+  double get coreScale => .38;
+  @override
+  double get diagramReach => coreScale * radii;
+  @override
+  double get spread => .44;
+  @override
+  double phase(DateTime? time) =>
+      ((time?.microsecondsSinceEpoch ?? 0) % _cycle) * (2 * math.pi / _cycle);
+  @override
+  int intervalMs(double pixels) => pixels < 8 ? 1000 : 33;
+}
 
 /// The measured quantity is the axial FSD warning distance from the centre
 /// of a neutron star, per pole. https://github.com/asterborne/elite-pulsar
-final class Pulsar {
+final class Pulsar extends StellarJets {
   Pulsar._(this.frequency, this.lengthKm, this.activity);
 
   /// Signed turns per second. The sign only affects the animation.
@@ -46,10 +92,12 @@ final class Pulsar {
 
   // The aperture, pitch and phase are illustrative. The survey measured
   // neither the width nor the instantaneous position of the plasma.
+  @override
   double get spread => .14 + .155 * activity;
   double get extentKm => lengthKm * math.sqrt(1 + spread * spread);
 
   // Avoid temporal aliasing and rapid flashes. Keep slow periods intact.
+  @override
   double phase(DateTime? time) {
     final f = frequency.abs();
     final rate = f <= .25 ? f : .25 + 1.15 * (f - .25) / (f + 1.25);
@@ -61,13 +109,15 @@ final class Pulsar {
         frequency.sign;
   }
 
+  @override
   int intervalMs(double pixels) => pixels < 4
       ? 1000
       : pixels < 60 && activity < .65
       ? 33
       : 16;
 
-  static const diagramAngle = -.78;
-  static const coreScale = .15;
+  @override
+  double get coreScale => .15;
+  @override
   double get diagramReach => 1.24 + .38 * activity;
 }

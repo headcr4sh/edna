@@ -15,6 +15,7 @@ import 'package:edna/system_map/body_surface.dart' show rotationAngle;
 import 'package:edna/system_map/kepler_orbit.dart';
 import 'package:edna/system_map/orrery_model.dart';
 import 'package:edna/system_map/orrery_scene.dart';
+import 'package:edna/system_map/pulsar.dart';
 import 'package:edna/system_map/station_glyph.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/system_map/system_toolbar.dart';
@@ -384,12 +385,15 @@ class _OrreryViewState extends State<OrreryView>
         padding: widget.padding,
       );
       if (closeUp || (_camera.distance / orbit.distance - 1).abs() < 1e-6) {
-        // Frame both poles instead of zooming past the jets to the tiny core.
-        if (anchor!.pulsar case final pulsar?) {
-          fitRadius = pulsar.extentKm;
+        // Fit the complete effect. Only neutron stars supply a predicted
+        // physical jet length. A white dwarf keeps its scanned radius.
+        if (anchor!.jets case final jets?) {
+          fitRadius = jets is Pulsar ? jets.extentKm : km;
           final area = widget.padding.deflateRect(Offset.zero & _size);
           diameter =
-              (area.isEmpty ? _size.shortestSide : area.shortestSide) * .82;
+              (area.isEmpty ? _size.shortestSide : area.shortestSide) *
+              .82 /
+              (jets is WhiteDwarfJets ? WhiteDwarfJets.radii : 1);
         } else {
           fitRadius = km;
           diameter = _size.shortestSide * (anchor.body.isBlackHole ? .30 : .50);

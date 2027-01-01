@@ -12,7 +12,7 @@ void main() {
   float x = p.y/max(t*projection.y,.001);
   if (abs(x) >= 1.) { frag_color = vec4(0.); return; }
   float z = sqrt(max(0.,1.-x*x));
-  vec4 a = jetLight(t,vec2(x,z),motion,t*projection.y);
-  vec4 b = jetLight(t,vec2(x,-z),motion,t*projection.y);
+  vec4 a = jetLight(t,vec2(x,z),motion,t*projection.y,projection.z);
+  vec4 b = jetLight(t,vec2(x,-z),motion,t*projection.y,projection.z);
   frag_color = a+b-a*b;
 }

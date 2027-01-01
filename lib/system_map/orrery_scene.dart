@@ -201,7 +201,13 @@ final class OrreryScene extends CustomPainter {
             final px =
                 jet.lengthKm * _focalPixels / math.max(depth, jet.lengthKm);
             if (px > 1 || progress < 1) {
-              _jets.add((node: node, jet: jet, position: position, pixels: px));
+              _jets.add((
+                node: node,
+                jet: jet,
+                position: position,
+                pixels: px,
+                length: jet.lengthKm,
+              ));
               if (surfaceClock != null) {
                 surfaceTickMs = math.min(surfaceTickMs, jet.intervalMs(px));
               }
@@ -245,7 +251,12 @@ final class OrreryScene extends CustomPainter {
         // A camera flight can move the destination off screen while the
         // symbol is still crossing the diagram.
         final bounds = flyingToBody ? symbol : disc;
-        final extent = node.body.isBlackHole ? accretionExtent : 1.0;
+        final dwarf = node.jets is WhiteDwarfJets;
+        final extent = node.body.isBlackHole
+            ? accretionExtent
+            : dwarf
+            ? WhiteDwarfJets.radii
+            : 1.0;
         final margin =
             math.max(BodyGlyph.maxRingScale, extent) * bounds.outerRadius;
         if (!viewport.inflate(margin).contains(bounds.center)) {
@@ -267,6 +278,18 @@ final class OrreryScene extends CustomPainter {
             surfaceTickMs,
             surfaceIntervalMs(node.body, symbol.outerRadius),
           );
+        }
+        if (node.jets case final WhiteDwarfJets jet) {
+          final radius = disc.enlarged
+              ? disc.radius * depth / _focalPixels
+              : node.body.physicalRadiusKm!;
+          _jets.add((
+            node: node,
+            jet: jet,
+            position: position,
+            pixels: disc.radius * WhiteDwarfJets.radii,
+            length: radius * WhiteDwarfJets.radii,
+          ));
         }
         final light = illumination();
         _symbols.add((
@@ -360,7 +383,15 @@ final class OrreryScene extends CustomPainter {
   late final OrreryHit? hovered;
   final _symbols = <_Symbol>[];
   final _jets =
-      <({OrreryNode node, Pulsar jet, OrbitPoint position, double pixels})>[];
+      <
+        ({
+          OrreryNode node,
+          StellarJets jet,
+          OrbitPoint position,
+          double pixels,
+          double length,
+        })
+      >[];
   final _ringsOnly = <OrreryRings>[];
   final _unresolved = <OrreryNode>{};
   final _orbits = <OrreryNode>[];
@@ -774,7 +805,7 @@ final class OrreryScene extends CustomPainter {
   // The transition and the canvas fallback project each pole separately.
   void _paintJets(Canvas canvas) {
     final now = surfaceClock?.value ?? DateTime.now();
-    for (final (:node, :jet, :position, pixels: _) in _jets) {
+    for (final (:node, :jet, :position, pixels: _, :length) in _jets) {
       final body = node.body;
       final origin = diagram[body];
       final seed = bodySurface(body.kind, body.subType, body).seed;
@@ -783,12 +814,12 @@ final class OrreryScene extends CustomPainter {
           ? edsmPreviewOpacity
           : (origin?.dimmed == true ? .6 : 1.0);
       for (final sign in [-1.0, 1.0]) {
-        final tip = position + node.equator.normal * (sign * jet.lengthKm);
+        final tip = position + node.equator.normal * (sign * length);
         final projected = view.projectSegment(position, tip);
         if (projected == null) continue;
         var (from, to) = projected;
         var width =
-            jet.lengthKm *
+            length *
             jet.spread *
             _focalPixels /
             math.max(view.depth(tip), view.distance * .0007);
@@ -797,7 +828,7 @@ final class OrreryScene extends CustomPainter {
           from = Offset.lerp(origin.center, from, progress)!;
           to = Offset.lerp(
             origin.center +
-                Offset.fromDirection(Pulsar.diagramAngle, length * sign),
+                Offset.fromDirection(StellarJets.diagramAngle, length * sign),
             to,
             progress,
           )!;
@@ -1334,8 +1365,13 @@ final class OrreryScene extends CustomPainter {
                   ? math.min(7.0, disc.radius * .43)
                   : 0) +
               7;
+    // Lift the label above the horizontal optical flare.
+    final lift =
+        body.kind == BodyKind.star && WhiteDwarfJets.matches(body.subType)
+        ? (text.height / 2 + math.max(3.0, disc.radius * .075)) * progress
+        : 0.0;
     if (origin == null || progress == 1) {
-      return disc.center.translate(right, -text.height / 2);
+      return disc.center.translate(right, -text.height / 2 - lift);
     }
     final start = origin.labelOffset;
     final finish = right + text.width / 2;
@@ -1343,7 +1379,7 @@ final class OrreryScene extends CustomPainter {
       final angle = progress * math.pi / 2;
       return disc.center.translate(
             finish * progress,
-            start.dy * math.cos(angle),
+            start.dy * math.cos(angle) - lift,
           ) -
           text.center(Offset.zero);
     }
@@ -1351,6 +1387,7 @@ final class OrreryScene extends CustomPainter {
     final extent = lerpDouble(start.distance, finish, progress)!;
     return disc.center +
         Offset.fromDirection(angle, extent) -
+        Offset(0, lift) -
         text.center(Offset.zero);
   }
 
@@ -1383,7 +1420,7 @@ final class OrreryScene extends CustomPainter {
           ? 1 - progress
           : 1.0;
       var text = _text(node, active, opacity);
-      final scale = disc == null || node.pulsar != null
+      final scale = disc == null || node.jets != null
           ? 1.0
           : BodyGlyph.labelScale(2 * disc.radius);
       final labelSize = text.size * scale;

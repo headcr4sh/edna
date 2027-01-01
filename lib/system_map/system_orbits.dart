@@ -220,7 +220,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
           pose.scale;
       final extent = body.isBlackHole
           ? radius * diagramShadowScale * accretionExtent
-          : radius * (Pulsar.of(body)?.diagramReach ?? 1);
+          : radius * (StellarJets.of(body)?.diagramReach ?? 1);
       if (!(Offset.zero & size).inflate(extent).contains(center)) continue;
       clock.radius = radius;
       _visible[clock] = surfaceIntervalMs(body, radius);

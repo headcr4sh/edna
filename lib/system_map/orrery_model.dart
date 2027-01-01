@@ -140,7 +140,11 @@ final class OrreryNode {
 
   /// The ring plane and reference frame for satellite orbits.
   late final OrbitAxes equator;
-  late final Pulsar? pulsar = visible ? Pulsar.of(body) : null;
+  late final StellarJets? jets = visible ? StellarJets.of(body) : null;
+  Pulsar? get pulsar => switch (jets) {
+    final Pulsar star => star,
+    _ => null,
+  };
   late final double outerRingRadiusKm = body.rings.fold<double>(
     0,
     (radius, ring) =>

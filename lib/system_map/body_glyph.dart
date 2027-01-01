@@ -159,7 +159,7 @@ class BodyGlyph extends StatelessWidget {
     Offset center,
     Offset tip,
     double width,
-    Pulsar jet,
+    StellarJets jet,
     double phase,
     double seed,
     double opacity,
@@ -173,12 +173,12 @@ class BodyGlyph extends StatelessWidget {
     if (shader == null) return;
     shader
       ..setFloat(0, phase)
-      ..setFloat(1, jet.activity)
+      ..setFloat(1, jet is Pulsar ? jet.activity : 0)
       ..setFloat(2, seed)
       ..setFloat(3, opacity)
       ..setFloat(4, length)
       ..setFloat(5, width)
-      ..setFloat(6, 0)
+      ..setFloat(6, jet is WhiteDwarfJets ? 1 : 0)
       ..setFloat(7, 0);
     canvas.save();
     canvas.translate(center.dx, center.dy);
@@ -239,6 +239,40 @@ class BodyGlyph extends StatelessWidget {
   static double _starGlowExtent(double radius, {required bool projected}) =>
       projected ? math.min(96.0, radius * 1.8) : radius * 1.8;
 
+  // An optical flare stays horizontal even on the stretched off-axis disc.
+  static void _whiteDwarfFlare(Canvas canvas, Offset center, double radius) {
+    final transform = canvas.getTransform();
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(math.atan2(-transform[1], transform[5]));
+    const beam = RadialGradient(
+      colors: [
+        Color(0xFFFFFFFF),
+        Color(0xFFAEEBFF),
+        Color(0xA65AAEFF),
+        Color(0x002C73FF),
+      ],
+      stops: [0, .28, .52, 1],
+    );
+    final width = WhiteDwarfJets.radii * radius;
+    void streak(double height, double opacity) {
+      canvas.save();
+      canvas.scale(width, height);
+      const rect = Rect.fromLTRB(-1, -1, 1, 1);
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..color = Colors.white.withValues(alpha: opacity)
+          ..shader = beam.createShader(rect),
+      );
+      canvas.restore();
+    }
+
+    streak(radius * .29, .44);
+    streak(math.max(1.0, radius * .047), 1);
+    canvas.restore();
+  }
+
   static double hazeExtent(double radius) =>
       math.min(64.0, math.min(radius * .43, 8 + radius * .12));
 
@@ -292,6 +326,8 @@ class BodyGlyph extends StatelessWidget {
     if (body.kind == BodyKind.star) {
       margin = body.isBlackHole
           ? radius * (accretionExtent - 1)
+          : WhiteDwarfJets.matches(body.subType)
+          ? radius * (WhiteDwarfJets.radii - 1)
           : _starGlowExtent(radius, projected: true);
     }
     if (schematicRings) {
@@ -414,7 +450,7 @@ class _GlyphPainter extends CustomPainter {
   }) : super(
          repaint: Listenable.merge([
            bodyProgram,
-           if (body != null && Pulsar.of(body) != null) jetProgram,
+           if (body != null && StellarJets.of(body) != null) jetProgram,
            if (projected && hasAtmosphere) atmosphereProgram,
            clock,
          ]),
@@ -453,16 +489,16 @@ class _GlyphPainter extends CustomPainter {
     final r = BodyGlyph.discRadius(kind, size.shortestSide);
     final surface = bodySurface(kind, subType, body);
     final hole = surface.kind == SurfaceKind.blackHole;
-    final jet = body == null ? null : Pulsar.of(body!);
+    final jet = body == null ? null : StellarJets.of(body!);
     final scale = hole
         ? diagramShadowScale
         : jet != null
-        ? Pulsar.coreScale
+        ? jet.coreScale
         : 1.0;
     final core = r * (1 - (1 - scale) * diagram);
     if (jet != null && !decorationsOnly && !projected) {
       final reach = r * jet.diagramReach;
-      final axis = Offset.fromDirection(Pulsar.diagramAngle, reach);
+      final axis = Offset.fromDirection(StellarJets.diagramAngle, reach);
       for (final end in [c - axis, c + axis]) {
         BodyGlyph.paintJet(
           canvas,
@@ -487,21 +523,38 @@ class _GlyphPainter extends CustomPainter {
         Path()
           ..fillType = PathFillType.evenOdd
           ..addRect(canvas.getLocalClipBounds())
-          ..addOval(Rect.fromCircle(center: c, radius: core)),
+          ..addOval(
+            Rect.fromCircle(
+              center: c,
+              radius: jet is WhiteDwarfJets ? core * .95 : core,
+            ),
+          ),
       );
     }
     if (starColour != null) {
       // A mask blur allocates a texture for the entire transformed path,
       // even when only a sliver of an oblique star is on screen.
-      final extent = jet == null
-          ? BodyGlyph._starGlowExtent(core, projected: projected)
-          : math.min(core * 6.5, 96.0);
+      final extent = switch (jet) {
+        WhiteDwarfJets() => core * 2.5,
+        Pulsar() => math.min(core * 6.5, 96.0),
+        null => BodyGlyph._starGlowExtent(core, projected: projected),
+      };
       final outer = core + extent;
       circle(
         outer,
         Paint()
           ..shader = RadialGradient(
-            colors: jet != null
+            colors: jet is WhiteDwarfJets
+                ? const [
+                    Color(0xF5E5FAFF),
+                    Color(0xB590DCFF),
+                    Color(0x7354B9FF),
+                    Color(0x2A2F8CFF),
+                    Color(0x141C68DF),
+                    Color(0x041452C7),
+                    Color(0x001452C7),
+                  ]
+                : jet != null
                 ? const [
                     Color(0xDBBBE9FF),
                     Color(0x998DAEFF),
@@ -529,6 +582,7 @@ class _GlyphPainter extends CustomPainter {
             ],
           ).createShader(Rect.fromCircle(center: c, radius: outer)),
       );
+      if (jet is WhiteDwarfJets) BodyGlyph._whiteDwarfFlare(canvas, c, core);
     } else if (hasAtmosphere && !projected) {
       if (!externalDisc) BodyGlyph.paintSky(canvas, c, r);
     } else if (hasAtmosphere) {

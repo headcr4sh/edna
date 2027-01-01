@@ -45,9 +45,11 @@ final class OrreryDisc {
         math.sqrt(view.distance / depth).clamp(.65, 1.6) *
         (body.isBlackHole
             ? diagramShadowScale
-            : Pulsar.of(body) != null
-            ? .30
-            : 1);
+            : switch (StellarJets.of(body)) {
+                Pulsar() => .30,
+                WhiteDwarfJets() => .60,
+                null => 1.0,
+              });
 
     // Tangents from the eye give a circle on axis. Off axis the apparent
     // centre moves outwards and the silhouette stretches in that direction.

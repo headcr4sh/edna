@@ -157,8 +157,8 @@ BodySurface _classify(
     if (type.contains('neutron') || type == 'n') {
       return surface(SurfaceKind.compact, 0xe9f8ff);
     }
-    if (type.contains('white dwarf')) {
-      return surface(SurfaceKind.compact, 0xe0e2fa);
+    if (WhiteDwarfJets.matches(subType)) {
+      return surface(SurfaceKind.compact, 0xe8faff);
     }
     final tauri = type.startsWith('t tauri') || type == 'tts';
     if (tauri && temp != null && temp > 0 && temp < 4000) {
@@ -383,7 +383,8 @@ const blackHoleDiagramSurface = (
 
 bool hasStellarActivity(SystemBody body) =>
     body.kind == BodyKind.star &&
-    bodySurface(body.kind, body.subType, body).kind.activeStar;
+    (WhiteDwarfJets.matches(body.subType) ||
+        bodySurface(body.kind, body.subType, body).kind.activeStar);
 
 // The complete lensed image fits the diagram glyph. In perspective the
 // scanned radius belongs to the shadow alone. The light fades by 3.6 radii.
@@ -403,7 +404,7 @@ double stellarDetail(double radius) => ((radius - 24) / 80).clamp(0.0, 1.0);
 /// Keep equatorial motion below 1/20 of a screen pixel per frame, up to
 /// about 60 Hz. Granulation evolves independently of axial rotation.
 int surfaceIntervalMs(SystemBody body, double radius) {
-  if (Pulsar.of(body) case final jet?) return jet.intervalMs(radius);
+  if (StellarJets.of(body) case final jet?) return jet.intervalMs(radius);
   // A black hole has no visible surface to spin. Only animate resolved gas.
   if (body.isBlackHole) {
     return switch (radius) {
