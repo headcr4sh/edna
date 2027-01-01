@@ -1,3 +1,4 @@
+import 'package:edna/galaxy_map/journal_writer.dart' show JournalWriter;
 import 'package:edna/player_state/state_table_store.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' show DatabaseExecutor;
 
@@ -11,6 +12,27 @@ abstract final class CommanderKey {
     'CREATE TABLE $name (fid TEXT NOT NULL PRIMARY KEY, name TEXT, created_at INTEGER) '
     'WITHOUT ROWID',
   );
+
+  /// Before schema 34 we did not know which save a plan belonged to.
+  /// A reset *already imported* must rebuild history without cascading
+  /// through the player's current plans. The cursor is written separately.
+  static Future<void> replayReset(JournalWriter txn, String fid) async {
+    final tables = await txn.query("""
+      SELECT m.name FROM sqlite_master m
+      JOIN pragma_foreign_key_list(m.name) fk
+      WHERE m.type='table' AND fk."table"='commander' AND fk."from"='commander_id'
+      AND m.name NOT IN ('journal_read', 'colony', 'colony_slots',
+        'planned_facility', 'planned_demolition', 'colony_blueprint')
+    """);
+    for (final row in tables) {
+      final name = (row['name']! as String).replaceAll('"', '""');
+      txn.execute('DELETE FROM "$name" WHERE commander_id = ?', [fid]);
+    }
+    txn.execute(
+      'UPDATE commander SET name = NULL, created_at = NULL WHERE fid = ?',
+      [fid],
+    );
+  }
 
   /// Upgrade both the pre-30 numeric keys and the earlier FID tables in
   /// one rebuild. A commander owns all their rows except the shared journal

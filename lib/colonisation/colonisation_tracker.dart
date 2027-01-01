@@ -594,6 +594,25 @@ class ColonisationTracker {
     _docks.clear();
   }
 
+  /// During the schema 34 replay, retain edits to sites of the new career.
+  void retainSince(DateTime start) {
+    final previous = _state;
+    clear();
+    _state = ColonisationState(
+      claim: previous.claim != null && !previous.claim!.at.isBefore(start)
+          ? previous.claim
+          : null,
+      depots: [
+        for (final site in previous.depots)
+          if (!site.updated.isBefore(start)) site,
+      ],
+      removed: {
+        for (final entry in previous.removed.entries)
+          if (!entry.value.isBefore(start)) entry.key: entry.value,
+      },
+    );
+  }
+
   /// Returns true if an older snapshot had a claim that is now complete.
   bool restore(Object? json) {
     clear();

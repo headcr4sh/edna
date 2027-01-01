@@ -229,7 +229,12 @@ void main() {
     ]);
     expect(rows('PRAGMA foreign_key_check'), isEmpty);
     // Still says that the catalogue came from EDSM.
-    final now = schema(db)..remove('edsm_catalogue');
+    // The marker exists only until the first full replay. This fixture has
+    // plans but no cursor, so its marker contains no position.
+    expect(rows('SELECT * FROM legacy_journal_cursor'), isEmpty);
+    final now = schema(db)
+      ..remove('edsm_catalogue')
+      ..remove('legacy_journal_cursor');
     final fresh = schema(await upgraded('new'));
     expect(now.keys.toList(), fresh.keys.toList());
     for (final table in fresh.keys) {

@@ -579,6 +579,9 @@ class VisitedSystems {
           ? DateTime.now().millisecondsSinceEpoch
           : row['full_read_started'] as int?;
       final fullReadAt = stored?['full_read_at'] as int?;
+      final migration = fullReadStarted == null
+          ? null
+          : await _CareerMigration.load(db);
       var readAll = true;
       final cursor = _cursorFile(row);
       final offset = row?['offset'] as int? ?? 0;
@@ -715,6 +718,7 @@ class VisitedSystems {
         }
         final read = await _readJournal(
           file.file,
+          migration: migration,
           stationTypes: _stationTypes,
           carriers: carriers,
           colonies: colonies,
@@ -751,8 +755,13 @@ class VisitedSystems {
           final states = <StateChanges>[];
           final (count, cells, scans) = await writeFile((txn) async {
             if (resetCarrier) FleetCarrierStore.resetJournal(txn);
-            for (final fid in read.deleted) {
-              txn.execute('DELETE FROM commander WHERE fid = ?', [fid]);
+            for (final MapEntry(key: fid, value: reset)
+                in read.deleted.entries) {
+              if (reset == _Reset.replayed) {
+                await CommanderKey.replayReset(txn, fid);
+              } else {
+                txn.execute('DELETE FROM commander WHERE fid = ?', [fid]);
+              }
               lastAddresses.remove(fid);
             }
             // The live writer batches statements. Lookups for Location and
@@ -893,7 +902,10 @@ class VisitedSystems {
           processed += end - from;
         }
       }
-      if (readAll && reachesNewest && fullReadStarted != null) {
+      if (readAll &&
+          reachesNewest &&
+          fullReadStarted != null &&
+          (migration == null || migration.reached(players.position))) {
         final states = <StateChanges>[];
         await writeFile((txn) async {
           txn.execute(
@@ -901,6 +913,9 @@ class VisitedSystems {
             'WHERE id = 1',
             [DateTime.now().millisecondsSinceEpoch],
           );
+          if (migration != null) {
+            txn.execute('DROP TABLE legacy_journal_cursor', []);
+          }
           states.addAll(await _purgeCarriers(txn, players));
           if (colonies.isNotEmpty &&
               (await txn.query(
@@ -1945,6 +1960,7 @@ class VisitedSystems {
               rebuilt = true;
               return;
             }
+            if (from >= 20 && from < 34) await _CareerMigration.begin(db);
             await CommanderKey.migrate(db);
             // Intermediate schema 33 builds timestamped individual claims.
             if (await StateTableStore.has(db, 'colony', 'claimed_at')) {
@@ -2454,6 +2470,51 @@ final class _CarrierMarketReads {
   }
 }
 
+/// The pre-34 cursor stays fixed while journal_read advances, even across a
+/// restart halfway through the upgrade. Without a usable cursor, protect
+/// existing plans for the first replay rather than guessing their age.
+final class _CareerMigration {
+  const _CareerMigration(this.file, this.offset);
+
+  final JournalLogFileName? file;
+  final int offset;
+
+  static Future<void> begin(Database db) async {
+    if ((await db.query('commander', limit: 1)).isEmpty) return;
+    await db.execute(
+      'CREATE TABLE legacy_journal_cursor AS '
+      'SELECT file, offset FROM journal_read WHERE id = 1',
+    );
+  }
+
+  static Future<_CareerMigration?> load(Database db) async {
+    if (!await StateTableStore.has(db, 'legacy_journal_cursor', 'file')) {
+      return null;
+    }
+    final row = (await db.query('legacy_journal_cursor')).firstOrNull;
+    return _CareerMigration(_cursorFile(row), row?['offset'] as int? ?? 0);
+  }
+
+  /// Last byte already processed by the old importer in this file.
+  int through(File log, int limit) {
+    final boundary = file;
+    if (boundary == null) return limit;
+    final order = JournalLogFileName.of(log)!.compareTo(boundary);
+    if (order < 0) return limit;
+    return order == 0 ? offset : 0;
+  }
+
+  bool reached((String, int)? position) {
+    if (position == null) return false;
+    final boundary = file;
+    if (boundary == null) return true;
+    final order = JournalLogFileName.of(File(position.$1))!.compareTo(boundary);
+    return order > 0 || (order == 0 && position.$2 >= offset);
+  }
+}
+
+enum _Reset { replayed, fresh }
+
 /// Processes only complete lines after [from]. The commander carries over
 /// to the next part of the same session until the journal identifies another.
 Future<
@@ -2464,7 +2525,7 @@ Future<
     List<_Scan> scans,
     Set<String> carriers,
     Set<String> colonies,
-    Set<String> deleted,
+    Map<String, _Reset> deleted,
     List<(String, ColonyClaimChange)> claims,
     int end,
     String? fid,
@@ -2501,6 +2562,7 @@ _readJournal(
   Map<(int, String), String?>? stationTypes,
   int? until,
   int? knownEnd,
+  _CareerMigration? migration,
   void Function(int)? onBytes,
 }) async {
   final commanders = <String, String?>{?fid: null};
@@ -2513,14 +2575,15 @@ _readJournal(
   final scans = <_Scan>[];
   final carrierUpdates = <String>{};
   final colonyUpdates = <String>{};
-  final deleted = <String>{};
+  final deleted = <String, _Reset>{};
+  var historical = false;
   final claims = <(String, ColonyClaimChange)>[];
   final friends = <Map<String, dynamic>>[];
 
   // A file can contain both careers. Discard its uncommitted personal
   // changes too, keeping the shared observations of bodies and stations.
-  void forget(String id) {
-    deleted.add(id);
+  void forget(String id, DateTime at) {
+    deleted[id] = historical ? _Reset.replayed : _Reset.fresh;
     players?.forget(id);
     commanders.remove(id);
     visits.removeWhere((v) => v.fid == id);
@@ -2533,9 +2596,14 @@ _readJournal(
       }
     }
     carriers?.remove(id);
-    colonies?.remove(id);
     carrierUpdates.remove(id);
-    colonyUpdates.remove(id);
+    if (colonies?[id] case final tracker? when historical) {
+      tracker.retainSince(at);
+      colonyUpdates.add(id);
+    } else {
+      colonies?.remove(id);
+      colonyUpdates.remove(id);
+    }
     if (fid == id) {
       fid = null;
       scanAddress = null;
@@ -2553,6 +2621,7 @@ _readJournal(
   try {
     final last = records != null ? until! : knownEnd ?? await file.length();
     final limit = until == null ? last : math.min(last, until);
+    final cutoff = migration?.through(file, limit) ?? 0;
     var end = from;
     if (limit > from) {
       Future<void>? pendingMarket;
@@ -2586,7 +2655,7 @@ _readJournal(
           final at = DateTime.tryParse('${json['timestamp']}');
           if (id is String && id.isNotEmpty && at != null) {
             final start = players?.createdAt[id];
-            if (start == null || at.isAfter(start)) forget(id);
+            if (start == null || at.isAfter(start)) forget(id, at);
           }
           return;
         }
@@ -2607,11 +2676,11 @@ _readJournal(
               if (at == null) return;
               // On the first replay of an older database we may see the
               // original creation of the very career we already have.
-              final first = players?.commanders[id]?.first;
-              if (start != null
-                  ? at.isAfter(start)
-                  : first != null && first.isBefore(at)) {
-                forget(id);
+              final previous = start ?? players?.commanders[id]?.first;
+              final afterCursor = migration != null && !historical;
+              if ((previous != null && previous.isBefore(at)) ||
+                  (start == null && afterCursor)) {
+                forget(id, at);
               }
               players?.createdAt[id] = at;
             }
@@ -2655,7 +2724,13 @@ _readJournal(
           final parent = event == 'Docked' ? stations.siteParent : null;
           if (tracker.applyJournal(
             parent == null ? json : {...json, 'siteParent': parent},
-            onClaim: (change) => claims.add((commander, change)),
+            onClaim: (change) {
+              // The old importer already applied these ownership changes.
+              // Replaying a release could undo a later manual claim.
+              if (!historical || migration?.file == null) {
+                claims.add((commander, change));
+              }
+            },
           )) {
             colonyUpdates.add(commander);
           }
@@ -2783,6 +2858,7 @@ _readJournal(
         for (final record in records) {
           final at = record.position!.end;
           if (at <= from || at > limit) continue;
+          historical = at <= cutoff;
           take(record.rawJson, record.companion);
           if (pendingMarket case final Future<void> read) {
             pendingMarket = null;
@@ -2806,8 +2882,17 @@ _readJournal(
         final split = block.lastIndexOf(0x0a) + 1;
         if (split > 0) {
           partial.add(split == block.length ? block : block.sublist(0, split));
-          end += partial.length;
-          final text = decoder.convert(partial.takeBytes());
+          // Offsets are bytes, while regexp positions are UTF-16. Only the
+          // one block straddling the old cursor needs an extra conversion.
+          final data = partial.takeBytes();
+          final through = cutoff - end;
+          end += data.length;
+          final text = decoder.convert(data);
+          final oldChars = through <= 0
+              ? 0
+              : through >= data.length
+              ? text.length
+              : decoder.convert(data, 0, through).length;
           // Search the whole block once. Only allocate strings for matching
           // records, and never process a line twice for a nested event key.
           var next = 0;
@@ -2816,6 +2901,7 @@ _readJournal(
             final start = text.lastIndexOf('\n', match.start) + 1;
             final end = text.indexOf('\n', match.end);
             next = end + 1;
+            historical = next <= oldChars;
             final line = text.substring(start, end);
             // JSON accepts the trailing CR of CRLF. Preserve the old splitter
             // for files that also use a bare CR between two records.

@@ -487,6 +487,173 @@ void main() {
     'timestamp': '2026-12-31T$hour:00:00Z',
   });
 
+  // The old importer had reached this byte offset before the player
+  // planned a colony. Only a genuinely new save should destroy those edits.
+  void upgrade(File file, int? offset) {
+    committed((db) {
+      db.execute(File('test/galaxy_map/schema_22.sql').readAsStringSync());
+      db.execute("""
+        DROP TABLE kept_state;
+        DROP TABLE game_state;
+        PRAGMA user_version=20;
+        INSERT INTO commander(id,fid,name) VALUES(3,'F1','Jameson');
+        INSERT INTO colony VALUES(101,3);
+        INSERT INTO colony_slots VALUES(3,101,1,3,2);
+        INSERT INTO planned_facility(commander_id,system_address,parent_id,name,type)
+          VALUES(3,101,1,'My Plan','Outpost');
+        INSERT INTO planned_demolition VALUES(3,101,9);
+        INSERT INTO colony_blueprint(commander_id,system_address,name,created_at,updated_at,data)
+          VALUES(3,101,'My Plan','2026-12-31T11:20:00Z','2026-12-31T11:20:00Z','{}');
+      """);
+      if (offset != null) {
+        db.execute(
+          'INSERT INTO journal_read(id,file,offset,commander_id,importer_version) VALUES(1,?,?,3,7)',
+          [file.uri.pathSegments.last, offset],
+        );
+      }
+    });
+    store.importerVersion = 8;
+  }
+
+  void checkPlan({required bool kept}) => committed((db) {
+    for (final table in [
+      'colony',
+      'colony_slots',
+      'planned_facility',
+      'planned_demolition',
+      'colony_blueprint',
+    ]) {
+      expect(
+        db.select("SELECT * FROM $table WHERE commander_id='F1'"),
+        hasLength(kept ? 1 : 0),
+        reason: table,
+      );
+    }
+    expect(db.select('PRAGMA foreign_key_check'), isEmpty);
+    expect(
+      db.select(
+        "SELECT name FROM sqlite_master WHERE name='legacy_journal_cursor'",
+      ),
+      isEmpty,
+    );
+  });
+
+  String sessionAt(int hour, int address) =>
+      career(hour) +
+      (_login() + _jump(address) + _mission(address)).replaceAll(
+        'T10:',
+        'T$hour:',
+      );
+
+  test(
+    'schema 20 replay keeps plans through the exact old byte offset',
+    () async {
+      final file = log(10)
+        ..writeAsStringSync(
+          sessionAt(10, 1) +
+              _line('Music', {'MusicTrack': 'Étoile ✨'}) +
+              career(11),
+        );
+      upgrade(file, file.lengthSync());
+      file.writeAsStringSync(
+        (_login() + _jump(2) + _mission(2)).replaceAll('T10:', 'T11:'),
+        mode: FileMode.append,
+      );
+      final oldFile = visitedSystemsFile;
+      addTearDown(() => visitedSystemsFile = oldFile);
+      visitedSystemsFile = () => File('${dir.path}/galaxy.db');
+      await VisitedSystems.importAtStartup(
+        journal,
+        importerVersion: 8,
+        onBytes: (_) {},
+      );
+      expect(visits(), [2]);
+      expect(missions(), [2]);
+      checkPlan(kept: true);
+      await store.readJournalsAgain(journal, onBytes: (_) {});
+      checkPlan(kept: true);
+      file.writeAsStringSync(sessionAt(12, 3), mode: FileMode.append);
+      await store.importJournals(journal);
+      expect(visits(), [3]);
+      checkPlan(kept: false);
+    },
+  );
+
+  test('a later reset in the same block supersedes a historical one', () async {
+    final file = log(10)
+      ..writeAsStringSync(
+        sessionAt(10, 1) +
+            sessionAt(11, 2) +
+            _line('Music', {'MusicTrack': '星' * 200}),
+      );
+    upgrade(file, file.lengthSync());
+    file.writeAsStringSync(sessionAt(12, 3), mode: FileMode.append);
+    await store.importJournals(journal);
+    expect(visits(), [3]);
+    checkPlan(kept: false);
+  });
+
+  test('the original migration cursor survives a stop between files', () async {
+    // The old career gave up a claim. The player claimed the same system
+    // manually in the new career, after the old importer handled the release.
+    final first = log(10)
+      ..writeAsStringSync(
+        sessionAt(10, 1) +
+            _line('ColonisationSystemClaimRelease', {'SystemAddress': 101}),
+      );
+    final next = log(11)..writeAsStringSync(sessionAt(11, 2));
+    upgrade(next, next.lengthSync());
+    await store.importJournals(
+      journal,
+      live: () => state(first, first.lengthSync()),
+    );
+    expect(visits(), [1]);
+    expect(await store.lastFullRead(), isNull);
+    await store.close();
+    store = VisitedSystems(file: () => File('${dir.path}/galaxy.db'))
+      ..importerVersion = 8;
+    await store.importJournals(journal);
+    expect(visits(), [2]);
+    expect(missions(), [2]);
+    checkPlan(kept: true);
+  });
+
+  test(
+    'live records respect the migration cursor even on a failed commit',
+    () async {
+      final file = log(10)
+        ..writeAsStringSync(sessionAt(10, 1) + sessionAt(11, 2));
+      upgrade(file, file.lengthSync());
+      await store.openPath();
+      committed(
+        (db) => db.execute(
+          "CREATE TRIGGER broken BEFORE INSERT ON journal_read BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+        ),
+      );
+      final recorder = follow();
+      await until(() => !session.isLoading);
+      expect(
+        committed(
+          (db) => db.select('SELECT * FROM legacy_journal_cursor').length,
+        ),
+        1,
+      );
+      committed((db) => db.execute('DROP TRIGGER broken'));
+      await recorder.commit();
+      expect(visits(), [2]);
+      checkPlan(kept: true);
+    },
+  );
+
+  test('legacy plans with no usable cursor survive the first replay', () async {
+    final file = log(10)
+      ..writeAsStringSync(sessionAt(10, 1) + sessionAt(11, 2));
+    upgrade(file, null);
+    await store.importJournals(journal);
+    expect(visits(), [2]);
+    checkPlan(kept: true);
+  });
+
   test('a reset in one file drops only the old personal records', () async {
     log(10).writeAsStringSync(
       _login('F2') +
