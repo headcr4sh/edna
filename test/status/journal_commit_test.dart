@@ -321,6 +321,34 @@ void main() {
     expect(session.missions.map((m) => m.id), [7, 8]);
   });
 
+  test('the session lets go of what was saved before it started', () async {
+    final file = log(10)..writeAsStringSync(_login() + _mission(7));
+    await store.importJournals(journal);
+    await store.close();
+    final recorder = follow();
+    await until(() => !session.isLoading);
+    await recorder.commit();
+    expect(position()!.$2, file.lengthSync());
+    expect(session.journalState!.records, isEmpty);
+
+    // What is not saved yet stays until it is.
+    committed(
+      (db) => db.execute(
+        'CREATE TRIGGER broken BEFORE INSERT ON commander_mission '
+        "BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+      ),
+    );
+    final saved = position();
+    file.writeAsStringSync(_login() + _mission(8), mode: FileMode.append);
+    await until(() => session.missions.length == 2);
+    expect(session.journalState!.records, hasLength(3));
+    expect(position(), saved);
+    committed((db) => db.execute('DROP TRIGGER broken'));
+    await recorder.commit();
+    expect(missions(), [7, 8]);
+    expect(session.journalState!.records, isEmpty);
+  });
+
   test('lines tell where they end', () async {
     final bytes = utf8.encode('{"a":"é"}\r\n\n{"b":"ü"}\n{"c"');
     for (final size in [1, 3, 100]) {

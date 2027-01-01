@@ -672,6 +672,13 @@ class VisitedSystems {
         final end = ends.isEmpty ? null : ends[index];
         final pending = end != null && end > from;
         final isActive = active != null && file.compareTo(active) == 0;
+        if (isActive && atCursor) {
+          // The session read again what is saved since an earlier run.
+          live!.onRead?.call((
+            path: position!.path,
+            end: math.min(offset, position.end),
+          ));
+        }
         void report(final int bytes) => onBytes?.call((
           file: file.toString(),
           index: fileNumber,
