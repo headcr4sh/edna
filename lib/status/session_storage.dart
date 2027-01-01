@@ -176,6 +176,21 @@ class SessionStorage with ChangeNotifier implements SessionHost {
     }
   }
 
+  /// Another commander is in the game: where the one before was and what they
+  /// did there is not theirs. Unknown until their first `Location`.
+  void _leavePlayer() {
+    _hyperspace.clear();
+    tracker.clear();
+    carrierPart.tracker.clear();
+    surveyPart.clear();
+    location = null;
+    docked = null;
+    fsdJump = null;
+    jumpLog.clear();
+    _galaxyMapBlock.value = null;
+    if (!_isLoading) jumpLogChanges.value++;
+  }
+
   /// A commander is in the game: from here on the journal tells where.
   void _leaveLastPlace() {
     if (!_atLastPlace) return;
@@ -1079,13 +1094,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
     if (const {'Commander', 'NewCommander', 'LoadGame'}.contains(event.event)) {
       final fid = event.rawJson['FID'];
       if (fid is String && fid.isNotEmpty && fid != _fid) {
-        if (_fid != null) {
-          _hyperspace.clear();
-          tracker.clear();
-          carrierPart.tracker.clear();
-          surveyPart.clear();
-          _store(event);
-        }
+        if (_fid != null) _leavePlayer();
         _fid = fid;
         _since = event.timestamp;
         mapChanged = true;

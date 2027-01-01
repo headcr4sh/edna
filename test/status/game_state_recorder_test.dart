@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert' show jsonEncode;
 import 'dart:io';
 
+import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxyMap;
 import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:edna/player_journal/event_record/player_journal_event_record.dart';
 import 'package:edna/player_journal/player_journal_event_record_source.dart';
@@ -267,6 +268,31 @@ void main() {
     expect(session.currentGalaxySystem, isNull);
     expect(session.tracker.systemName, isNull);
     expect(session.place?.system, 'Diso', reason: 'their own last place');
+  });
+
+  test('another commander is not where the one before was', () async {
+    final file = log(10)
+      ..writeAsStringSync(
+        commander('F2') +
+            location('Diso', 4) +
+            commander('F1') +
+            location('Lave', 6),
+      );
+    await follow();
+    await until(() => !session.isLoading);
+    session.setGalaxyMap(GalaxyMap(current: session.currentGalaxySystem!));
+    expect(session.currentGalaxySystem?.name, 'Lave');
+
+    file.writeAsStringSync(commander('F2'), mode: FileMode.append);
+    await until(() => session.cmdr?.fid == 'F2');
+    expect(session.place?.system, 'Diso');
+    expect(session.currentGalaxySystem, isNull);
+    expect(session.galaxyMap, isNull);
+    expect(session.location, isNull);
+
+    file.writeAsStringSync(location('Leesti', 5), mode: FileMode.append);
+    await until(() => session.place?.system == 'Leesti');
+    expect(session.currentGalaxySystem?.name, 'Leesti');
   });
 
   test('a journal which tells of a commander is shown as it is', () async {
