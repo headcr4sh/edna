@@ -1,11 +1,10 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:material_ui/material_ui.dart';
 
 /// The light of the cockpit: bloom around lit lines, the slow breathing of the
-/// holographic displays and the flicker with which a panel comes up.
+/// holographic displays and the fade with which a panel comes up.
 abstract final class HudFx {
   /// Keeps everything still: tests wait for the screen to settle, which a
   /// breathing backdrop never does.
@@ -41,19 +40,13 @@ abstract final class HudFx {
     Shadow(color: color.withValues(alpha: 0.35 * strength), blurRadius: 14),
   ];
 
-  /// How long a panel takes to come up. An estimate, like the steps of
-  /// [flicker]: nobody wrote down those of the game.
-  static const Duration revealTime = Duration(milliseconds: 520);
+  /// How long a panel takes to come up. An estimate, like [appear]: nobody
+  /// wrote down the timing of the game.
+  static const Duration revealTime = Duration(milliseconds: 360);
 
-  /// How bright a hologram is while it comes up, for the progress [t] from 0
-  /// to 1: it flickers a few times before it holds.
-  static double flicker(final double t) {
-    if (t >= 1) return 1;
-    const keys = [0.0, 0.7, 0.15, 0.9, 0.45, 1.0, 0.8, 1.0];
-    final x = t * (keys.length - 1);
-    final i = x.floor();
-    return ui.lerpDouble(keys[i], keys[i + 1], x - i)!;
-  }
+  /// How bright a hologram is while it comes up, over the progress from 0 to
+  /// 1: it fades in, fast at first, and never dims again.
+  static const Curve appear = Curves.easeOut;
 }
 
 /// Ticks at most [fps] times a second while [HudFx.animate], so that the
@@ -271,7 +264,8 @@ class _AmbientHolo extends CustomPainter {
 }
 
 /// Brings [child] up as the game does with the panels of the cockpit, which
-/// flicker into view when the pilot turns to them. Give it a new key to play it again, e.g. the id of the page.
+/// fade into view when the pilot turns to them. Give it a new key to play it
+/// again, e.g. the id of the page.
 class HoloReveal extends StatefulWidget {
   const HoloReveal({
     super.key,
@@ -292,12 +286,10 @@ class _HoloRevealState extends State<HoloReveal>
     vsync: this,
     duration: widget.duration,
   );
+  late final Animation<double> _opacity = _controller.drive(
+    CurveTween(curve: HudFx.appear),
+  );
   bool _started = false;
-
-  // The child keeps its state when the reveal ends and the effects around it
-  // go: without the key, everything below would be built anew - logos
-  // loaded again, scroll positions lost.
-  final GlobalKey _childKey = GlobalKey();
 
   @override
   void didChangeDependencies() {
@@ -318,19 +310,12 @@ class _HoloRevealState extends State<HoloReveal>
   }
 
   @override
-  Widget build(final BuildContext context) => AnimatedBuilder(
-    animation: _controller,
-    child: KeyedSubtree(key: _childKey, child: widget.child),
-    builder: (final context, final child) {
-      final t = _controller.value;
-      if (t >= 1) return child!;
-      return Opacity(opacity: HudFx.flicker(t).clamp(0, 1), child: child);
-    },
-  );
+  Widget build(final BuildContext context) =>
+      FadeTransition(opacity: _opacity, child: widget.child);
 }
 
 /// The transition of pages pushed over others, such as the preferences: like
-/// any other panel, see [HoloReveal], the new page flickers into view while
+/// any other panel, see [HoloReveal], the new page fades into view while
 /// the one below is gone at once. Going back, the page below does.
 class HudPageTransitionsBuilder extends PageTransitionsBuilder {
   const HudPageTransitionsBuilder();
@@ -349,7 +334,7 @@ class HudPageTransitionsBuilder extends PageTransitionsBuilder {
     final Animation<double> secondaryAnimation,
     final Widget child,
   ) {
-    final flicker = HudFx.animate(context);
+    final fade = HudFx.animate(context);
     return AnimatedBuilder(
       animation: Listenable.merge([animation, secondaryAnimation]),
       child: child,
@@ -361,10 +346,10 @@ class HudPageTransitionsBuilder extends PageTransitionsBuilder {
             secondaryAnimation.status == AnimationStatus.forward ||
             secondaryAnimation.status == AnimationStatus.completed,
         child: Opacity(
-          opacity: flicker
-              ? HudFx.flicker(
+          opacity: fade
+              ? HudFx.appear.transform(
                   math.min(animation.value, 1 - secondaryAnimation.value),
-                ).clamp(0, 1)
+                )
               : 1,
           child: child,
         ),

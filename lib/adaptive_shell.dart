@@ -29,7 +29,7 @@ class AdaptiveShell extends StatefulWidget {
     this.pageKey,
   });
 
-  /// Identifies the page shown: when it changes, the new page flickers into
+  /// Identifies the page shown: when it changes, the new page fades into
   /// view, see [HoloReveal].
   final Object? pageKey;
 

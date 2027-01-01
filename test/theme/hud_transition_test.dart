@@ -54,7 +54,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('a page flickers into view, and the one below goes at once', (
+  testWidgets('a page fades into view, and the one below goes at once', (
     tester,
   ) async {
     HudFx.still = false;
@@ -72,17 +72,17 @@ void main() {
           find.ancestor(of: find.text(text), matching: find.byType(Opacity)),
         )
         .opacity;
-    Future<void> flickers(final String shown, final String gone) async {
+    Future<void> fadesIn(final String shown, final String gone) async {
       final seen = <double>[];
-      for (var ms = 0; ms < 480; ms += 40) {
+      for (var ms = 0; ms < 320; ms += 40) {
         await tester.pump(const Duration(milliseconds: 40));
         expect(find.text(gone), findsNothing);
         seen.add(opacityOf(shown));
       }
-      // Up and down again before it holds.
-      expect([
-        for (var i = 1; i < seen.length; i++) seen[i] < seen[i - 1],
-      ], contains(true));
+      // Ever brighter, never dimmer again.
+      expect(seen.first, lessThan(0.5));
+      expect(seen, orderedEquals([...seen]..sort()));
+      expect(seen.toSet(), hasLength(seen.length));
       await tester.pumpAndSettle();
       expect(opacityOf(shown), 1);
       expect(find.text(gone), findsNothing);
@@ -92,9 +92,9 @@ void main() {
       MaterialPageRoute<void>(builder: (_) => const Text('above')),
     );
     await tester.pump();
-    await flickers('above', 'below');
+    await fadesIn('above', 'below');
     key.currentState!.pop();
     await tester.pump();
-    await flickers('below', 'above');
+    await fadesIn('below', 'above');
   });
 }
