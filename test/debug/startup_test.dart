@@ -27,12 +27,8 @@ double _startupOpacity(WidgetTester tester) => tester
     .fold(1.0, (value, fade) => value * fade.opacity.value);
 
 void main() {
-  testWidgets('the Cobra keeps turning with HUD effects disabled', (
-    tester,
-  ) async {
-    final previous = HudFx.enabled.value;
-    addTearDown(() => HudFx.enabled.value = previous);
-    HudFx.enabled.value = false;
+  testWidgets('the Cobra keeps turning while the HUD is still', (tester) async {
+    expect(HudFx.still, isTrue);
     await tester.pumpWidget(const CobraWireframe());
     final painter = tester
         .widget<CustomPaint>(find.byType(CustomPaint))

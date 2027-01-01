@@ -1,4 +1,4 @@
-/// The German texts of the bounty-hunting page, see `BountyHuntingPage`.
+/// The German texts of the hunting activity, see `HuntingList`.
 const Map<String, String> deIntra = {
   'Bounty Hunting': 'Kopfgeldjagd',
   'Filters': 'Filter',

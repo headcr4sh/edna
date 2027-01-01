@@ -382,6 +382,19 @@ class Status with ChangeNotifier {
   /// When the local status was written. Relayed statuses have no timestamp.
   DateTime get timestamp => _timestamp;
 
+  /// Whether it says anything: in the main menu and when it ends, the game
+  /// writes a status without any flag.
+  bool get isKnown => _flags != 0 || _flags2 != 0;
+
+  /// This status, of a game which does not run any more.
+  Status get asOffline => Status.fromServer(
+    online: false,
+    flags: _flags,
+    flags2: _flags2,
+    guiFocus: _guiFocus,
+    extra: extra,
+  );
+
   bool get online => _online ?? age < staleAfter;
   bool get offline => !online;
 
@@ -498,6 +511,15 @@ class Status with ChangeNotifier {
     online: online,
     extra: extra,
   );
+
+  /// What [Status.fromJson] reads, but for the time: a status written again
+  /// which says the same is no other one.
+  Map<String, Object?> toJson() => {
+    'Flags': _flags,
+    'Flags2': _flags2,
+    'GuiFocus': _guiFocus,
+    ...extra,
+  };
 
   factory Status.fromJson(Map<String, dynamic> json) {
     final timestampStr =

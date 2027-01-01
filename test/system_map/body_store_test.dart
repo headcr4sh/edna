@@ -214,10 +214,13 @@ void main() {
       expect(body.rings.single.outerRadiusKm, 5);
       expect(body.rings.single.massMt, 50);
       expect(body.rings.single.mapped, isNull);
-      expect(
-        (await db.query('body')).single['rings'],
-        isNot(contains('WasMapped')),
-      );
+      expect((await db.query('body_ring')).single.values.skip(2), [
+        'Test 3 A Ring',
+        null,
+        50,
+        3000,
+        5000,
+      ]);
       await add([
         {...scan, 'MeanAnomaly': 0, 'timestamp': '2026-12-14T03:00:00Z'},
       ]);

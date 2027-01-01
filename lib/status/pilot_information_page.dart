@@ -1,10 +1,13 @@
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/chat/commander_info.dart' show CommanderDirectory;
 import 'package:edna/commander/commander.dart';
+import 'package:edna/commander/equipment.dart' show Equipment;
+import 'package:edna/commander/equipment_view.dart';
 import 'package:edna/commander/statistics.dart';
 import 'package:edna/crime/crime_view.dart';
 import 'package:edna/earnings/earnings_view.dart';
+import 'package:edna/earnings/session_history_view.dart';
 import 'package:edna/l10n/tr.dart';
-import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:edna/widgets/pilot_widgets.dart';
@@ -17,63 +20,58 @@ class PilotInformationPage extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final session = SessionStorage();
     return Scaffold(
       appBar: AppBar(title: Text(tr('PILOT DOSSIER')), centerTitle: true),
-      body: ListenableBuilder(
-        listenable: session,
-        builder: (context, _) {
+      body: SessionBuilder(
+        shows: (s) => [
+          s.isLoading,
+          s.isGameRunning,
+          s.cmdr,
+          s.careerStatistics,
+          s.equipment,
+          s.capi,
+          s.earnings,
+          s.exploration,
+          s.ship,
+          s.crime,
+        ],
+        builder: (final context, session) {
           if (session.isLoading) {
             return EliteSpinner(message: tr('READING THE JOURNAL...'));
           }
           return PilotDossierView(
-            commander: session.cmdr ?? _fromRecords(session),
-            statistics: session.statistics?.rawJson,
+            commander: session.cmdr,
+            statistics: session.careerStatistics,
             frontierSquadron: session.capi?.squadron,
-            earnings: EarningsView(
-              earnings: session.earnings,
-              unsoldExploration: session.exploration.unsoldScans,
-              rebuy: session.ship?.rebuy,
-              ended: !session.isGameRunning,
+            earnings: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                EarningsView(
+                  earnings: session.earnings,
+                  unsoldExploration: session.exploration.unsoldScans,
+                  unsoldSince: session.exploration.since,
+                  rebuy: session.ship?.rebuy,
+                  ended: !session.isGameRunning,
+                ),
+                SessionHistoryView(
+                  fid: session.cmdr?.fid,
+                  before: session.earnings.started,
+                  modeOf: PilotDossierView.modeName,
+                ),
+              ],
             ),
             legal: CrimeView(sheet: session.crime),
+            equipment: session.equipment,
             directory: CommanderDirectory(),
           );
         },
       ),
     );
   }
-
-  /// What the raw records tell, for servers which do not send the commander.
-  static Commander? _fromRecords(final SessionStorage session) {
-    final rank = session.rank;
-    final progress = session.progress;
-    final name = session.commander?.name;
-    if (rank == null && name == null) return null;
-    final ranks = <RankKind, CommanderRank>{};
-    if (rank != null) {
-      final values = {
-        RankKind.combat: (rank.combat, progress?.combat),
-        RankKind.trade: (rank.trade, progress?.trade),
-        RankKind.exploration: (rank.explore, progress?.explore),
-        RankKind.cqc: (rank.cqc, progress?.cqc),
-        RankKind.federation: (rank.federation, progress?.federation),
-        RankKind.empire: (rank.empire, progress?.empire),
-      };
-      for (final e in values.entries) {
-        ranks[e.key] = CommanderRank(
-          kind: e.key,
-          rank: e.value.$1,
-          progress: e.value.$2,
-        );
-      }
-    }
-    return Commander(name: name, fid: session.commander?.fid, ranks: ranks);
-  }
 }
 
 /// The dossier of [commander], with the [earnings] of this session and the
-/// journal's [statistics] (the document of the `Statistics` event).
+/// career [statistics].
 class PilotDossierView extends StatelessWidget {
   const PilotDossierView({
     super.key,
@@ -81,6 +79,7 @@ class PilotDossierView extends StatelessWidget {
     this.statistics,
     this.earnings,
     this.legal,
+    this.equipment = const Equipment(),
     this.frontierSquadron,
     this.directory,
   });
@@ -98,17 +97,19 @@ class PilotDossierView extends StatelessWidget {
   /// What the commander has to redeem and owes, see [CrimeView].
   final Widget? legal;
 
+  final Equipment equipment;
+
   /// Where the profile picture of the commander is looked up; `null` shows
   /// none.
   final CommanderDirectory? directory;
 
-  static String? _mode(final Commander commander) =>
-      switch (commander.gameMode) {
+  static String? modeName(final String? mode, final String? group) =>
+      switch (mode) {
         null => null,
         'Open' => tr('Open play'),
         'Solo' => tr('Solo'),
-        'Group' when commander.group != null => tr('Private group {group}', {
-          'group': commander.group,
+        'Group' when group != null => tr('Private group {group}', {
+          'group': group,
         }),
         'Group' => tr('Private group'),
         final other => other,
@@ -142,7 +143,7 @@ class PilotDossierView extends StatelessWidget {
                 label: tr('Loan'),
                 value: formatCredits(loan),
               ),
-            if (_mode(cmdr) case final mode?)
+            if (modeName(cmdr.gameMode, cmdr.group) case final mode?)
               PilotFact(
                 key: const ValueKey('cmdr-mode'),
                 label: tr('Game mode'),
@@ -225,6 +226,9 @@ class PilotDossierView extends StatelessWidget {
           ),
 
         if (cmdr.engineers.isNotEmpty) _EngineersPanel(commander: cmdr),
+
+        SuitsView(equipment),
+        CrewView(equipment),
 
         if (stats != null) _PassengersPanel(statistics: stats),
 

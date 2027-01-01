@@ -1,6 +1,6 @@
 import 'package:edna/feed/feed_tracker.dart';
 import 'package:edna/mining/mining_tracker.dart';
-import 'package:edna/status/mining_page.dart';
+import 'package:edna/mining/mining_panels.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -85,14 +85,16 @@ void main() {
     );
   });
 
-  testWidgets('the mining page highlights chosen materials', (tester) async {
+  testWidgets('the prospector result highlights chosen materials', (
+    tester,
+  ) async {
     final t = MiningTracker()..apply(prospect);
     final toggled = <String>[];
     Future<void> show(final Set<String> highlights) => tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: MiningView(
-            mining: t.session,
+          body: ProspectorList(
+            prospect: t.session.lastProspect!,
             highlights: highlights,
             onToggleHighlight: toggled.add,
           ),

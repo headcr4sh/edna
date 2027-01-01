@@ -1,6 +1,6 @@
+import 'package:edna/data/edna_database_native.dart' show EdnaDatabaseNative;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' show Transaction;
-import 'package:sqlite3/sqlite3.dart'
-    show Database, OpenMode, PreparedStatement, sqlite3;
+import 'package:sqlite3/sqlite3.dart' show Database, PreparedStatement;
 
 /// Writes within one file transaction. Live updates batch calls to the
 /// database worker. Startup already runs in a worker and can write directly.
@@ -56,9 +56,11 @@ final class _LiveWriter implements JournalWriter {
 /// statements go in the cache. Neither values nor filenames are part of a key.
 final class StartupJournalWriter implements JournalWriter {
   StartupJournalWriter(String path)
-    : _db = sqlite3.open(path, mode: OpenMode.readWrite) {
+    : _db = EdnaDatabaseNative.openWriter(
+        path,
+        busyTimeout: const Duration(seconds: 10),
+      ) {
     try {
-      _db.execute('PRAGMA busy_timeout = 10000');
       _db.execute('PRAGMA cache_size = -262144');
       _db.execute('PRAGMA foreign_keys = ON');
       if (_db.select('PRAGMA journal_mode').single.values.single == 'wal') {

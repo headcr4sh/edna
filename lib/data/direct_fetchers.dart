@@ -31,6 +31,7 @@ import 'package:edna/galaxy_map/galaxy_stars_stub.dart'
         editStation,
         editSystemReserves,
         readGalaxyStars,
+        readSessionHistory,
         readSystemScans;
 import 'package:edna/inara/inara_commander.dart' show fetchInaraCommander;
 import 'package:edna/intra/intra_model.dart' show intraApiUrl;
@@ -201,7 +202,7 @@ class DirectFetchers {
 
   /// Whether [name] is the commander of the journal this server reads.
   static bool _isOwnCommander(final Object? name) {
-    final own = SessionStorage().commander?.name;
+    final own = SessionStorage().commanderName;
     return name is String && own != null && sameCommander(name, own);
   }
 
@@ -248,7 +249,9 @@ class DirectFetchers {
       DataKind.editSystemReserves ||
       DataKind.systemScans ||
       DataKind.editCarrierCargo ||
-      DataKind.carrierHistory => 'the galaxy database',
+      DataKind.carrierHistory ||
+      DataKind.sessionHistory ||
+      DataKind.shipLoadout => 'the galaxy database',
       DataKind.carrierRefreshStatus => 'the Carrier refresh status',
       DataKind.edcasTick => 'EDCAS',
       DataKind.edastroSystem => 'EDAstro',
@@ -459,6 +462,19 @@ class DirectFetchers {
         return editCarrierCargo(params);
       case DataKind.carrierHistory:
         return readCarrierHistory(params);
+      case DataKind.sessionHistory:
+        return readSessionHistory(params);
+      case DataKind.shipLoadout:
+        final id = params['ship'];
+        final loadout = id is int
+            ? SessionStorage().player.ship.loadoutOf(id)
+            : null;
+        return loadout == null
+            ? null
+            : {
+                'ship': loadout.ship.toJson(),
+                'at': ?loadout.at?.toUtc().toIso8601String(),
+              };
     }
   }
 

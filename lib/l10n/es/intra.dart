@@ -1,4 +1,4 @@
-/// The Spanish texts of the bounty-hunting page, see `BountyHuntingPage`.
+/// The Spanish texts of the hunting activity, see `HuntingList`.
 const Map<String, String> esIntra = {
   'Bounty Hunting': 'Caza de recompensas',
   'Filters': 'Filtros',

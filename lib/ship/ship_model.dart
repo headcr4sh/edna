@@ -1,3 +1,45 @@
+/// What engineering made of a figure of a module: a `Modifiers` entry of the
+/// journal, named as the game names it.
+class ModuleModifier {
+  const ModuleModifier(
+    this.label, {
+    this.value,
+    this.text,
+    this.original,
+    this.lessIsGood,
+  });
+
+  /// E.g. `FSDOptimalMass`.
+  final String label;
+  final double? value;
+
+  /// The [value] of those which are no number, e.g. the damage type.
+  final String? text;
+
+  /// The figure of the stock module.
+  final double? original;
+  final bool? lessIsGood;
+
+  Map<String, Object?> toJson() => {
+    'label': label,
+    'value': ?value,
+    'text': ?text,
+    'original': ?original,
+    'lessIsGood': ?lessIsGood,
+  };
+
+  static ModuleModifier? tryFromJson(final Object? json) =>
+      json is! Map || json['label'] is! String
+      ? null
+      : ModuleModifier(
+          json['label'] as String,
+          value: (json['value'] as num?)?.toDouble(),
+          text: json['text'] as String?,
+          original: (json['original'] as num?)?.toDouble(),
+          lessIsGood: json['lessIsGood'] as bool?,
+        );
+}
+
 /// A module fitted to a ship.
 class ShipModule {
   const ShipModule({
@@ -11,7 +53,7 @@ class ShipModule {
     this.grade,
     this.quality,
     this.experimental,
-    this.maxFuelPerJump,
+    this.modifiers = const [],
   });
 
   /// The slot, e.g. `FrameShiftDrive` or `MediumHardpoint2`.
@@ -38,8 +80,12 @@ class ShipModule {
   /// The experimental effect, e.g. `special_fsd_heavy`, if any.
   final String? experimental;
 
+  /// What the engineer changed.
+  final List<ModuleModifier> modifiers;
+
   /// The engineered FSD fuel limit in tons, where the journal specifies it.
-  final double? maxFuelPerJump;
+  double? get maxFuelPerJump =>
+      modifiers.where((m) => m.label == 'MaxFuelPerJump').firstOrNull?.value;
 
   ShipModule copyWith({
     final double? health,
@@ -56,7 +102,7 @@ class ShipModule {
     grade: grade,
     quality: quality,
     experimental: experimental,
-    maxFuelPerJump: maxFuelPerJump,
+    modifiers: modifiers,
   );
 
   Map<String, Object?> toJson() => {
@@ -70,7 +116,8 @@ class ShipModule {
     'grade': ?grade,
     'quality': ?quality,
     'experimental': ?experimental,
-    'maxFuelPerJump': ?maxFuelPerJump,
+    if (modifiers.isNotEmpty)
+      'modifiers': [for (final m in modifiers) m.toJson()],
   };
 
   static ShipModule? tryFromJson(final Object? json) {
@@ -94,9 +141,10 @@ class ShipModule {
       experimental: json['experimental'] is String
           ? json['experimental'] as String
           : null,
-      maxFuelPerJump: json['maxFuelPerJump'] is num
-          ? (json['maxFuelPerJump'] as num).toDouble()
-          : null,
+      modifiers: [
+        if (json['modifiers'] case final List<Object?> modifiers)
+          for (final m in modifiers) ?ModuleModifier.tryFromJson(m),
+      ],
     );
   }
 }
@@ -176,6 +224,7 @@ class ShipLoadout {
     final bool clearModules = false,
     final bool? fsdHealthStale,
     final int? fsdSuperchargesSinceReport,
+    final String? buildCode,
   }) => ShipLoadout(
     ship: ship ?? this.ship,
     shipId: shipId ?? this.shipId,
@@ -194,7 +243,7 @@ class ShipLoadout {
     fuelReserve: fuelReserve,
     cargoCapacity: clearModules ? null : cargoCapacity,
     modules: clearModules ? const [] : (modules ?? this.modules),
-    buildCode: clearModules ? null : buildCode,
+    buildCode: clearModules ? null : buildCode ?? this.buildCode,
     fsdHealthStale: !clearModules && (fsdHealthStale ?? this.fsdHealthStale),
     fsdSuperchargesSinceReport: clearModules
         ? 0

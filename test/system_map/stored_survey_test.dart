@@ -671,12 +671,9 @@ void main() {
         () => session.survey.bioTargets.single.codexScanned == 1,
       );
       expect(api.calls, 1);
-      final revision = session.galaxyJournalChanges.value;
+      final revision = session.journalChanges.value;
       source.send({..._scan, 'MassEM': 3.0, 'WasMapped': true});
-      await _until(
-        session,
-        () => session.galaxyJournalChanges.value != revision,
-      );
+      await _until(session, () => session.journalChanges.value != revision);
       expect(session.survey.bioTargets.single.wasMapped, isFalse);
       expect(
         session.systemMap!.bodies.firstWhere((b) => b.id == 1).earthMasses,

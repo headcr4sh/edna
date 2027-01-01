@@ -11,6 +11,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show OpenDatabaseOptions, databaseFactoryFfi, sqfliteFfiInit;
 
 import 'catalogue_fixture.dart';
+import 'live_journal.dart';
 
 String _jump(
   final String time,
@@ -269,6 +270,36 @@ void main() {
     expect(await visited.all(), hasLength(3));
   });
 
+  test(
+    'how the commander got to a system is told by their last visit',
+    () async {
+      final taxi = _jump(
+        '10:04:00Z',
+        'Lave',
+        9,
+      ).replaceFirst('{', '{"Taxi":true,');
+      log('Journal.2026-12-01T100000.01.log').writeAsStringSync(
+        _commander('10:00:00Z', 'F1') +
+            _location('10:00:01Z', 'Sol', 0) +
+            _jump('10:02:00Z', 'Diso', 3) +
+            _jump('10:03:00Z', 'Leesti', 6) +
+            taxi +
+            _jump('10:05:00Z', 'Diso', 3, event: 'CarrierJump').replaceFirst(
+              '{',
+              '{"StationType":"FleetCarrier","StationName":"X7Z-B3L",',
+            ),
+      );
+      await visited.importJournals(journal);
+      expect(
+        {for (final s in await visited.all()) s.name: s.transport},
+        {'Diso': 'carrier', 'Lave': 'taxi', 'Leesti': 'ship', 'Sol': null},
+      );
+      final diso = (await visited.all()).first;
+      expect(GalaxySystem.tryFromJson(diso.toJson())!.transport, 'carrier');
+      expect(GalaxySystem.tryFromJson(diso.toJson())!.carrier, 'X7Z-B3L');
+    },
+  );
+
   test('last visit uses the destination address and the active FID', () async {
     log('Journal.2026-12-01T100000.01.log').writeAsStringSync(
       _commander('10:00:00Z', 'F1') +
@@ -334,7 +365,10 @@ void main() {
         '${_scan(1)}',
         mode: FileMode.append,
       );
-      expect(await visited.importJournals(journal, activeFile: file.path), 0);
+      expect(
+        await visited.importJournals(journal, live: () => readTo(file)),
+        0,
+      );
       await visited.close();
       log('$base.02.log').writeAsStringSync(
         '{"event":"Fileheader","part":2}\n'
@@ -350,12 +384,6 @@ void main() {
       expect(sol.visits, 1);
       expect(sol.lastVisit, DateTime.utc(2026, 12, 1, 10, 0, 1));
       expect((await visited.scans(1000000000, 'F1')).bodies.single.id, 2);
-      expect((await visited.fleetLocations('F1')).single.system, 'Sol');
-      final db = await databaseFactoryFfi.openDatabase(
-        await visited.openPath(),
-      );
-      await db.delete('galaxy_fleet');
-      expect(await visited.importJournals(journal), 0);
       expect((await visited.fleetLocations('F1')).single.system, 'Sol');
     },
   );
@@ -643,7 +671,8 @@ void main() {
       'system',
       'sector',
       'visit',
-      'galaxy_fleet',
+      'commander_fleet',
+      'commander_ship',
       'body',
       'commander_system',
       'commander_body',
@@ -951,7 +980,7 @@ void main() {
     },
   );
 
-  test('version 20 rebuilds version 2 state from the journal', () async {
+  test('version 22 rebuilds version 2 state from the journal', () async {
     sqfliteFfiInit();
     final old = await databaseFactoryFfi.openDatabase(
       '${dir.path}/galaxy.db',
@@ -993,7 +1022,7 @@ void main() {
     try {
       expect(
         (await upgraded.rawQuery('PRAGMA user_version')).single.values.single,
-        20,
+        VisitedSystems.schemaVersion,
       );
       expect(await upgraded.query('system', columns: ['name']), [
         {'name': 'Sol'},
@@ -1027,10 +1056,16 @@ void main() {
       log(
         'Journal.2026-12-01T110000.01.log',
       ).writeAsStringSync(_scan(5) + _scan(6, address: sol));
-      expect(await visited.importJournals(journal, activeFile: file.path), 0);
+      expect(
+        await visited.importJournals(journal, live: () => readTo(file)),
+        0,
+      );
       expect((await visited.scans(sol, 'F1')).bodies.single.id, 2);
       final next = log('Journal.2026-12-01T110000.01.log');
-      expect(await visited.importJournals(journal, activeFile: next.path), 0);
+      expect(
+        await visited.importJournals(journal, live: () => readTo(next)),
+        0,
+      );
       expect(await visited.importJournals(journal), 0);
       expect(changes, [
         {remote},
@@ -1146,7 +1181,7 @@ void main() {
       try {
         expect(
           (await db.rawQuery('PRAGMA user_version')).single.values.single,
-          20,
+          VisitedSystems.schemaVersion,
         );
         for (final table in [
           'system',

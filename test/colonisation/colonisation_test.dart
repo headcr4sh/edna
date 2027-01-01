@@ -1,5 +1,4 @@
-import 'dart:convert' show jsonEncode;
-import 'dart:io';
+import 'dart:convert' show jsonDecode, jsonEncode;
 
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/network/protocol.dart' show ColonisationRequestMessage;
@@ -54,6 +53,10 @@ final _docked = _e('Docked', '2025-04-11T08:00:00Z', {
   'SystemAddress': 6680922572810,
   'MarketID': 3950995714,
 });
+
+/// [tracker] after a restart, as `ConstructionStore` keeps it.
+ColonisationTracker _restarted(final ColonisationTracker tracker) =>
+    ColonisationTracker()..restore(jsonDecode(jsonEncode(tracker.snapshot())));
 
 void main() {
   test('commodity symbols match the hold whatever the case', () {
@@ -179,43 +182,38 @@ void main() {
   test(
     'loads a completed primary port and keeps its claim closed on replay',
     () async {
-      final dir = Directory.systemTemp.createTempSync('edna_colonisation');
-      addTearDown(() => dir.deleteSync(recursive: true));
       final claim = _e('ColonisationSystemClaim', '2025-04-09T03:45:54Z', {
         'StarSystem': _docked['StarSystem'],
         'SystemAddress': _docked['SystemAddress'],
       });
       const marketId = 3950995714;
-      final file = File('${dir.path}/colonisation.json')
-        ..writeAsStringSync(
-          jsonEncode({
-            'claim': {
-              'system': claim['StarSystem'],
-              'address': claim['SystemAddress'],
-              'at': claim['timestamp'],
-              'beaconDeployed': true,
+      final t = ColonisationTracker();
+      expect(
+        t.restore({
+          'claim': {
+            'system': claim['StarSystem'],
+            'address': claim['SystemAddress'],
+            'at': claim['timestamp'],
+            'beaconDeployed': true,
+          },
+          'depots': [
+            {
+              'marketId': marketId,
+              'station': r'$EXT_PANEL_ColonisationShip; Venture',
+              'system': _docked['StarSystem'],
+              'systemAddress': _docked['SystemAddress'],
+              'updated': '2025-04-11T09:00:00Z',
+              'progress': 1,
+              'complete': true,
             },
-            'depots': [
-              {
-                'marketId': marketId,
-                'station': r'$EXT_PANEL_ColonisationShip; Venture',
-                'system': _docked['StarSystem'],
-                'systemAddress': _docked['SystemAddress'],
-                'updated': '2025-04-11T09:00:00Z',
-                'progress': 1,
-                'complete': true,
-              },
-            ],
-          }),
-        );
-      final t = ColonisationTracker(file: file);
-      expect(await t.load(), isTrue);
+          ],
+        }),
+        isTrue,
+      );
       expect(t.state.depots.single.complete, isTrue);
       expect(t.state.claim, isNull);
-      await t.saved;
 
-      final next = ColonisationTracker(file: file);
-      await next.load();
+      final next = _restarted(t);
       expect(next.apply(claim), isFalse);
       expect(next.state.claim, isNull);
       expect(
@@ -223,15 +221,11 @@ void main() {
         isTrue,
       );
       expect(next.state.claim, isNotNull);
-      await next.saved;
     },
   );
 
   test('the state is kept between runs, and survives the round trip', () async {
-    final dir = Directory.systemTemp.createTempSync('edna_colonisation');
-    addTearDown(() => dir.deleteSync(recursive: true));
-    final file = File('${dir.path}/colonisation.json');
-    final first = ColonisationTracker(file: file)
+    final first = ColonisationTracker()
       ..apply(_docked)
       ..apply(_depot('2025-04-11T08:01:00Z'))
       ..apply(
@@ -239,9 +233,7 @@ void main() {
           'StarSystem': 'Col 285 Sector PT-Q c5-24',
         }),
       );
-    await first.saved;
-    final next = ColonisationTracker(file: file);
-    await next.load();
+    final next = _restarted(first);
     expect(next.state.toJson(), first.state.toJson());
     expect(next.state.depots.single.systemAddress, 6680922572810);
     expect(
@@ -252,44 +244,19 @@ void main() {
     expect(next.apply(_depot('2025-04-11T08:01:00Z')), isFalse);
   });
 
-  test('events which come while the file is read are not lost', () async {
-    final dir = Directory.systemTemp.createTempSync('edna_colonisation');
-    addTearDown(() => dir.deleteSync(recursive: true));
-    final file = File('${dir.path}/colonisation.json');
-    final first = ColonisationTracker(file: file)
-      ..apply(_depot('2025-04-11T08:01:00Z'));
-    await first.saved;
-    final next = ColonisationTracker(file: file);
-    final loading = next.load();
-    // The journal starts while the file is still being read.
-    next.apply(
-      _e('ColonisationSystemClaim', '2025-04-12T03:45:54Z', {
-        'StarSystem': 'Col 285 Sector PT-Q c5-24',
-      }),
-    );
-    expect(await loading, isTrue);
-    expect(next.state.claim?.system, 'Col 285 Sector PT-Q c5-24');
-    expect(next.state.depots, hasLength(1));
-  });
-
   test(
     'site priority and enabled state survive depot updates and a restart',
     () async {
-      final dir = Directory.systemTemp.createTempSync('edna_colonisation');
-      addTearDown(() => dir.deleteSync(recursive: true));
-      final file = File('${dir.path}/colonisation.json');
       const site = 3950995714;
-      final first = ColonisationTracker(file: file)
+      final first = ColonisationTracker()
         ..apply(_depot('2025-04-11T08:01:00Z'))
         ..apply({..._depot('2025-04-11T08:01:01Z'), 'MarketID': 42});
       expect(first.move(42, site), isTrue);
       expect(first.setEnabled(42, false), isTrue);
       expect(first.move(site, 99), isFalse);
       first.apply({..._depot('2025-04-11T08:02:00Z'), 'MarketID': 42});
-      await first.saved;
 
-      final next = ColonisationTracker(file: file);
-      await next.load();
+      final next = _restarted(first);
       expect(next.state.depots.map((d) => (d.marketId, d.enabled)), [
         (42, false),
         (site, true),
@@ -299,26 +266,20 @@ void main() {
       expect(next.state.current?.marketId, 42);
       expect(next.move(42, null), isTrue);
       expect(next.state.depots.map((d) => d.marketId), [site, 42]);
-      await next.saved;
     },
   );
 
   test('a site removed by hand stays away when the journal is read again, '
       'and comes back with a newer word of its depot', () async {
-    final dir = Directory.systemTemp.createTempSync('edna_colonisation');
-    addTearDown(() => dir.deleteSync(recursive: true));
-    final file = File('${dir.path}/colonisation.json');
     final journal = [_docked, _depot('2025-04-11T08:01:00Z')];
-    final first = ColonisationTracker(file: file);
+    final first = ColonisationTracker();
     journal.forEach(first.apply);
     expect(first.remove(3950995714, now: DateTime.utc(2025, 4, 11, 9)), isTrue);
     expect(first.state.depots, isEmpty);
     expect(first.remove(3950995714), isFalse);
-    await first.saved;
 
-    // The next run: the file, then the same journal from its start.
-    final next = ColonisationTracker(file: file);
-    await next.load();
+    // The next run: what was kept, then the same journal from its start.
+    final next = _restarted(first);
     journal.forEach(next.apply);
     expect(next.state.depots, isEmpty);
 
@@ -339,16 +300,6 @@ void main() {
       ColonisationState.tryFromJson(t.state.toJson()).removed,
       t.state.removed,
     );
-  });
-
-  test('a damaged file starts empty', () async {
-    final dir = Directory.systemTemp.createTempSync('edna_colonisation');
-    addTearDown(() => dir.deleteSync(recursive: true));
-    final file = File('${dir.path}/colonisation.json')
-      ..writeAsStringSync('{nope');
-    final t = ColonisationTracker(file: file);
-    await t.load();
-    expect(t.state.isEmpty, isTrue);
   });
 
   test('the request travels to the server and back', () {

@@ -2,7 +2,7 @@ import 'package:edna/community/community_goals.dart';
 import 'package:edna/community/community_goals_panel.dart';
 import 'package:edna/galaxy_map/nav_route.dart';
 import 'package:edna/mining/mining_tracker.dart';
-import 'package:edna/status/mining_page.dart';
+import 'package:edna/mining/mining_panels.dart';
 import 'package:edna/status/route_page.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -60,7 +60,17 @@ void main() {
       });
     await narrow(
       tester,
-      MiningView(mining: t.session, highlights: const {long}),
+      Column(
+        children: [
+          Expanded(
+            child: ProspectorList(
+              prospect: t.session.lastProspect!,
+              highlights: const {long},
+            ),
+          ),
+          Expanded(child: RefinedList(mining: t.session)),
+        ],
+      ),
     );
   });
 

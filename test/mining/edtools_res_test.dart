@@ -1,7 +1,6 @@
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
 import 'package:edna/mining/edtools_res.dart';
-import 'package:edna/mining/mining_tracker.dart' show MiningSession;
-import 'package:edna/status/mining_page.dart';
+import 'package:edna/mining/mining_panels.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -93,7 +92,7 @@ void main() {
     expect(ResList.tryFromJson(null).systems, isEmpty);
   });
 
-  testWidgets('the mining page shows the nearest RES and credits the list', (
+  testWidgets('mining shows the nearest RES and credits the list', (
     tester,
   ) async {
     Future<void> show(
@@ -103,11 +102,13 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: MiningView(
-              key: UniqueKey(),
-              mining: const MiningSession(),
-              here: here,
-              resList: ask,
+            body: Column(
+              children: [
+                Expanded(
+                  child: ResNearbyList(key: UniqueKey(), here: here, ask: ask),
+                ),
+                const ResFilterButton(),
+              ],
             ),
           ),
         ),
@@ -125,8 +126,10 @@ void main() {
     expect(find.textContaining('2023-09-05'), findsOneWidget);
 
     // Only hazardous sites: Pera alone.
-    for (final kind in ['High RES', 'Medium RES', 'Low RES']) {
-      await tester.tap(find.widgetWithText(FilterChip, kind));
+    await tester.tap(find.byKey(const ValueKey('mining-filters')));
+    await tester.pumpAndSettle();
+    for (final kind in ['high', 'medium', 'low']) {
+      await tester.tap(find.byKey(ValueKey('mining-kind-$kind')));
       await tester.pumpAndSettle();
     }
     expect(find.byKey(const ValueKey('mining-res-Kuang')), findsNothing);

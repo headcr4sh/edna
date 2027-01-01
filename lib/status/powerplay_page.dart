@@ -1,10 +1,10 @@
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/l10n/dates.dart';
 import 'package:edna/commander/commander.dart' show PowerplayPledge;
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/powerplay/faction_text.dart';
 import 'package:edna/powerplay/powerplay_tracker.dart';
-import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_heading.dart';
 import 'package:edna/widgets/edna_panel.dart';
@@ -18,12 +18,11 @@ class PowerplayPage extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final session = SessionStorage();
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: ListenableBuilder(
-        listenable: session,
-        builder: (final context, _) => PowerplayView(
+      body: SessionBuilder(
+        shows: (s) => [s.powerplay, s.cmdr],
+        builder: (final context, session) => PowerplayView(
           state: session.powerplay,
           pledge: session.cmdr?.powerplay,
         ),

@@ -1,14 +1,18 @@
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/fleet/fleet.dart';
 import 'package:edna/frontier/capi_model.dart';
 import 'package:edna/l10n/dates.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show showSystemOnGalaxyMap;
-import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/edna_icons.dart';
 import 'package:edna/widgets/edna_panel.dart';
 import 'package:edna/widgets/elite_spinner.dart';
+import 'package:edna/data/remote_data.dart';
+import 'package:edna/network/protocol.dart' show DataKind;
+import 'package:edna/ship/loadout_panel.dart';
+import 'package:edna/ship/ship_model.dart' show ShipLoadout;
 import 'package:material_ui/material_ui.dart';
 
 /// The ships of the player and where they are, and the modules in storage:
@@ -19,15 +23,18 @@ class FleetPage extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final session = SessionStorage();
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: ListenableBuilder(
-        listenable: session,
-        builder: (final context, _) => FleetView(
-          state: session.capi ?? const CapiState(),
-          fleet: session.fleet,
-          onShowSystem: showSystemOnGalaxyMap,
+      body: SessionBuilder(
+        shows: (s) => [s.capi, s.fleet],
+        builder: (final context, session) => StreamBuilder(
+          // Ships on their way arrive while nothing else happens.
+          stream: Stream.periodic(const Duration(seconds: 30), (i) => i),
+          builder: (final context, _) => FleetView(
+            state: session.capi ?? const CapiState(),
+            fleet: session.fleet,
+            onShowSystem: showSystemOnGalaxyMap,
+          ),
         ),
       ),
     );
@@ -159,9 +166,24 @@ class _Ships extends StatelessWidget {
                   ),
               ],
             ),
-            trailing: ship.value.shown == null
-                ? null
-                : Text(formatCredits(ship.value.shown!)),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (ship.value.shown case final value?)
+                  Text(formatCredits(value)),
+                // That of the current ship has a page of its own.
+                if (ship.fitted && !ship.current)
+                  IconButton(
+                    key: ValueKey('ship-loadout-${ship.id}'),
+                    icon: const Icon(Icons.settings_input_component, size: 18),
+                    tooltip: tr('Ship & Loadout'),
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => _LoadoutDialog(ship.id),
+                    ),
+                  ),
+              ],
+            ),
             onTap: ship.system == null || onShowSystem == null || ship.current
                 ? null
                 : () => onShowSystem!(ship.system!),
@@ -169,6 +191,62 @@ class _Ships extends StatelessWidget {
       ],
     );
   }
+}
+
+/// How a stored ship was fitted when the commander flew it last.
+class _LoadoutDialog extends StatefulWidget {
+  const _LoadoutDialog(this.id);
+
+  final int id;
+
+  @override
+  State<_LoadoutDialog> createState() => _LoadoutDialogState();
+}
+
+class _LoadoutDialogState extends State<_LoadoutDialog> {
+  late final Future<Object?> _loadout = RemoteData.instance.get(
+    DataKind.shipLoadout,
+    {'ship': widget.id},
+  );
+
+  @override
+  Widget build(final BuildContext context) => Dialog(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 640),
+      child: FutureBuilder(
+        future: _loadout,
+        builder: (final context, final answer) {
+          if (answer.connectionState != ConnectionState.done) {
+            return const SizedBox(height: 160, child: EliteSpinner(size: 60));
+          }
+          final json = answer.data;
+          final at = json is Map ? DateTime.tryParse('${json['at']}') : null;
+          return ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.all(12),
+            children: [
+              if (at != null)
+                Text(
+                  tr('As of {time}', {'time': formatDateTime(at)}),
+                  key: const ValueKey('ship-loadout-at'),
+                  style: TextStyle(color: EdnaTheme.label),
+                ),
+              LoadoutPanel(
+                json is Map ? ShipLoadout.tryFromJson(json['ship']) : null,
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(tr('Close')),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
 }
 
 /// What the journal says otherwise than Frontier, whose newer answer is the

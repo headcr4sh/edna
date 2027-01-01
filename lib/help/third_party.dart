@@ -346,7 +346,8 @@ const List<ThirdPartyCredit> bundledAssets = [
     url: 'https://elite-dangerous.fandom.com/wiki/Docking',
   ),
   ThirdPartyCredit(
-    name: 'EDDI (where the landing pads of a station are)',
+    name:
+        'EDDI (where the landing pads of a station are, names of suit and weapon modifications)',
     author: 'The EDCD organization EDDI development team',
     license: 'Apache-2.0',
     url: 'https://github.com/EDCD/EDDI',
@@ -496,7 +497,7 @@ const List<ThirdPartyCredit> dataServices = [
     license: 'Community measurements',
     url: 'https://wiki.herzbube.ch/wiki/EDColonisation#Strong_and_weak_links',
   ),
-  // The RES nearest to the player, on the mining page, see doc/edtools.md.
+  // The RES nearest to the player, on the system map while mining, see doc/edtools.md.
   ThirdPartyCredit(
     name: 'RES Distances Calculator (edtools.cc)',
     author: 'CMDR VicTic',

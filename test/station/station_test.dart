@@ -77,33 +77,46 @@ void main() {
   test('Frontier\'s lists fill what the game did not show', () {
     final t = StationServicesTracker();
     t.apply(ev('Outfitting'), companion: outfitting);
-    expect(
-      t.useFrontierShipyard(
-        station: 'Jameson',
-        modules: const [OutfittingItem(item: 'int_x', price: 1)],
-        ships: const [
-          ShipyardItem(
-            ship: 'cutter',
-            price: 2,
-            unavailable: 'Insufficient Rank',
-          ),
-        ],
-      ),
-      isTrue,
+    const frontier = StationServices(
+      station: 'Jameson',
+      modules: [OutfittingItem(item: 'int_x', price: 1)],
+      ships: [
+        ShipyardItem(
+          ship: 'cutter',
+          price: 2,
+          unavailable: 'Insufficient Rank',
+        ),
+      ],
     );
+    var shown = t.state.withFrontier(frontier);
     // The game's outfitting stays, the shipyard is Frontier's.
-    expect(t.state.modules, hasLength(2));
-    expect(t.state.modulesFromFrontier, isFalse);
-    expect(t.state.ships.single.unavailable, 'Insufficient Rank');
-    expect(t.state.shipsFromFrontier, isTrue);
+    expect(shown.modules, hasLength(2));
+    expect(shown.modulesFromFrontier, isFalse);
+    expect(shown.ships.single.unavailable, 'Insufficient Rank');
+    expect(shown.shipsFromFrontier, isTrue);
     expect(
-      StationServices.tryFromJson(t.state.toJson())!.toJson(),
-      t.state.toJson(),
+      StationServices.tryFromJson(shown.toJson())!.toJson(),
+      shown.toJson(),
     );
     // Then the game's shipyard: its own list, its own prices.
     t.apply(ev('Shipyard'), companion: shipyard);
-    expect(t.state.shipsFromFrontier, isFalse);
-    expect(t.state.ships.single.ship, 'anaconda');
+    shown = t.state.withFrontier(frontier);
+    expect(shown.shipsFromFrontier, isFalse);
+    expect(shown.ships.single.ship, 'anaconda');
+  });
+
+  test('leaving the game keeps the station, being elsewhere does not', () {
+    final t = StationServicesTracker()
+      ..apply(ev('Outfitting'), companion: outfitting);
+    expect(t.apply(ev('Shutdown')), isFalse);
+    final here = {'Docked': true, 'StationName': 'Jameson'};
+    expect(t.apply(ev('Location', here)), isFalse);
+    expect(t.state.modules, hasLength(2));
+    expect(
+      t.apply(ev('Location', {...here, 'StationName': 'Galileo'})),
+      isTrue,
+    );
+    expect(t.state.isEmpty, isTrue);
   });
 
   testWidgets('Frontier\'s lists say so; what the player may not buy, why', (

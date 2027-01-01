@@ -1,3 +1,7 @@
+import 'package:edna/l10n/dates.dart' show formatDateTime;
+import 'package:edna/network/protocol.dart' show GameStateMessage;
+import 'package:edna/player_journal/status.dart' show Status;
+import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/debug/error_log.dart';
 import 'package:edna/network/service_health.dart';
 import 'package:edna/notices.dart';
@@ -181,6 +185,31 @@ void main() {
         ServiceHealth.instance.observe(host, status: 503);
       }
       expect(texts(), contains('4 services not answering'));
+    });
+
+    test('a client says of when the state is while no game runs', () {
+      addTearDown(() => SessionStorage().applyServerState(null));
+      SessionStorage().applyServerState(
+        GameStateMessage(
+          loading: false,
+          running: false,
+          status: Status.fromServer(
+            online: false,
+            flags: 0x04000000,
+            flags2: 0,
+            guiFocus: 0,
+          ),
+          journal: const {},
+          sections: const {
+            'gameSession': {'active': false, 'asOf': '2026-12-31T16:32:00Z'},
+          },
+        ),
+      );
+      final notice = currentNotices().singleWhere(
+        (final n) => n.text == 'Elite Dangerous is not running',
+      );
+      final at = formatDateTime(DateTime.utc(2026, 12, 31, 16, 32));
+      expect(notice.detail, 'As of $at');
     });
 
     test('an error of the app, for a while', () {

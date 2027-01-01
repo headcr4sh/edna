@@ -314,10 +314,10 @@ class InfoPage extends StatelessWidget {
                                 tr('Version'),
                                 session.gameVersion.value ?? tr('Unknown'),
                               ),
-                            if (session.commander != null)
-                              (tr('Commander'), session.commander!.name),
-                            if (running && session.location?.starsystem != null)
-                              (tr('System'), session.location!.starsystem!),
+                            if (session.commanderName case final name?)
+                              (tr('Commander'), name),
+                            if (session.place case final place? when running)
+                              (tr('System'), place.system),
                           ],
                         ),
                         if (_edsmStatus() case final upload?)

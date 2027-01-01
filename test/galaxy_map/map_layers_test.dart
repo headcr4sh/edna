@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show Paragraph;
 
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/widgets/hud_toggle.dart';
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/camera/gallery.dart' show GalleryEntry;
@@ -334,7 +335,7 @@ void main() {
       ))!;
       addTearDown(session.clear);
       Future<void> show({bool cancelled = false}) {
-        final tracker = session.carrierTracker;
+        final tracker = session.carrierPart.tracker;
         tracker.apply({
           'event': cancelled ? 'CarrierJumpCancelled' : 'CarrierJumpRequest',
           'CarrierID': 34,
@@ -344,7 +345,7 @@ void main() {
             'DepartureTime': departure.toIso8601String(),
           },
         });
-        session.carrier = tracker.state;
+        session.carrierPart.carrier = tracker.state;
         session.setFleetLocations(fleet);
         session.applyServerState(
           GameStateMessage.tryDecode(
@@ -357,8 +358,8 @@ void main() {
               builder: (context) {
                 // Use the real page's session binding with a test map surface.
                 final page =
-                    const GalaxyMapPage().build(context) as ListenableBuilder;
-                final view = page.builder(context, null) as GalaxyMapView;
+                    const GalaxyMapPage().build(context) as SessionBuilder;
+                final view = page.builder(context, session) as GalaxyMapView;
                 return GalaxyMapView(
                   catalogue: db,
                   now: clock.now,

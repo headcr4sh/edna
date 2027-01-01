@@ -4,7 +4,6 @@ export './event_record/player_journal_event_record.dart';
 export './companion_file.dart';
 export './companion_files.dart';
 export './journal_event_catalogue.dart';
-export './player_journal_event_record_codec.dart';
 export './player_journal_event_record_log_widget.dart';
 export './player_journal_event_record_source.dart';
 export './player_journal_event_type.dart';
@@ -112,7 +111,72 @@ class PlayerJournal with ChangeNotifier {
     if (_followsServer) {
       return _serverState?.status ?? _unknownStatus;
     }
-    return (_status?.model) ?? _unknownStatus;
+    return _localStatus;
+  }
+
+  Status get _localStatus {
+    final sample = _status?.model;
+    if (sample == null || identical(sample, _discarded)) return _unknownStatus;
+    if (_since case final since? when sample.timestamp.isBefore(since)) {
+      return _unknownStatus;
+    }
+    return sample;
+  }
+
+  String? _owner;
+  DateTime? _since;
+  Status? _discarded;
+
+  /// Status.json has no Frontier ID. A sample already displayed for another
+  /// career cannot be reused, even if both events have the same timestamp.
+  void selectCommander(
+    String? fid, {
+    DateTime? since,
+    bool newCareer = false,
+    bool replayed = false,
+  }) {
+    if (_followsServer) return;
+    final changed = _owner != null && (_owner != fid || newCareer);
+    _owner = fid;
+    _since = since;
+    if (changed ||
+        newCareer ||
+        fid == null ||
+        (since != null &&
+            _lastKnownStatus?.timestamp.isBefore(since) == true)) {
+      _lastKnownStatus = null;
+    }
+    // A replay can start with the current game's status already on disk.
+    if (changed && !replayed) _discarded = _status?.model;
+    if (status.isKnown) _lastKnownStatus = status;
+    if (changed) notifyListeners();
+  }
+
+  /// The status as the game last wrote it for a commander. In the main menu
+  /// and when it ends, the game writes one which says nothing: this is what
+  /// was known before, offline. Set by [restoreStatus] after a start.
+  Status get lastKnownStatus {
+    final now = status;
+    return _followsServer || now.isKnown
+        ? now
+        : _lastKnownStatus?.asOffline ?? now;
+  }
+
+  Status? _lastKnownStatus;
+
+  /// Takes the status saved when the game last ran, unless the game told of
+  /// a later one.
+  void restoreStatus(final Status saved) {
+    if (_lastKnownStatus != null || status.isKnown) return;
+    _lastKnownStatus = saved;
+    notifyListeners();
+  }
+
+  void _onLocalStatus() {
+    _discarded = null;
+    final now = _localStatus;
+    if (now.isKnown) _lastKnownStatus = now;
+    notifyListeners();
   }
 
   static final Status _unknownStatus = Status(
@@ -170,7 +234,11 @@ class PlayerJournal with ChangeNotifier {
     }
     if (_status != null) {
       // The journal moved: what the old directory said is not the status.
-      _status!.removeListener(notifyListeners);
+      _status!.removeListener(_onLocalStatus);
+      _owner = null;
+      _since = null;
+      _discarded = null;
+      _lastKnownStatus = null;
       _status!.close();
       _status = null;
       _statusDir = null;
@@ -184,7 +252,7 @@ class PlayerJournal with ChangeNotifier {
       file: File(path.join(dir, 'Status.json')),
       decoder: Status.fromJson,
     );
-    _status!.addListener(notifyListeners);
+    _status!.addListener(_onLocalStatus);
     return true;
   }
 

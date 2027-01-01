@@ -5,7 +5,9 @@ Schema version 14 stores Fleet Carrier data, the system catalogue, flight histor
 | Table | Contents |
 | --- | --- |
 | `station` | Permanent facilities keyed by the journal's positive `MarketID`. |
+| `station_economy`, `station_service` | The economies and services of a station, in the order of the journal. |
 | `body` | Physical measurements, direct parent, orbit and measurement epoch keyed by `(system_address, body_id)`. Stars, planets, moons, barycentres, rings and belt clusters share this key. |
+| `body_ring`, `body_material`, `body_gas` | The rings, surface materials and atmosphere of a body, by name. How much of it is ice, rock and metal is in `body`. |
 | `body_signal` | Signal type, localised name and count for a body or ring. |
 | `body_organism` | Reported genera, identified species and variants, and confirmed geological Codex entries. Several species can share a genus. |
 | `commander_system` | Honk, body counts, FSS progress and completion. The non-body signal count belongs to the current visit only. |
@@ -15,11 +17,11 @@ Schema version 14 stores Fleet Carrier data, the system catalogue, flight histor
 
 Measurements retain journal units. Composition, materials and ring measurements are keyed by component within each body. A partial observation fills or updates known fields while preserving values omitted or reported as null. A body's orbital phase stays paired with its observation time. An inferred parent can acquire its own measurements later.
 
-The three personal tables refer to `commander.id`, resolved from the Frontier ID. Observations without a known commander can supply physical measurements. Beacon data gives no personal scan credit. A detailed FSS scan and a completed DSS mapping are separate milestones. Restoring a survey cannot credit unsold data or resume an old partial sample.
+The three personal tables refer to `commander.fid`: the Frontier ID the game's servers give each commander is the key of the `commander` table. Versions before 30 used a number of their own; the upgrade puts the Frontier ID in its place in every table (`CommanderKey.migrate`). Up to version 32 the lists of a body, a station and of the orders of a Fleet Carrier were JSON in one column; the upgrade to 33 takes them over (`takeJson`). Observations without a known commander can supply physical measurements. Beacon data gives no personal scan credit. A detailed FSS scan and a completed DSS mapping are separate milestones. Restoring a survey cannot credit unsold data or resume an old partial sample.
 
 ## Import and recovery
 
-`VisitedSystems.importJournals` processes complete lines in chronological file and part order. Each file's changes and byte offset commit in one transaction. Notifications carry the affected system addresses after the commit. During normal play, the importer can read just the tail of the file the journal reader is following.
+`VisitedSystems.importJournals` processes complete lines in chronological file and part order. Each file's changes and byte offset commit in one transaction. Notifications carry the affected system addresses after the commit. During normal play, the importer reads just the tail of the file the session is following, and no further than the session has (`JournalState`): every event carries the byte offset where its line ends. What the events say about the commander is saved in the same transaction, and shown after it: neither the position nor the state is ever ahead of the other, also after a crash or a failed write. The import at the start, reading every journal again and the refresh of the fleet carrier read to the end of the newest file without a session.
 
 Upgrading from versions earlier than 5 drops the local catalogue and its EDSM import status, visits, journal cursors, commander and fleet snapshots, scans and survey progress. Keep the original journal files. The server rebuilds these records from the available journals on startup. History from missing files cannot be recovered this way. Subsequent starts resume at the saved offset.
 
@@ -38,6 +40,30 @@ Version 11 adds the station catalogue and `journal_read.station_drop`. The upgra
 Version 13 adds `station_edit` for local station corrections without resetting the journal cursor. A rename overrides the displayed name and a null name hides the station. Both survive journal replay until a newer observation of the same market arrives. Clients share the server's catalogue.
 
 Version 12 makes `market_id` the sole primary key of `station` and clears the journal cursor. The next startup replays the available journals.
+
+## The commander's state
+
+Everything the game tells about a commander - credits, ranks, ship, cargo, materials, missions, fleet, vouchers, earnings - has tables of its own, keyed by the Frontier ID and written with the journal position, see [Import and recovery](#import-and-recovery). `PlayerState` lists its parts and their tables (`StateTable`), `PlayerStateStore` reads and writes them. Only the rows of parts which changed are written. Versions 23 to 32 added them step by step in place of JSON; an upgrade from before 32 reads all journals again once to fill them. What the journals no longer tell stays: older fleets, carriers, construction sites, codex logs and faction visits are taken over from their JSON first. `game_session` and `credit_transaction` keep the past sessions and their payments; a session is `interrupted` if the next log of the commander begins without the `Shutdown` of the one before.
+
+Frontier can reuse a Frontier ID after a player clears their save. Schema 34 records the journal time of `NewCommander` in `commander.created_at`. A later creation starts a fresh career under that ID. A `ClearSavedGame` with an explicit ID can end the career directly. A name alone cannot identify the account safely.
+
+Deleting a commander cascades to all personal rows, including session history, codex finds, visits, scan progress, claims and saved plans. The shared journal cursor loses only its commander reference. Systems, bodies and stations remain available to everyone. The changes and the new cursor commit together. During replay, earlier careers can still supply shared observations. Reading the same creation event again preserves the current career and its manual changes.
+
+During the first upgrade to schema 34, `legacy_journal_cursor` retains the previous file and byte offset while the normal cursor advances. A reset at or before that position rebuilds personal history while preserving claims, slot counts, planned buildings, demolitions and saved plans. These edits may have happened after the reset. A later reset clears them too. If the previous position is missing, the first replay preserves existing plans. The final transaction removes the migration table once the replay catches up.
+
+`visit.transport` says how a system was reached: `ship`, `taxi`, `carrier`, or nothing where a login elsewhere is all there is; `visit.carrier` is the callsign of the Fleet Carrier. A payment says where the commander was (`system_address`, `market_id`, `station`); the payout of an Operation does not, the game tells it before the place. `codex_find` has every place a codex entry was logged at, once for each body; no page shows it yet. `commander_loadout` has every ship as the commander left it; the fleet page asks the server for one at a time (`DataKind.shipLoadout`). Holds of stored ships are always empty: the cargo moves along.
+
+Version 30 makes the Frontier ID the key of `commander`. Version 31 drops `game_state` and `kept_state`:
+
+- `commander_status` has the latest `Status.json` of each commander, written at most once a second and only if it says something else. The one of the main menu says nothing and is left out.
+- `frontier_visit_request` has the request for the visited systems under way at Frontier.
+- `kept_state` stays only while the codex log of a commander the journal has not told of yet waits in it.
+
+If the newest journal tells of no commander - the game was started and left in its main menu - all of this shows the one who played last, until a commander is in the game: where they are (`commander_place`), the survey and the map of that system from the scan tables, what the station sold, what they mined. The header of the navigation says of when that is. The signals the FSS found are left out: they belong to one visit, and the game tells them again at the next login. Nothing is read again from older log files for it.
+
+Outside the databases stay the bookmarks (`bookmarks.json`, read and written by `BookmarkStore` only), the preferences, and `client-versions.json`, which has to say whether this version may run before any database is opened.
+
+## Finding stations
 
 Docking events, docked locations and settlement approaches can identify a market directly. A `SupercruiseDestinationDrop` with a MarketID followed by a matching `SupercruiseExit` at a star or planet can also identify an orbital installation. An exit at a station body alone could be a mobile megaship. It can supply a body ID to a confirmed market. Construction depots are temporary.
 

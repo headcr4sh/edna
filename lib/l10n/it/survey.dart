@@ -1,9 +1,5 @@
 /// The Italian texts of the exploration helper (survey page).
 const Map<String, String> itSurvey = {
-  'This page will be removed soon. The exploration tools have moved to the System Map. Select Exploration in the title bar to show them.':
-      'Questa pagina verrà rimossa a breve. Gli strumenti di esplorazione si trovano ora nella System Map. Seleziona l’attività Esplorazione nella barra del titolo per visualizzarli.',
-  'Switch to Exploration activity and open system map':
-      'Passa all’attività Esplorazione e apri la System Map',
   'Exploration options': 'Opzioni di esplorazione',
   'Options for {category}': 'Opzioni per {category}',
   'Back to exploration options': 'Torna alle opzioni di esplorazione',

@@ -29,6 +29,19 @@ class SystemTracker {
   /// The bodies the journal described, in the order they were scanned.
   List<SystemBody> get bodies => List.unmodifiable(_bodies.values);
 
+  /// The player is in the system [name] with this [address]; returns whether
+  /// that is another one.
+  bool enter(final String name, final int? address) {
+    if (name == _name && (address == null || address == _address)) return false;
+    _name = name;
+    _address = address;
+    _bodyCount = null;
+    _allBodiesFound = false;
+    _bodies.clear();
+    _belts.clear();
+    return true;
+  }
+
   /// Takes [event] into account; returns whether anything the system map shows
   /// changed.
   bool apply(final PlayerJournalEventRecord event) {
@@ -42,19 +55,9 @@ class SystemTracker {
             ? json['SystemAddress'] as int
             : null);
         if (name == null) return false;
-        final sameSystem =
-            address != null && address == _address ||
-            (address == null && name == _name);
         final hadApproach = _approachedBody != null;
         _approachedBody = null;
-        if (sameSystem && name == _name) return hadApproach;
-        _name = name;
-        _address = address;
-        _bodyCount = null;
-        _allBodiesFound = false;
-        _bodies.clear();
-        _belts.clear();
-        return true;
+        return enter(name, address) || hadApproach;
       case 'FSSDiscoveryScan' || 'FSSAllBodiesFound':
         if (!_inSystem(json)) return false;
         final finished = event.event == 'FSSAllBodiesFound';

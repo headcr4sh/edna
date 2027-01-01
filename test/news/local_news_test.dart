@@ -106,6 +106,8 @@ void main() {
         'StarSystem': 'A',
       });
       expect(t.state.history, isEmpty);
+      // The wars of today, not of the last session.
+      expect(t.state.current!.conflicts, isEmpty);
       for (var i = 0; i < 40; i++) {
         t.apply({
           'event': 'FSDJump',

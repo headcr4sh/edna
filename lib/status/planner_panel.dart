@@ -1,3 +1,4 @@
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/galaxy_map/planned_route.dart';
 import 'package:edna/galaxy_map/planner_commands.dart';
 import 'package:edna/l10n/numbers.dart';
@@ -30,10 +31,9 @@ class PlannerPanel extends StatefulWidget {
   final Future<void> Function(PlannerOp op, Map<String, Object?> params)? run;
 
   /// The panel with what [SessionStorage] knows.
-  static Widget fromSession() => ListenableBuilder(
-    listenable: SessionStorage(),
-    builder: (final context, _) {
-      final s = SessionStorage();
+  static Widget fromSession() => SessionBuilder(
+    shows: (s) => [s.plannedRoute, s.plannerBusy, s.plannerError, s.ship],
+    builder: (final context, s) {
       return PlannerPanel(
         route: s.plannedRoute,
         busy: s.plannerBusy,

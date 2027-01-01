@@ -1,95 +1,83 @@
 import 'package:edna/colonisation/market_cache.dart';
 import 'package:edna/network/service_health.dart' show ServiceHealth;
 import 'dart:async';
-import 'dart:convert' show jsonEncode;
-import 'dart:io' show File, FileSystemException;
 
-import 'package:edna/app_mode.dart' show EdnaAppMode;
 import 'package:edna/carrier/fleet_carrier_snapshot.dart';
 import 'package:edna/debug/app_log.dart' as app;
 import 'package:edna/data/remote_data.dart' show RemoteData;
-import 'package:edna/network/protocol.dart'
-    show
-        BookmarkRequestMessage,
-        ColonisationRequestMessage,
-        DataKind,
-        HostileRequestMessage,
-        PlannerRequestMessage;
-import 'package:edna/hostile/commander_db.dart' show CommanderDb;
-import 'package:edna/galaxy_map/galaxy_stars_stub.dart'
-    if (dart.library.io) 'package:edna/galaxy_map/galaxy_stars_io.dart'
-    show readResSightings, resSightingChanges;
-import 'package:edna/mining/res_sightings.dart'
-    show ResSighting, ResSightingTracker;
+import 'package:edna/player_journal/journal_state.dart' show JournalState;
+import 'package:edna/data/state_block.dart' show StateBlock;
+import 'package:edna/mining/res_sightings.dart' show ResSighting;
 import 'package:edna/hostile/hostile_model.dart';
-import 'package:edna/hostile/hostile_tracker.dart' show HostileTracker;
-import 'package:flutter/services.dart'
-    show Clipboard, ClipboardData, rootBundle;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:flutter/foundation.dart';
 import 'package:edna/ed_server_status/ed_server_status.dart' show ServerStatus;
 import 'package:edna/network/protocol.dart' show GameStateMessage;
+import 'package:edna/network/shared_block.dart' show SharedBlock;
 import 'package:edna/network/state_sections.dart';
+import 'package:edna/status/session/bookmarks_part.dart';
+import 'package:edna/status/session/carrier_part.dart';
+import 'package:edna/status/session/colonisation_part.dart';
+import 'package:edna/status/session/feed_part.dart';
+import 'package:edna/status/session/gallery_part.dart';
+import 'package:edna/status/session/game_watch.dart';
+import 'package:edna/status/session/hostile_part.dart';
+import 'package:edna/status/session/res_part.dart';
+import 'package:edna/status/session/route_part.dart';
+import 'package:edna/status/session/station_part.dart';
+import 'package:edna/status/session/survey_part.dart';
+import 'package:edna/status/session/journal_backlog.dart';
+import 'package:edna/status/session/planner_part.dart';
+import 'package:edna/status/session/player_blocks.dart' show PlayerBlocks;
+import 'package:edna/status/session/session_part.dart';
 import 'package:edna/missions/mission_model.dart' show Mission;
 import 'package:edna/feed/feed_model.dart' show FeedEntry;
-import 'package:edna/feed/feed_tracker.dart' show FeedTracker;
 import 'package:edna/edsm/edsm_journal_upload.dart';
 import 'package:edna/eddn/eddn_upload.dart'
     show EddnUpload, EddnUploadStatus, serverEddnUploadStatus;
 import 'package:edna/crime/crime_tracker.dart' show CrimeSheet, CrimeTracker;
 import 'package:edna/community/community_goals.dart'
     show CommunityGoal, CommunityGoalTracker;
-import 'package:edna/galaxy_map/nav_route.dart'
-    show NavRoute, NavRouteTracker, RouteStop;
-import 'package:edna/galaxy_map/nav_route_service.dart' show NavRouteService;
+import 'package:edna/galaxy_map/nav_route.dart' show NavRoute;
 import 'package:edna/mining/mining_tracker.dart'
     show MiningSession, MiningTracker;
-import 'package:edna/missions/mission_tracker.dart' show MissionTracker;
 import 'package:edna/carrier/carrier_tracker.dart';
 import 'package:edna/carrier/carrier_transit.dart';
 import 'package:edna/earnings/earnings_tracker.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
-import 'package:edna/colonisation/facility_data.dart';
 import 'package:edna/colonisation/construction_supplies.dart';
 import 'package:edna/powerplay/powerplay_tracker.dart';
 import 'package:edna/powerplay/faction_watch.dart';
 import 'package:edna/exploration/exploration_tracker.dart';
 import 'package:edna/exploration/honk_model.dart';
-import 'package:edna/exploration/honk_tracker.dart';
 import 'package:edna/exploration/hyperspace_leg.dart';
 import 'package:edna/exploration/hyperspace_tracker.dart';
 import 'package:edna/exploration/jump_exploration.dart';
-import 'package:edna/exploration/survey_system_signal.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/commander_match.dart' show sameCommander;
 import 'package:edna/fleet/fleet.dart';
-import 'package:edna/fleet/fleet_manifest.dart';
 import 'package:edna/station/station_services.dart';
 import 'package:edna/galaxy_map/bookmarks.dart';
 import 'package:edna/galaxy_map/fleet_locations.dart';
-import 'package:edna/network/response_cache.dart' show ednaDataFile;
 import 'package:edna/codex/codex_log.dart' show CodexLog, CodexTracker;
 import 'package:edna/galaxy_map/planned_route.dart';
-import 'package:edna/galaxy_map/system_address.dart' show parseSystemAddress;
-import 'package:edna/camera/gallery.dart'
-    show GalleryEntry, GalleryWatcher, picturesDirectory, scanGallery;
+import 'package:edna/camera/gallery.dart' show GalleryEntry;
 import 'package:edna/camera/screenshot_converter.dart';
-import 'package:edna/camera/screenshot_metadata.dart' show describeScreenshot;
 import 'package:edna/news/local_news.dart'
     show LocalNewsState, LocalNewsTracker;
-import 'package:edna/materials/locker_tracker.dart'
-    show LockerState, LockerTracker;
-import 'package:edna/materials/material_tracker.dart'
-    show MaterialStack, MaterialTracker;
+import 'package:edna/materials/locker_tracker.dart' show LockerState;
+import 'package:edna/materials/material_tracker.dart' show MaterialStack;
+import 'package:edna/player_state/place.dart' show Place;
+import 'package:edna/player_state/player_state.dart';
+import 'package:edna/player_state/player_states.dart';
 import 'package:edna/ship/ship_model.dart' show ShipLoadout;
-import 'package:edna/ship/ship_tracker.dart' show ShipTracker;
-import 'package:edna/player_journal/game_process.dart'
-    show isGameProcessRunning;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/cargo/cargo_model.dart'
-    show CargoHold, CargoItem, CargoTracker, OpenedMarket;
+    show CargoHold, CargoItem, OpenedMarket;
 import 'package:edna/frontier/capi_model.dart' show CapiState;
-import 'package:edna/commander/commander.dart' show Commander, CommanderTracker;
+import 'package:edna/commander/equipment.dart';
+import 'package:edna/commander/statistics_tracker.dart';
+import 'package:edna/commander/commander.dart' show Commander;
 import 'package:edna/galaxy_map/galaxy_model.dart'
     show GalaxyMap, GalaxySystem, JumpLog;
 import 'package:edna/chat/chat_model.dart';
@@ -97,27 +85,22 @@ import 'package:edna/chat/commander_info.dart' show CommanderDirectory;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/station/landing_pad.dart' show DockingTracker;
 import 'package:edna/wing/wing_model.dart';
-import 'package:edna/system_map/scan_events.dart';
 import 'package:edna/system_map/system_body.dart' show SystemMap;
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/system_map/system_tracker.dart';
-
-typedef CarrierViewState = ({
-  CarrierState carrier,
-  FleetCarrierSnapshot? snapshot,
-  bool loading,
-});
 
 /// The state of the current game session, as the user interface shows it.
 ///
 /// Where the instance runs the game - or reads its journal - the state is
 /// folded from the journal events, see [listenTo]. Client instances do not read
 /// events: they take over the state of their server, see [applyServerState].
-class SessionStorage with ChangeNotifier {
+class SessionStorage with ChangeNotifier implements SessionHost {
   static final SessionStorage _instance = SessionStorage._internal();
 
   factory SessionStorage() => _instance;
 
+  // The last record of some events, for clients and MCP: what the pages show
+  // is in the blocks of the state below, made from more than one event.
   PlayerJournalCommanderEventRecord? commander;
   PlayerJournalStatisticsEventRecord? statistics;
   PlayerJournalProgressEventRecord? progress;
@@ -129,8 +112,8 @@ class SessionStorage with ChangeNotifier {
   StreamSubscription<PlayerJournalEventRecord>? _subscription;
   PlayerJournalEventRecordSource? _journalSource;
 
-  /// The file the live reader follows, if it is reading a local journal.
-  String? get activeJournalFile => _journalSource?.activeFile;
+  /// Where the journal comes from, `null` on clients.
+  PlayerJournalEventRecordSource? get journalSource => _journalSource;
 
   final _hyperspace = HyperspaceTracker();
 
@@ -161,168 +144,238 @@ class SessionStorage with ChangeNotifier {
 
   /// The current journal position, available before the map catalogue updates.
   GalaxySystem? get currentGalaxySystem =>
-      _serverGalaxyPosition ?? jumpLog.current ?? galaxyMap?.current;
+      _serverGalaxyPosition ?? _journalPosition ?? galaxyMap?.current;
+
+  /// As long as the journal read now tells of no commander, the last place of
+  /// the one who played last.
+  GalaxySystem? get _journalPosition =>
+      jumpLog.current ?? (hasCommander ? null : place?.position);
+
+  /// Where the commander is, see [PlaceTracker]; from the server on clients.
+  /// A moment behind [currentGalaxySystem], which the journal tells directly.
+  Place? get place => _place.value;
+  final _place = SharedBlock<Place?>(
+    'place',
+    null,
+    (v) => v?.toJson(),
+    Place.tryFromJson,
+  );
+
+  /// Whether [tracker] is where the commander was last, before any is in the
+  /// game: the map and the survey of the system are shown from `galaxy.db`.
+  bool _atLastPlace = false;
+
+  void _showPlace() {
+    _place.update(_player.place.place);
+    if (!_playerIsKept || hasCommander) return;
+    if (place case Place(:final system, :final address?)) {
+      _atLastPlace = true;
+      if (tracker.enter(system, address) && !_isLoading) {
+        trackerChanges.value++;
+      }
+    }
+  }
+
+  /// Another commander is in the game, or a new career of the same player:
+  /// where the one before was and what they did there is not theirs. Unknown
+  /// until their first `Location`.
+  void _leavePlayer() {
+    _hyperspace.clear();
+    tracker.clear();
+    carrierPart.tracker.clear();
+    surveyPart.clear();
+    location = null;
+    docked = null;
+    fsdJump = null;
+    jumpLog.clear();
+    _galaxyMapBlock.value = null;
+    if (!_isLoading) jumpLogChanges.value++;
+  }
+
+  /// A commander is in the game: from here on the journal tells where.
+  void _leaveLastPlace() {
+    if (!_atLastPlace) return;
+    _atLastPlace = false;
+    tracker.clear();
+    surveyPart.clear();
+    trackerChanges.value++;
+  }
+
+  /// The suits, weapons and hired pilots; from the server on clients.
+  Equipment get equipment => _shown.equipment.value;
+
+  /// The career statistics of the commander; from the server on clients.
+  CareerStatistics? get careerStatistics => _shown.statistics.value;
 
   /// Notifies when [jumpLog] changed - the input of `GalaxyService`.
   final ValueNotifier<int> jumpLogChanges = ValueNotifier<int>(0);
 
-  /// New journal data to persist even when the player has not jumped.
-  final ValueNotifier<int> galaxyJournalChanges = ValueNotifier<int>(0);
+  /// Notifies when the journal went on, see [journalState]: the input of
+  /// `GameStateRecorder`.
+  final ValueNotifier<int> journalChanges = ValueNotifier<int>(0);
 
-  /// What the journal says about the hold of the ship, see [CargoTracker].
-  /// Only filled where the journal is read.
-  final CargoTracker cargoTracker = CargoTracker();
+  /// Notifies when Frontier told something else about the [fleet] than
+  /// before: `GalaxyService` looks for its ships on the map.
+  final ValueNotifier<int> fleetChanges = ValueNotifier<int>(0);
 
-  /// Notifies when [cargoTracker] changed - the input of `CargoService`.
+  /// Whether `galaxy.db` makes the [player] out of the journal, and gives it
+  /// to [showPlayer] once it is saved, see `GameStateRecorder`. Else - the
+  /// journal does not come from files - the session does it itself.
+  bool keptInDatabase = false;
+  bool get _playerIsKept =>
+      keptInDatabase && _journalSource is LocalPlayerJournalEventRecordSource;
+
+  /// What the session makes of the journal itself, see [keptInDatabase].
+  PlayerStates _players = PlayerStates();
+
+  /// What the journals say about the commander, of this session and all
+  /// before. Only filled where the journal is read.
+  PlayerState get player => _player;
+  PlayerState _player = PlayerState();
+
+  /// What is shown of the [player] as it is.
+  final _shown = PlayerBlocks();
+
+  /// Shows what [parts] of [state] say now.
+  void showPlayer(final PlayerState state, final Set<PlayerPart> parts) {
+    _player = state;
+    if (parts.isEmpty) return;
+    for (final part in parts) {
+      switch (part) {
+        case PlayerPart.commander:
+          publish(_setCmdr, () {
+            final fid = cmdr?.fid;
+            _setCmdr(_player.commander.commander);
+            if (_fid == null && cmdr?.fid != fid) {
+              PlayerJournal().selectCommander(cmdr?.fid);
+            }
+            // The map of the system shows what this one scanned.
+            if (cmdr?.fid != fid && !_isLoading) trackerChanges.value++;
+          });
+        case PlayerPart.place:
+          publish(_showPlace, _showPlace);
+        case PlayerPart.ship:
+          publish(part, () => _shown.show(part, _player));
+          publish(_combineFleet, _combineFleet);
+        case PlayerPart.cargo:
+          if (!_isLoading) cargoChanges.value++;
+        case PlayerPart.fleet:
+          publish(_combineFleet, _combineFleet);
+        case PlayerPart.missions:
+          publish(part, () {
+            _shown.show(part, _player);
+            feedPart.watchMissions();
+          });
+        case PlayerPart.factions:
+          publish(_tellFactions, _tellFactions);
+        case PlayerPart.station:
+          stationPart.show();
+        case _:
+          publish(part, () => _shown.show(part, _player));
+      }
+    }
+    notifyListeners();
+  }
+
+  void _clearPlayer() {
+    _players = PlayerStates();
+    _player = PlayerState();
+    _fid = null;
+    _since = null;
+    _setCmdr(null);
+    _atLastPlace = false;
+    _place.clear();
+    _shown.clear();
+    stationPart.clear();
+  }
+
+  /// Notifies when the hold of the [player] changed - the input of `CargoService`.
   final ValueNotifier<int> cargoChanges = ValueNotifier<int>(0);
 
   /// The hold of the ship and what its cargo fetches nearby: made by
   /// `CargoService` where the journal is read, taken over from the server on
   /// clients.
-  CargoHold? cargo;
-  String? _cargoJson;
+  CargoHold? get cargo => _cargoBlock.value;
+  final _cargoBlock = StateBlock<CargoHold?>(null, (v) => v?.toJson());
 
   void setCargo(final CargoHold? value) {
-    final json = value == null ? null : jsonEncode(value.toJson());
-    if (json == _cargoJson) return;
-    _cargoJson = json;
-    cargo = value;
-    notifyListeners();
+    if (_cargoBlock.update(value)) notifyListeners();
   }
 
   /// Takes [market] as the market of the station the player is at, see
   /// `CapiService`.
   void useMarket(final OpenedMarket market) {
-    cargoTracker.useMarket(market);
+    _player.cargo.useMarket(market);
     cargoChanges.value++;
-  }
-
-  /// Takes what Frontier lists for the outfitting and the shipyard of the
-  /// station the player docked at, see `CapiService` and
-  /// [StationServicesTracker.useFrontierShipyard].
-  void useFrontierShipyard({
-    required final String station,
-    final String? system,
-    required final List<OutfittingItem> modules,
-    required final List<ShipyardItem> ships,
-  }) {
-    if (stationTracker.useFrontierShipyard(
-      station: station,
-      system: system,
-      modules: modules,
-      ships: ships,
-    )) {
-      _publish(_setStation, () => _setStation(stationTracker.state));
-      if (!_isLoading) notifyListeners();
-    }
   }
 
   /// What the Frontier Companion API tells - fleet, carrier, community goals:
   /// from `CapiService` where the journal is read, from the server on
   /// clients (the `capi` block of the game state).
-  CapiState? capi;
-  String? _capiJson;
+  CapiState? get capi => _capi.value;
+  final _capi = SharedBlock<CapiState?>(
+    'capi',
+    null,
+    (v) => v?.toJson(),
+    CapiState.tryFromJson,
+  );
 
   void setCapi(final CapiState? value) {
-    final json = value == null ? null : jsonEncode(value.toJson());
-    if (json == _capiJson) return;
-    _capiJson = json;
-    capi = value;
-    if (_combineFleet() && !_isLoading) galaxyJournalChanges.value++;
+    if (!_capi.update(value)) return;
+    if (_combineFleet() && !_isLoading) fleetChanges.value++;
     notifyListeners();
   }
 
-  /// What the journal says about the commander, see [CommanderTracker].
-  /// Only filled where the journal is read.
-  final CommanderTracker commanderTracker = CommanderTracker();
+  /// The Frontier ID of the commander the journal read now tells of, `null`
+  /// until it does.
+  String? _fid;
+
+  /// When they came into the game, in place of another one or none.
+  DateTime? _since;
+
+  /// Whether the journal read now tells of a commander: until then the one
+  /// who played last is shown.
+  bool get hasCommander => _fid != null;
+
+  /// The name of who plays, or played last. The journal tells it a moment
+  /// before [cmdr] does.
+  String? get commanderName => commander?.name ?? cmdr?.name;
 
   /// The commander - ranks, credits, ship, reputation, Powerplay, squadron,
-  /// engineers: taken from [commanderTracker], and from the server on clients.
-  Commander? cmdr;
-  String? _cmdrJson;
+  /// engineers: from the [player], and from the server on clients.
+  Commander? get cmdr => _cmdrBlock.value;
+  @visibleForTesting
+  set cmdr(final Commander? value) => _cmdrBlock.value = value;
+  final _cmdrBlock = StateBlock<Commander?>(null, (v) => v?.toJson());
 
   void _setCmdr(final Commander? value) {
-    final json = value == null ? null : jsonEncode(value.toJson());
-    if (json == _cmdrJson) return;
-    if (cmdr?.fid != value?.fid) {
-      fleetLocations = const [];
-      _setColonisation(const ColonisationState());
-      _applyFleetCarrier(null);
-    }
-    // Never on clients: they have no manifest, but the fleet of their server.
-    final recombine = cmdr?.fid != value?.fid && _fleetManifest != null;
-    _cmdrJson = json;
-    cmdr = value;
-    if (recombine) {
-      _fleetManifest = null;
-      _combineFleet();
+    final fid = cmdr?.fid;
+    if (!_cmdrBlock.update(value)) return;
+    if (fid != value?.fid) {
+      _fleetLocations.clear();
+      colonisationPart.forget();
+      carrierPart.forget();
     }
   }
 
-  /// What the journal says about the missions of the player, see
-  /// [MissionTracker]. Only filled where the journal is read.
-  final MissionTracker missionTracker = MissionTracker();
-
-  /// The missions of the player: from [missionTracker], and from the server
+  /// The missions of the player: from the [player], and from the server
   /// on clients - as the `missions` block of the game state, see
   /// [StateSections].
-  List<Mission> missions = const [];
-  String? _missionsJson;
+  List<Mission> get missions => _shown.missions.value;
 
-  void _setMissions(final List<Mission> value) {
-    final json = jsonEncode([for (final m in value) m.toJson()]);
-    if (json == _missionsJson) return;
-    _missionsJson = json;
-    missions = value;
-  }
+  /// The ship the commander flies: from the [player], and from the server on
+  /// clients - the `ship` block of the game state.
+  ShipLoadout? get ship => _shown.ship.value;
+  @visibleForTesting
+  set ship(final ShipLoadout? value) => _shown.ship.value = value;
 
-  /// The ship the commander flies, see [ShipTracker]. Only filled where the
-  /// journal is read.
-  final ShipTracker shipTracker = ShipTracker();
+  /// The credits earned and spent this session or, until the next begins, in
+  /// the last one, see [EarningsTracker].
+  EarningsState get earnings => _shown.earnings.value;
 
-  /// The ship of [shipTracker], from the server on clients - the `ship` block
-  /// of the game state.
-  ShipLoadout? ship;
-  String? _shipJson;
-
-  void _setShip(final ShipLoadout? value) {
-    final json = value == null ? null : jsonEncode(value.toJson());
-    if (json == _shipJson) return;
-    _shipJson = json;
-    ship = value;
-  }
-
-  /// The credits earned and spent this session, see [EarningsTracker]. Only
-  /// filled where the journal is read.
-  final EarningsTracker earningsTracker = EarningsTracker();
-
-  /// The state of [earningsTracker], from the server on clients.
-  EarningsState earnings = const EarningsState();
-  String? _earningsJson;
-
-  void _setEarnings(final EarningsState value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _earningsJson) return;
-    _earningsJson = json;
-    earnings = value;
-  }
-
-  /// Local journal substitutes can run without the galaxy service.
-  final colonisationTracker = ColonisationTracker();
-  Future<ColonisationState?> Function(
-    String, {
-    bool Function(ColonisationTracker)? edit,
-    ColonyClaimChange? claim,
-  })?
-  colonyStore;
-  ColonisationState colonisation = const ColonisationState();
-  String? _colonisationJson;
-
-  void publishColonisation(ColonisationState value) {
-    final previous = colonisation;
-    _setColonisation(value);
-    if (!identical(previous, colonisation)) notifyListeners();
-  }
+  /// The construction sites of the commander.
+  late final colonisationPart = ColonisationPart(this, fid: () => cmdr?.fid);
+  ColonisationState get colonisation => colonisationPart.state;
 
   /// The construction inventory and the current station's offers.
   ConstructionSupplies get constructionSupplies {
@@ -350,259 +403,46 @@ class SessionStorage with ChangeNotifier {
   List<ConstructionShoppingLine> constructionShoppingList() =>
       constructionSupplies.shoppingList(colonisation);
 
-  void _setColonisation(final ColonisationState value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _colonisationJson) return;
-    _colonisationJson = json;
-    colonisation = value;
-  }
-
-  /// Does what a request about the colonisation state asks, see
-  /// `ColonisationCommands`.
-  Future<void> handleColonisation(
-    final ColonisationRequestMessage request,
-  ) async {
-    final fid = cmdr?.fid;
-    final store = colonyStore;
-    if (request.op == ColonisationOp.setClaim) {
-      final address = parseSystemAddress(request.params['address']);
-      final claimed = request.params['claimed'];
-      if (address == null ||
-          address <= 0 ||
-          claimed is! bool ||
-          fid == null ||
-          fid.isEmpty ||
-          store == null) {
-        return;
-      }
-      final result = await store(
-        fid,
-        claim: (address: address, claimed: claimed),
-      );
-      if (result == null) throw StateError('Colony store unavailable');
-      if (cmdr?.fid == fid) publishColonisation(result);
-      return;
-    }
-    final marketId = request.params['marketId'];
-    if (marketId is! num) return;
-    final id = marketId.toInt();
-    bool edit(ColonisationTracker tracker) => switch (request.op) {
-      ColonisationOp.setClaim => false,
-      ColonisationOp.edit => tracker.edit(
-        id,
-        FacilityData.fromJson(request.params),
-      ),
-      ColonisationOp.remove => tracker.remove(id),
-      ColonisationOp.move => switch (request.params['beforeMarketId']) {
-        final int? before => tracker.move(id, before),
-        _ => false,
-      },
-      ColonisationOp.setEnabled => switch (request.params['enabled']) {
-        final bool enabled => tracker.setEnabled(id, enabled),
-        _ => false,
-      },
-    };
-    if (store != null && fid != null) {
-      final result = await store(fid, edit: edit);
-      if (result != null && cmdr?.fid == fid) publishColonisation(result);
-    } else if (edit(colonisationTracker)) {
-      publishColonisation(colonisationTracker.state);
-    }
-  }
-
-  /// The Powerplay state and factions of the current system and the merits of
-  /// the session, see [PowerplayTracker]. Only filled where the journal is
-  /// read.
-  final PowerplayTracker powerplayTracker = PowerplayTracker();
-
-  /// The faction states of every system at the last visit, kept between
-  /// runs: the feed tells what changed when the player comes back. Only
-  /// used where the journal is read.
-  final FactionWatch factionWatch = FactionWatch(
-    file: kIsWeb ? null : ednaDataFile('faction_states.json'),
-  );
-
-  /// Reads the visits [factionWatch] kept; changes of the events the journal
-  /// brings meanwhile go to the feed after it.
-  Future<void> _loadFactionWatch() async {
-    if (_factionChanges(await factionWatch.load())) notifyListeners();
-  }
-
-  /// Puts [changes] into the feed; returns whether there were any.
-  bool _factionChanges(final List<FactionChange> changes) {
-    for (final c in changes) {
-      feedTracker.factionStateChanged(c);
-    }
-    if (changes.isEmpty) return false;
-    _setFeed(feedTracker.entries);
-    return true;
-  }
-
-  /// The state of [powerplayTracker], from the server on clients.
-  PowerplayState powerplay = const PowerplayState();
-  String? _powerplayJson;
-
-  void _setPowerplay(final PowerplayState value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _powerplayJson) return;
-    _powerplayJson = json;
-    powerplay = value;
-  }
-
-  /// The survey of the current system (honk, FSS, mapping, organics), see
-  /// [SurveyTracker]. Only filled where the journal is read.
-  final SurveyTracker surveyTracker = SurveyTracker();
-
-  /// The state of [surveyTracker], from the server on clients.
-  SystemSurvey survey = const SystemSurvey();
-  String? _surveyJson;
-
-  void _setSurvey(final SystemSurvey value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _surveyJson) return;
-    _surveyJson = json;
-    survey = value;
-  }
-
-  Future<void> resolveCarrierNames(
-    Future<Map<String, String>> Function(List<String>) lookup,
-  ) async {
-    try {
-      if (await surveyTracker.resolveCarrierNames(lookup)) {
-        _setSurvey(surveyTracker.survey);
-        notifyListeners();
-      }
-    } catch (error) {
-      app.log(
-        'Could not read fleet carrier names',
-        name: 'Survey',
-        level: 900,
-        error: error,
-      );
-    }
-  }
-
-  final _honkTracker = HonkTracker();
-  Future<void>? _honkModelLoad;
-  HonkModel? _honkModel;
-
-  /// The current visit's estimates, also available to paired clients.
-  HonkPrediction? bodyPrediction;
-
-  void _setBodyPrediction(HonkPrediction? value) => bodyPrediction = value;
-
-  void _clearBodyPrediction() {
-    _honkTracker.clear();
-    _setBodyPrediction(null);
-  }
-
-  void _publishBodyPrediction() {
-    _publish(
-      _setBodyPrediction,
-      () => _setBodyPrediction(_honkTracker.predict(_honkModel)),
+  /// Tells in the feed what changed about factions since the player was last
+  /// in their system, see [FactionWatch]: in this session of the game.
+  void _tellFactions() {
+    feedPart.tellFactions(
+      _player.factions.takeChanges(),
+      since: _player.powerplay.state.sessionStarted,
     );
   }
 
-  Future<void> _loadHonkModel() async {
-    try {
-      final asset = await rootBundle.loadString('assets/honk-model.json');
-      _honkModel = await compute(HonkModel.fromJson, asset);
-    } on Object catch (error, stack) {
-      app.log(
-        'Could not load the body prediction model',
-        name: 'Explore',
-        level: 900,
-        error: error,
-        stackTrace: stack,
-      );
-      return;
-    }
-    // The visit or commander may already have changed while loading.
-    if (!_honkTracker.ready) return;
-    _publishBodyPrediction();
-    if (!_isLoading) notifyListeners();
-  }
+  /// The Powerplay state and factions of the current system and the merits of
+  /// the session, see [PowerplayTracker]; from the server on clients.
+  PowerplayState get powerplay => _shown.powerplay.value;
 
-  /// What the commander logged in the codex of the game, kept between runs,
-  /// see [CodexTracker]. Only filled where the journal is read.
-  final CodexTracker codexTracker = CodexTracker(
-    file: kIsWeb ? null : ednaDataFile('codex_log.json'),
-  );
+  /// The survey of the current system, and what may still be found there.
+  late final surveyPart = SurveyPart(this);
+  SystemSurvey get survey => surveyPart.survey;
+  HonkPrediction? get bodyPrediction => surveyPart.prediction;
 
-  /// The log of [codexTracker], from the server on clients.
-  CodexLog codexLog = const CodexLog();
-  String? _codexLogJson;
+  /// What the commander logged in the codex of the game, see [CodexTracker];
+  /// from the server on clients.
+  CodexLog get codexLog => _shown.codex.value;
 
-  void _setCodexLog(final CodexLog value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _codexLogJson) return;
-    _codexLogJson = json;
-    codexLog = value;
-  }
+  /// Unsold exploration data and organic samples, see [ExplorationTracker];
+  /// from the server on clients.
+  ExplorationState get exploration => _shown.exploration.value;
 
-  /// Reads what [codexTracker] kept, then the journal files of earlier
-  /// sessions it has not read yet.
-  Future<void> _loadCodexLog(
-    final LocalPlayerJournalEventRecordSource source,
-  ) async {
-    final kept = await codexTracker.load();
-    final read = await codexTracker.readJournals(source.directory);
-    if (!kept && !read) return;
-    _setCodexLog(codexTracker.log);
-    notifyListeners();
-  }
-
-  /// Unsold exploration data and organic samples, see [ExplorationTracker].
-  /// Only filled where the journal is read.
-  final ExplorationTracker explorationTracker = ExplorationTracker();
-
-  /// The state of [explorationTracker], from the server on clients.
-  ExplorationState exploration = const ExplorationState();
-  String? _explorationJson;
-
-  void _setExploration(final ExplorationState value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _explorationJson) return;
-    _explorationJson = json;
-    exploration = value;
-  }
-
-  /// What the docked station sells, see [StationServicesTracker]. Only
-  /// filled where the journal is read.
-  final StationServicesTracker stationTracker = StationServicesTracker();
-
-  /// The services of [stationTracker], from the server on clients.
-  StationServices station = const StationServices();
-  String? _stationJson;
-
-  void _setStation(final StationServices value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _stationJson) return;
-    _stationJson = json;
-    station = value;
-  }
+  /// What the docked station sells.
+  late final stationPart = StationPart(this, journal: () => _player.station);
+  StationServices get station => stationPart.services;
 
   /// The ships and stored modules of the commander: combined of what the
   /// journals and Frontier say, see [Fleet], and from the server on clients.
-  Fleet fleet = const Fleet();
-  String? _fleetJson;
-
-  bool _setFleet(final Fleet value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _fleetJson) return false;
-    _fleetJson = json;
-    fleet = value;
-    return true;
-  }
-
-  /// What the journals say about the ships of [cmdr], from `galaxy.db`. Only
-  /// filled where the journal is read.
-  FleetManifest? _fleetManifest;
-
-  void setFleetManifest(final FleetManifest? value) {
-    _fleetManifest = value;
-    if (_combineFleet()) notifyListeners();
-  }
+  Fleet get fleet => _fleet.value;
+  final _fleet = SharedBlock<Fleet>(
+    'fleet',
+    const Fleet(),
+    (v) => v.toJson(),
+    (json) => Fleet.tryFromJson(json) ?? const Fleet(),
+    isEmpty: (v) => v.isEmpty,
+  );
 
   /// Returns whether [fleet] changed.
   bool _combineFleet() {
@@ -610,55 +450,31 @@ class SessionStorage with ChangeNotifier {
     // The Frontier account may be the one of another commander.
     final same =
         account == null || cmdr == null || sameCommander(cmdr!.name, account);
-    return _setFleet(
+    return _fleet.update(
       Fleet.combine(
-        journal: _fleetManifest,
+        journal: _player.fleet,
+        fitted: _player.ship.fitted,
         frontier: same ? capi?.ships ?? const [] : const [],
         frontierAt: capi?.updated,
       ),
     );
   }
 
-  /// The raw, manufactured and encoded materials of the ship, see
-  /// [MaterialTracker]. Only filled where the journal is read.
-  final MaterialTracker materialTracker = MaterialTracker();
-
-  /// The materials of [materialTracker], from the server on clients - the
+  /// The raw, manufactured and encoded materials of the ship: from the
+  /// [player], and from the server on clients - the
   /// `shipMaterials` block of the game state.
-  List<MaterialStack> shipMaterials = const [];
-  String? _shipMaterialsJson;
+  List<MaterialStack> get shipMaterials => _shown.materials.value;
 
-  void _setShipMaterials(final List<MaterialStack> value) {
-    final json = jsonEncode([for (final s in value) s.toJson()]);
-    if (json == _shipMaterialsJson) return;
-    _shipMaterialsJson = json;
-    shipMaterials = value;
-  }
-
-  /// The ship locker and the backpack, see [LockerTracker]. Only filled where
-  /// the journal is read.
-  final LockerTracker lockerTracker = LockerTracker();
-
-  /// The state of [lockerTracker], from the server on clients - the `locker`
-  /// block of the game state.
-  LockerState locker = const LockerState();
-  String? _lockerJson;
-
-  void _setLocker(final LockerState value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _lockerJson) return;
-    _lockerJson = json;
-    locker = value;
-  }
+  /// The ship locker and the backpack: from the [player], and from the server
+  /// on clients - the `locker` block of the game state.
+  LockerState get locker => _shown.locker.value;
 
   /// What the journal tells about the place the player is at, see
-  /// [LocalNewsTracker]. Only filled where the journal is read.
-  final LocalNewsTracker localNewsTracker = LocalNewsTracker();
-
-  /// The state of [localNewsTracker], from the server on clients - the
+  /// [LocalNewsTracker]; from the server on clients - the
   /// `localNews` block of the game state.
-  LocalNewsState localNews = const LocalNewsState();
-  String? _localNewsJson;
+  LocalNewsState get localNews => _shown.news.value;
+  @visibleForTesting
+  set localNews(final LocalNewsState value) => _shown.news.value = value;
 
   /// Whether the server asks EDCAS about the system the player is in, see
   /// `EdnaAppSettings.edcasFetchData`: on clients, as the server told - the
@@ -684,720 +500,61 @@ class SessionStorage with ChangeNotifier {
       : _edastroOnServer;
   bool _edastroOnServer = false;
 
-  void _setLocalNews(final LocalNewsState value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _localNewsJson) return;
-    _localNewsJson = json;
-    localNews = value;
-  }
+  /// The photos of the game.
+  late final galleryPart = GalleryPart(this);
+  List<GalleryEntry> get gallery => galleryPart.gallery;
+  ScreenshotConverter get screenshots => galleryPart.screenshots;
 
-  late final screenshots = ScreenshotConverter(refresh: refreshGallery);
-  GalleryWatcher? _galleryWatcher;
-  int _galleryScan = 0;
+  /// The fleet carrier of the player.
+  late final carrierPart = CarrierPart(this);
+  CarrierState get carrier => carrierPart.carrier;
+  FleetCarrierSnapshot? get fleetCarrier => carrierPart.snapshot;
 
-  void _stopGallery() {
-    _galleryScan++;
-    _galleryWatcher?.dispose();
-    _galleryWatcher = null;
-  }
+  /// The bookmarks of the player and the names of their categories.
+  late final bookmarksPart = BookmarksPart(
+    this,
+    here: () => (system: currentGalaxySystem, map: systemMap, place: place),
+  );
+  List<Bookmark> get bookmarks => bookmarksPart.bookmarks;
+  List<String?> get bookmarkCategories => bookmarksPart.categories;
 
-  /// The photos of the game, the newest first: found in the pictures directory
-  /// of this machine, and from the server on clients - the `gallery` block of
-  /// the game state.
-  List<GalleryEntry> gallery = const [];
-  String? _galleryJson;
+  /// Other commanders the player met, and which of them are hostile.
+  late final hostilePart = HostilePart(this);
+  HostileReport get hostiles => hostilePart.report;
 
-  void _setGallery(final List<GalleryEntry> value) {
-    final json = jsonEncode([for (final e in value) e.toJson()]);
-    if (json == _galleryJson) return;
-    _galleryJson = json;
-    gallery = value;
-  }
+  /// The Resource Extraction Sites the journal told of.
+  late final resPart = ResPart(this);
+  List<ResSighting> get resSightings => resPart.sightings;
 
-  /// Looks into the pictures directory again. Clients have none of their own:
-  /// the server tells.
-  Future<void> refreshGallery() async {
-    if (EdnaAppSettings().mode == EdnaAppMode.client) return;
-    final scan = ++_galleryScan;
-    try {
-      final found = await scanGallery(picturesDirectory(), previous: gallery);
-      if (scan != _galleryScan ||
-          EdnaAppSettings().mode == EdnaAppMode.client) {
-        return;
-      }
-      // Local file identities can change even if the public metadata is
-      // identical. scanGallery reuses the entries of unchanged files.
-      if (listEquals(gallery, found)) return;
-      _galleryJson = null;
-      gallery = found;
-    } on FileSystemException catch (error) {
-      app.log(
-        'Could not refresh the gallery',
-        name: 'Camera',
-        level: 900,
-        error: error,
-      );
-      return;
-    }
-    notifyListeners();
-  }
+  /// The route plotted at Spansh, advanced by the jumps of the player.
+  late final plannerPart = PlannerPart(
+    this,
+    here: () => currentGalaxySystem?.name,
+    jumpRange: () => ship?.maxJumpRange,
+  );
+  PlannedRoute get plannedRoute => plannerPart.route;
+  bool get plannerBusy => plannerPart.busy;
+  String? get plannerError => plannerPart.error;
 
-  /// Resolve the selected gallery entry again on the game PC. A delayed
-  /// confirmation must never change a different photo using the same name.
-  (GalleryEntry, File)? _selectedPhoto(final Map<String, Object?> selection) {
-    if (EdnaAppSettings().mode != EdnaAppMode.server) return null;
-    final selected = gallery
-        .where(
-          (entry) =>
-              entry.file == selection['file'] &&
-              entry.modified?.microsecondsSinceEpoch == selection['version'] &&
-              entry.bytes == selection['bytes'],
-        )
-        .firstOrNull;
-    final file = selected?.currentFile(picturesDirectory());
-    return file == null ? null : (selected!, file);
-  }
+  /// Vouchers to redeem and fines and bounties to pay, see [CrimeTracker];
+  /// from the server on clients - the `crime` block of the game state.
+  CrimeSheet get crime => _shown.crime.value;
 
-  Future<bool> deletePhoto(Map<String, Object?> selection) async {
-    final file = _selectedPhoto(selection)?.$2;
-    if (file == null) return false;
-    file.deleteSync();
-    await refreshGallery();
-    return true;
-  }
-
-  /// Writes `change['description']` into the photo selected.
-  Future<bool> describePhoto(final Map<String, Object?> change) async {
-    final text = change['description'];
-    if (text is! String) return false;
-    if (_selectedPhoto(change) case (final photo, final file)?
-        when photo.describable) {
-      await compute(describeScreenshot, (
-        file: file.path,
-        before: file.statSync(),
-        text: text.trim(),
-        width: photo.width ?? 0,
-        height: photo.height ?? 0,
-      ));
-      await refreshGallery();
-      return true;
-    }
-    return false;
-  }
-
-  /// The fleet carrier of the player, see [CarrierTracker]. Only filled where
-  /// the journal is read.
-  final CarrierTracker carrierTracker = CarrierTracker();
-
-  /// The carrier of [carrierTracker], from the server on clients - the
-  /// `carrier` block of the game state.
-  CarrierState carrier = const CarrierState();
-  String? _carrierJson;
-  FleetCarrierSnapshot? fleetCarrier;
-
-  final _carrierView = ValueNotifier<CarrierViewState>((
-    carrier: const CarrierState(),
-    snapshot: null,
-    loading: true,
-  ));
-
-  /// Publishes carrier details and inventory together after a session change.
-  ValueListenable<CarrierViewState> get carrierView => _carrierView;
-
-  void setFleetCarrier(final FleetCarrierSnapshot? value) {
-    if (_applyFleetCarrier(value?.toJson())) notifyListeners();
-  }
-
-  bool _applyFleetCarrier(final Object? json) {
-    final encoded = json == null ? null : jsonEncode(json);
-    if (_fleetCarrierJson == encoded && (json != null || !carrier.isKnown)) {
-      return false;
-    }
-    _fleetCarrierJson = encoded;
-    fleetCarrier = FleetCarrierSnapshot.tryFromJson(json);
-    _setCarrier(
-      fleetCarrier?.carrier ??
-          CarrierState.tryFromJson(json) ??
-          const CarrierState(),
-    );
-    return true;
-  }
-
-  String? _fleetCarrierJson;
-
-  void _setCarrier(final CarrierState value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _carrierJson) return;
-    _carrierJson = json;
-    carrier = value;
-  }
-
-  /// The bookmarks of the player. Kept in a file where the journal is read
-  /// (see [BookmarkStore]); from the server on clients - the `bookmarks`
-  /// block of the game state.
-  List<Bookmark> bookmarks = const [];
-
-  /// The names of the bookmark categories, see `bookmarkCategoriesFromJson`.
-  List<String?> bookmarkCategories = bookmarkCategoriesFromJson(null);
-  String? _bookmarksJson;
-  Future<void>? _bookmarkChanges;
-
-  /// Where the bookmarks are kept; replaced by tests.
-  @visibleForTesting
-  BookmarkStore? bookmarkStore;
-
-  /// The name of a system by its address, for bookmarks of before they
-  /// kept it, see [BookmarkStore.load]: set where `galaxy.db` is.
-  Future<String?> Function(String address)? bookmarkSystemName;
-
-  Map<String, Object?> get _bookmarksSection => {
-    'bookmarks': [for (final b in bookmarks) b.toJson()],
-    'categories': bookmarkCategories,
-  };
-
-  void _setBookmarks(
-    final List<Bookmark> value,
-    final List<String?> categories,
-  ) {
-    final json = jsonEncode({
-      'bookmarks': [for (final b in value) b.toJson()],
-      'categories': categories,
-    });
-    if (json == _bookmarksJson) return;
-    _bookmarksJson = json;
-    bookmarks = value;
-    bookmarkCategories = categories;
-  }
-
-  /// Reads the bookmark file; clients have none, the server tells.
-  Future<void> loadBookmarks() {
-    if (EdnaAppSettings().mode == EdnaAppMode.client) return Future.value();
-    return _changeBookmarks((_) async {});
-  }
-
-  Future<void> _changeBookmarks(
-    final Future<void> Function(BookmarkStore) change,
-  ) {
-    Future<void> run() async {
-      final store = bookmarkStore ??= BookmarkStore(
-        kIsWeb ? null : ednaDataFile('bookmarks.json'),
-      );
-      await store.load(systemName: bookmarkSystemName);
-      await change(store);
-      final before = _bookmarksJson;
-      _setBookmarks(store.bookmarks, store.categories);
-      if (_bookmarksJson != before) notifyListeners();
-    }
-
-    final previous = _bookmarkChanges;
-    final operation = previous == null ? run() : previous.then((_) => run());
-    final queued = operation.then<void>((_) {}, onError: (Object _) {});
-    _bookmarkChanges = queued;
-    unawaited(
-      queued.then((_) {
-        if (_bookmarkChanges == queued) _bookmarkChanges = null;
-      }),
-    );
-    return operation;
-  }
-
-  /// Does what a request about the bookmarks asks, see `BookmarkCommands`.
-  Future<void> handleBookmark(final BookmarkRequestMessage request) =>
-      _changeBookmarks((store) async {
-        final p = request.params;
-        final name = p['customName'];
-        if (name != null && (name is! String || name.trim().isEmpty)) return;
-        switch (request.op) {
-          case BookmarkOp.remove:
-            await store.remove('${p['id']}');
-          case BookmarkOp.categories:
-            if (p['names'] case final List<Object?> names) {
-              await store.renameCategories(names);
-            }
-          case BookmarkOp.update:
-            final id = '${p['id']}';
-            final old = store.bookmarks.where((b) => b.id == id).firstOrNull;
-            if (old == null) return;
-            final comment = '${p['comment'] ?? ''}'.trim();
-            await store.add(
-              old.copyWith(
-                customName: name as String?,
-                comment: comment,
-                clearComment: comment.isEmpty,
-                category: _bookmarkCategory(p['category']),
-              ),
-            );
-          case BookmarkOp.add:
-            final kind = BookmarkKind.values.asNameMap()['${p['kind']}'];
-            if (p['kind'] != null && kind == null) return;
-            final made = bookmarkDestination(kind, p);
-            if (made == null) return;
-            final title =
-                (name as String?) ??
-                made.detail ??
-                made.station ??
-                made.body ??
-                made.system;
-            if (title == null || title.trim().isEmpty) return;
-            final comment = '${p['comment'] ?? ''}'.trim();
-            await store.add(
-              made.copyWith(
-                customName: title,
-                comment: comment,
-                clearComment: comment.isEmpty,
-                category: _bookmarkCategory(p['category']),
-              ),
-            );
-        }
-      });
-
-  /// Resolve the same destination for the button and the add command.
-  Bookmark? bookmarkDestination(
-    BookmarkKind? kind,
-    Map<String, Object?> params,
-  ) => params['here'] == true
-      ? _bookmarkHere(kind, params)
-      : _bookmarkOf(kind ?? BookmarkKind.system, params);
-
-  /// A bookmark of where the player is, as [kind] asks: the system, the
-  /// body they are near, the spot on its surface, a species there, or what
-  /// they are docked at - station, settlement or construction
-  /// site, as the journal tells. Without [kind], the spot if on a
-  /// surface, else what they are docked at, else the system.
-  Bookmark? _bookmarkHere(BookmarkKind? kind, final Map<String, Object?> p) {
-    final address = currentGalaxySystem?.addressKey;
-    if (address == null || !bookmarkAddressPattern.hasMatch(address)) {
-      return null;
-    }
-    final status = PlayerJournal().status;
-    final approached = systemMap?.approachedBody;
-    final body = status.bodyName ?? approached?.name;
-    final bodyId = approached?.name == body ? approached?.id : null;
-    final onSurface =
-        status.hasLatLong &&
-        status.latitude != null &&
-        status.longitude != null;
-    final (String?, String?, int?)? dockedAt = !status.docked
-        ? null
-        : docked != null
-        ? (
-            docked!.localised('StationName'),
-            docked!.stationtype,
-            docked!.marketid,
-          )
-        : location?.docked == true
-        ? (
-            location!.localised('StationName'),
-            location!.stationtype,
-            location!.marketid,
-          )
-        : null;
-    kind ??= onSurface
-        ? BookmarkKind.surface
-        : dockedAt != null
-        ? BookmarkKind.station
-        : BookmarkKind.system;
-    if (kind.isStation) {
-      if (dockedAt == null) return null;
-      kind = stationBookmarkKind(dockedAt.$2, dockedAt.$1);
-      if (kind == null) return null;
-    }
-    final detail = '${p['detail'] ?? ''}'.trim();
-    final spot = kind == BookmarkKind.surface || kind == BookmarkKind.organic;
-    if ((kind == BookmarkKind.body && body == null) ||
-        (spot && !onSurface) ||
-        (kind == BookmarkKind.organic && detail.isEmpty) ||
-        kind == BookmarkKind.ring ||
-        kind == BookmarkKind.codex) {
-      return null;
-    }
-    final placeOnly = kind == BookmarkKind.system || kind.isStation;
-    return Bookmark(
-      id: spot
-          ? DateTime.now().microsecondsSinceEpoch.toString()
-          : _bookmarkId(kind, address, dockedAt?.$3, bodyId, body, null),
-      type: kind,
-      systemAddress: address,
-      system: currentGalaxySystem?.name,
-      station: kind.isStation ? dockedAt?.$1 : null,
-      marketId: kind.isStation ? dockedAt?.$3 : null,
-      body: placeOnly ? null : body,
-      bodyId: placeOnly ? null : bodyId,
-      latitude: spot ? status.latitude : null,
-      longitude: spot ? status.longitude : null,
-      planetRadius: spot ? status.planetRadius : null,
-      detail: kind == BookmarkKind.organic ? detail : null,
-    );
-  }
-
-  /// A bookmark of what a page shows: params `systemAddress`, `systemName`,
-  /// and as the kind needs `station`, `marketId`, `body`, `bodyId`,
-  /// `detail`, `lat`, `lon`, `radius`.
-  static Bookmark? _bookmarkOf(
-    final BookmarkKind kind,
-    final Map<String, Object?> p,
-  ) {
-    final address = p['systemAddress'];
-    if (address is! String || !bookmarkAddressPattern.hasMatch(address)) {
-      return null;
-    }
-    String? text(final String key) {
-      final value = p[key] is String ? (p[key] as String).trim() : '';
-      return value.isEmpty ? null : value;
-    }
-
-    int? integer(final String key) =>
-        p[key] is num ? (p[key] as num).toInt() : null;
-    double? decimal(final String key) =>
-        p[key] is num ? (p[key] as num).toDouble() : null;
-    final marketId = integer('marketId');
-    final body = text('body');
-    final bodyId = integer('bodyId');
-    final detail = text('detail');
-    final latitude = decimal('lat');
-    final longitude = decimal('lon');
-    if ((kind.isStation && marketId == null) ||
-        ((kind == BookmarkKind.body || kind == BookmarkKind.ring) &&
-            body == null) ||
-        (kind == BookmarkKind.organic && (body == null || detail == null)) ||
-        (kind == BookmarkKind.codex && detail == null) ||
-        (kind == BookmarkKind.surface &&
-            (body == null || latitude == null || longitude == null))) {
-      return null;
-    }
-    return Bookmark(
-      id: kind == BookmarkKind.surface
-          ? DateTime.now().microsecondsSinceEpoch.toString()
-          : _bookmarkId(kind, address, marketId, bodyId, body, detail),
-      type: kind,
-      systemAddress: address,
-      system: text('systemName'),
-      station: kind.isStation ? text('station') : null,
-      marketId: kind.isStation ? marketId : null,
-      body: kind.isStation ? null : body,
-      bodyId: kind.isStation ? null : bodyId,
-      detail: detail,
-      latitude: latitude,
-      longitude: longitude,
-      planetRadius: decimal('radius'),
-    );
-  }
-
-  /// One bookmark per thing: bookmarking it again replaces it.
-  static String _bookmarkId(
-    final BookmarkKind kind,
-    final String address,
-    final int? marketId,
-    final int? bodyId,
-    final String? body,
-    final String? detail,
-  ) => switch (kind) {
-    BookmarkKind.system => 'system:$address',
-    _ when kind.isStation => 'market:$marketId',
-    _ => [kind.name, address, bodyId ?? body, ?detail].join(':'),
-  };
-
-  static int _bookmarkCategory(final Object? value) =>
-      value is int && value >= 0 && value < bookmarkCategoryCount ? value : 0;
-
-  /// Other commanders the player met, and which of them are hostile, see
-  /// [HostileTracker]. Only filled where the journal is read, which keeps
-  /// them in `commanders.db`.
-  final HostileTracker hostileTracker = HostileTracker();
-  Future<void>? _commanderDb;
-
-  /// The report of [hostileTracker], from the server on clients - the
-  /// `hostiles` block of the game state.
-  HostileReport hostiles = const HostileReport();
-  String? _hostilesJson;
-
-  void _setHostiles(final HostileReport value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _hostilesJson) return;
-    _hostilesJson = json;
-    hostiles = value;
-  }
-
-  /// Takes the `Friends` events of journals the import read anew, see
-  /// `VisitedSystems.importAtStartup` and [HostileTracker.takeOldFriends]:
-  /// once the commander database is open, so that it does not bring back
-  /// a friend these events say was lost.
-  Future<void> takeOldFriends(final List<Map<String, dynamic>> events) async {
-    await _openCommanderDb();
-    if (hostileTracker.takeOldFriends(events)) {
-      _setHostiles(hostileTracker.report);
-      notifyListeners();
-    }
-  }
-
-  /// Opens the commander database once, for the instance reading the journal.
-  Future<void> _openCommanderDb() => _commanderDb ??= () async {
-    final db = await CommanderDb.open(ednaDataFile('commanders.db'));
-    if (db != null && await hostileTracker.attach(db)) {
-      _setHostiles(hostileTracker.report);
-      notifyListeners();
-    }
-  }();
-
-  /// The Resource Extraction Sites the journal told of, see
-  /// [ResSightingTracker]: what the journal import keeps in `galaxy.db` (its
-  /// `res` table, see `ResStore`) where the journal is read, and what this
-  /// session saw since; from the server on clients - the `resSightings`
-  /// block of the game state.
-  final ResSightingTracker resSightingTracker = ResSightingTracker();
-  List<ResSighting> resSightings = const [];
-  String? _resSightingsJson;
-  Future<void>? _resStoreOpening;
-
-  void _setResSightings(final List<ResSighting> value) {
-    final json = jsonEncode([for (final s in value) s.toJson()]);
-    if (json == _resSightingsJson) return;
-    _resSightingsJson = json;
-    resSightings = value;
-  }
-
-  /// Reads the RES `galaxy.db` keeps, for the instance reading the
-  /// journal: now, and whenever the journal import kept more.
-  Future<void> _openResStore() => _resStoreOpening ??= () async {
-    Future<void> reload() async {
-      resSightingTracker.load(await readResSightings());
-      _setResSightings(resSightingTracker.sightings);
-      notifyListeners();
-    }
-
-    resSightingChanges.addListener(() => unawaited(reload()));
-    await reload();
-  }();
-
-  /// Clears hostile commanders, as the player (or a client) asks.
-  void handleHostile(final HostileRequestMessage request) {
-    final now = DateTime.now().toUtc();
-    final changed = switch (request.op) {
-      HostileOp.clear => hostileTracker.clear('${request.params['name']}', now),
-      HostileOp.clearAll => hostileTracker.clearAll(now),
-    };
-    if (!changed) return;
-    _setHostiles(hostileTracker.report);
-    notifyListeners();
-  }
-
-  /// The route plotted at Spansh, advanced by the jumps of the player, see
-  /// [PlannedRouteTracker]. Kept where the journal is read; from the server on
-  /// clients - the `plannedRoute` block of the game state.
-  final PlannedRouteTracker plannedTracker = PlannedRouteTracker();
-  PlannedRoute plannedRoute = const PlannedRoute();
-
-  /// Whether a route is being plotted, and why the last plot failed.
-  bool plannerBusy = false;
-  String? plannerError;
-  String? _plannedJson;
-
-  void _setPlanned(
-    final PlannedRoute route, {
-    final bool busy = false,
-    final String? error,
-  }) {
-    final json = jsonEncode([route.toJson(), busy, error]);
-    if (json == _plannedJson) return;
-    _plannedJson = json;
-    plannedRoute = route;
-    plannerBusy = busy;
-    plannerError = error;
-  }
-
-  /// Does what a request about the planned route asks, see `PlannerCommands`.
-  Future<void> handlePlanner(final PlannerRequestMessage request) async {
-    final p = request.params;
-    switch (request.op) {
-      case PlannerOp.clear:
-        plannedTracker.clear();
-        _setPlanned(const PlannedRoute());
-      case PlannerOp.copyNext:
-        final next = plannedTracker.route.next?.system;
-        if (next != null) await Clipboard.setData(ClipboardData(text: next));
-        return;
-      case PlannerOp.plot:
-        final to = '${p['to'] ?? ''}'.trim();
-        final from =
-            '${p['from'] ?? fsdJump?.starsystem ?? location?.starsystem ?? ''}'
-                .trim();
-        final range = (p['range'] as num?)?.toDouble() ?? ship?.maxJumpRange;
-        final efficiency = ((p['efficiency'] as num?)?.toInt() ?? 60).clamp(
-          1,
-          100,
-        );
-        final old = plannedTracker.route;
-        if (to.isEmpty || from.isEmpty || range == null || range <= 0) {
-          _setPlanned(
-            old,
-            error: to.isEmpty
-                ? 'No destination.'
-                : from.isEmpty
-                ? 'The current system is not known.'
-                : 'The jump range is not known.',
-          );
-          notifyListeners();
-          return;
-        }
-        _setPlanned(old, busy: true);
-        notifyListeners();
-        try {
-          final result = await RemoteData.instance.get(DataKind.spanshRoute, {
-            'route': 'neutron',
-            'form': {
-              'from': from,
-              'to': to,
-              'range': range,
-              'efficiency': efficiency,
-            },
-          });
-          final route = PlannedRoute.fromSpansh(
-            result,
-            range: range,
-            efficiency: efficiency,
-          );
-          if (route == null || route.isEmpty) {
-            _setPlanned(old, error: 'Spansh found no route.');
-          } else {
-            plannedTracker.set(route);
-            _setPlanned(route);
-          }
-        } on Object catch (error) {
-          _setPlanned(old, error: '$error');
-        }
-    }
-    notifyListeners();
-  }
-
-  /// Vouchers to redeem and fines and bounties to pay, see [CrimeTracker].
-  /// Only filled where the journal is read.
-  final CrimeTracker crimeTracker = CrimeTracker();
-
-  /// The sheet of [crimeTracker], from the server on clients - the `crime`
-  /// block of the game state.
-  CrimeSheet crime = const CrimeSheet();
-  String? _crimeJson;
-
-  void _setCrime(final CrimeSheet value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _crimeJson) return;
-    _crimeJson = json;
-    crime = value;
-  }
-
-  /// The route the player plotted, see [NavRouteTracker]; from the server on
-  /// clients - the `route` block of the game state.
-  final NavRouteTracker navRouteTracker = NavRouteTracker();
-  NavRoute get navRoute => NavRouteService.instance.route.value;
-  List<RouteStop>? _pendingNavRouteFile;
-
-  /// Publishes a fresh NavRoute.json snapshot, including file removal.
-  void setNavRouteFile(final List<RouteStop> stops) {
-    if (_isLoading) {
-      _pendingNavRouteFile = stops;
-      return;
-    }
-    if (_applyNavRouteFile(stops)) notifyListeners();
-  }
-
-  bool _applyNavRouteFile(final List<RouteStop> stops) {
-    final current = jumpLog.current;
-    navRouteTracker.setStops(
-      stops,
-      address: current?.address,
-      name: current?.name,
-    );
-    return _setNavRoute(navRouteTracker.route);
-  }
-
-  void _applyPendingNavRouteFile() {
-    if (_pendingNavRouteFile case final stops?) {
-      _pendingNavRouteFile = null;
-      _applyNavRouteFile(stops);
-    }
-  }
-
-  bool _setNavRoute(final NavRoute value) =>
-      NavRouteService.instance.publish(value);
+  /// The route the player plotted in the game.
+  late final routePart = RoutePart(this, position: () => jumpLog.current);
+  NavRoute get navRoute => routePart.route;
 
   /// What the player mined, see [MiningTracker]; from the server on clients -
   /// the `mining` block of the game state.
-  final MiningTracker miningTracker = MiningTracker();
-  MiningSession mining = const MiningSession();
-  String? _miningJson;
-
-  void _setMining(final MiningSession value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _miningJson) return;
-    _miningJson = json;
-    mining = value;
-  }
+  MiningSession get mining => _shown.mining.value;
 
   /// The community goals the player joined, see [CommunityGoalTracker]; from
   /// the server on clients - the `communityGoals` block of the game state.
-  final CommunityGoalTracker communityGoalTracker = CommunityGoalTracker();
-  List<CommunityGoal> communityGoals = const [];
-  String? _communityGoalsJson;
+  List<CommunityGoal> get communityGoals => _shown.goals.value;
 
-  void _setCommunityGoals(final List<CommunityGoal> value) {
-    final json = jsonEncode([for (final g in value) g.toJson()]);
-    if (json == _communityGoalsJson) return;
-    _communityGoalsJson = json;
-    communityGoals = value;
-  }
-
-  /// The notable events of the session, see [FeedTracker]. Only filled where
-  /// the journal is read.
-  final FeedTracker feedTracker = FeedTracker();
-
-  /// The feed, oldest first: from [feedTracker], and from the server on
-  /// clients - the `feed` block of the game state.
-  List<FeedEntry> feed = const [];
-  int _feedLastId = 0;
-
-  /// How many entries of the feed reach clients: the newest.
-  static const int feedSent = 100;
-
-  void _setFeed(final List<FeedEntry> value) {
-    final last = value.isEmpty ? 0 : value.last.id;
-    if (last == _feedLastId &&
-        value.length == feed.length &&
-        value.indexed.every(
-          (item) =>
-              item.$2.isConvertingScreenshot ==
-              feed[item.$1].isConvertingScreenshot,
-        )) {
-      return;
-    }
-    _feedLastId = last;
-    feed = value;
-  }
-
-  /// Looks once a minute for missions running out, see
-  /// [FeedTracker.checkMissions].
-  Timer? _missionCheck;
-
-  /// Runs [_checkMissions] once a minute while there are missions - and only
-  /// then, so that no timer runs for nothing.
-  void _watchMissions() {
-    if (missions.isEmpty) {
-      _missionCheck?.cancel();
-      _missionCheck = null;
-    } else {
-      _missionCheck ??= Timer.periodic(
-        const Duration(minutes: 1),
-        (_) => _checkMissions(),
-      );
-    }
-  }
-
-  void _checkMissions() {
-    if (_isLoading) return;
-    if (feedTracker.checkMissions(missions, DateTime.now())) {
-      _setFeed(feedTracker.entries);
-      notifyListeners();
-    }
-  }
+  /// The notable events of the session.
+  late final feedPart = FeedPart(this, missions: () => missions);
+  List<FeedEntry> get feed => feedPart.entries;
 
   /// What the journal says about the wing of the player, see [WingTracker].
   /// Only filled where the journal is read.
@@ -1430,72 +587,58 @@ class SessionStorage with ChangeNotifier {
 
   /// The chat of the session, oldest first: from [chatLog], and from the
   /// server on clients.
-  List<ChatMessage> chat = const [];
-  String? _chatJson;
+  List<ChatMessage> get chat => _chatBlock.value;
+  @visibleForTesting
+  set chat(final List<ChatMessage> value) => _chatBlock.value = value;
+  final _chatBlock = StateBlock<List<ChatMessage>>(
+    const [],
+    (v) => [for (final m in v) m.toJson()],
+  );
 
-  void _setChat(final List<ChatMessage> value) {
-    final json = jsonEncode([for (final m in value) m.toJson()]);
-    if (json == _chatJson) return;
-    _chatJson = json;
-    chat = value;
-  }
+  void _setChat(final List<ChatMessage> value) => _chatBlock.update(value);
 
   /// The wing the player is in, `null` while in none: taken from
   /// [wingTracker], and from the server on clients.
-  Wing? wing;
-  String? _wingJson;
+  Wing? get wing => _wingBlock.value;
+  final _wingBlock = StateBlock<Wing?>(null, (v) => v?.toJson());
 
-  void _setWing(final Wing? value) {
-    final json = value == null ? null : jsonEncode(value.toJson());
-    if (json == _wingJson) return;
-    _wingJson = json;
-    wing = value;
-  }
+  void _setWing(final Wing? value) => _wingBlock.update(value);
 
   /// Last confirmed positions of the current commander's stored ships and
   /// Fleet Carrier, including those reported in earlier journal sessions.
-  List<FleetLocation> fleetLocations = const [];
+  List<FleetLocation> get fleetLocations => _fleetLocations.value;
+  final _fleetLocations = SharedBlock<List<FleetLocation>>(
+    'fleetLocations',
+    const [],
+    (v) => [for (final item in v) item.toJson()],
+    FleetLocation.listFromJson,
+    isEmpty: (v) => v.isEmpty,
+  );
 
   void setFleetLocations(final List<FleetLocation> locations) {
-    if (_replaceFleetLocations(locations)) notifyListeners();
-  }
-
-  bool _replaceFleetLocations(final List<FleetLocation> locations) {
-    if (jsonEncode(fleetLocations) == jsonEncode(locations)) return false;
-    fleetLocations = locations;
-    return true;
+    if (_fleetLocations.update(locations)) notifyListeners();
   }
 
   /// Where the player is and has been: made by `GalaxyService` where the
   /// journal is read, taken over from the server on clients.
-  GalaxyMap? galaxyMap;
-  String? _galaxyMapJson;
+  GalaxyMap? get galaxyMap => _galaxyMapBlock.value;
+  @visibleForTesting
+  set galaxyMap(final GalaxyMap? value) => _galaxyMapBlock.value = value;
+  final _galaxyMapBlock = StateBlock<GalaxyMap?>(null, (v) => v?.toJson());
 
   void setGalaxyMap(final GalaxyMap? map) {
-    final json = map == null ? null : jsonEncode(map.toJson());
-    if (json == _galaxyMapJson) return;
-    _galaxyMapJson = json;
-    galaxyMap = map;
-    notifyListeners();
+    if (_galaxyMapBlock.update(map)) notifyListeners();
   }
 
   /// The system the player is in and its bodies: made by `SystemMapService`
   /// where the journal is read, taken over from the server on clients.
-  SystemMap? systemMap;
-  String? _systemMapJson;
+  SystemMap? get systemMap => _systemMapBlock.value;
+  final _systemMapBlock = StateBlock<SystemMap?>(null, (v) => v?.toJson());
 
   /// Publish a restored survey with its map in a single game state change.
   void setSystemMap(final SystemMap? map, {SystemSurvey? restored}) {
-    final previous = _surveyJson;
-    if (restored != null) _setSurvey(restored);
-    final json = map == null ? null : jsonEncode(map.toJson());
-    if (json != _systemMapJson) {
-      _systemMapJson = json;
-      systemMap = map;
-    } else if (previous == _surveyJson) {
-      return;
-    }
-    notifyListeners();
+    final surveyed = restored != null && surveyPart.restore(restored);
+    if (_systemMapBlock.update(map) || surveyed) notifyListeners();
   }
 
   /// Whether the state is not known yet: from the start of the app until the
@@ -1503,6 +646,7 @@ class SessionStorage with ChangeNotifier {
   /// showing the state of the game wait for it - shown earlier they would
   /// show a game which ended long ago.
   bool _isLoading = true;
+  @override
   bool get isLoading => _isLoading;
 
   /// Ends [_isLoading] once the journal stopped coming in a burst: the replay
@@ -1532,8 +676,12 @@ class SessionStorage with ChangeNotifier {
 
   // The last commander record remains available between play sessions.
   bool _commanderActive = false;
+  @override
   bool get hasActiveCommander =>
-      _isGameRunning && !_isLoading && _commanderActive;
+      _isGameRunning &&
+      !_isLoading &&
+      _commanderActive &&
+      _musicTrack != 'MainMenu';
 
   bool _isGameRunning = true;
   bool get isGameRunning => _isGameRunning;
@@ -1541,35 +689,52 @@ class SessionStorage with ChangeNotifier {
   /// How long the journal has to be quiet for its replay to count as over.
   static const Duration _settleDelay = Duration(milliseconds: 500);
 
-  /// A game which crashed or was killed writes no `Shutdown`: its log just
-  /// ends. While the journal says the game runs, this looks every
-  /// [processCheckInterval] whether it really does - see [_checkGameAlive].
-  Timer? _processCheck;
-  bool _checkingProcess = false;
+  /// Whether the game is gone without `Shutdown`.
+  late final _gameWatch = GameWatch(
+    isWatched: () => _isGameRunning && !_isLoading && _subscription != null,
+    onGone: _endSession,
+  );
 
-  /// Whether the game process runs, see `isGameProcessRunning`; replaced by
-  /// tests.
-  @visibleForTesting
-  static Future<bool?> Function() gameProcessCheck = isGameProcessRunning;
-
-  /// Whether the status file of the game is old for the crash check: a minute
-  /// is enough here - shorter than `Status.staleAfter` - because the process
-  /// being gone is checked too, and a frozen game still has its process.
-  /// Replaced by tests.
-  @visibleForTesting
-  static bool Function() statusStale = () =>
-      !PlayerJournal().hasLocalStatus ||
-      PlayerJournal().status.age > const Duration(minutes: 1);
-
-  @visibleForTesting
-  static Duration processCheckInterval = const Duration(seconds: 15);
+  /// The subjects which look after themselves.
+  late final List<SessionPart> _parts = [
+    bookmarksPart,
+    galleryPart,
+    plannerPart,
+    carrierPart,
+    colonisationPart,
+    hostilePart,
+    resPart,
+    surveyPart,
+    routePart,
+    feedPart,
+    stationPart,
+  ];
 
   SessionStorage._internal() {
+    for (final part in _parts) {
+      part.sections.forEach(StateSections.instance.register);
+    }
+    for (final block in [
+      ..._shown.all,
+      _place,
+      _fleet,
+      _fleetLocations,
+      _capi,
+    ]) {
+      StateSections.instance.register(block.section);
+    }
     StateSections.instance.register(
       StateSection(
         name: 'gameSession',
-        produce: () => {'active': hasActiveCommander, 'music': ?musicTrack},
+        produce: () => {
+          'active': hasActiveCommander,
+          'music': ?musicTrack,
+          'asOf': ?asOf?.toUtc().toIso8601String(),
+        },
         apply: (json) {
+          _serverAsOf = json is Map
+              ? DateTime.tryParse('${json['asOf']}')
+              : null;
           _commanderActive = json is Map
               ? json['active'] == true
               : commander != null;
@@ -1598,121 +763,6 @@ class SessionStorage with ChangeNotifier {
     );
     StateSections.instance.register(
       StateSection(
-        name: 'missions',
-        produce: () => [for (final m in missions) m.toJson()],
-        apply: (json) => _setMissions(Mission.listFromJson(json)),
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'ship',
-        produce: () => ship?.toJson(),
-        apply: (json) => _setShip(ShipLoadout.tryFromJson(json)),
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'fleet',
-        produce: () => fleet.isEmpty ? null : fleet.toJson(),
-        apply: (json) => _setFleet(Fleet.tryFromJson(json) ?? const Fleet()),
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'fleetLocations',
-        produce: () => fleetLocations.isEmpty
-            ? null
-            : [for (final item in fleetLocations) item.toJson()],
-        apply: (json) =>
-            _replaceFleetLocations(FleetLocation.listFromJson(json)),
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'survey',
-        produce: () => survey.isEmpty ? null : survey.toJson(),
-        apply: (json) => _setSurvey(SystemSurvey.tryFromJson(json)),
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'bodyPrediction',
-        produce: () => bodyPrediction?.toJson(),
-        apply: (json) => _setBodyPrediction(HonkPrediction.tryFromJson(json)),
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'earnings',
-        produce: () => earnings.isEmpty ? null : earnings.toJson(),
-        apply: (json) => _setEarnings(EarningsState.tryFromJson(json)),
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'colonisation',
-        produce: () => colonisation.isEmpty ? null : colonisation.toJson(),
-        apply: (json) => _setColonisation(ColonisationState.tryFromJson(json)),
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'powerplay',
-        produce: () => powerplay.isEmpty ? null : powerplay.toJson(),
-        apply: (json) => _setPowerplay(PowerplayState.tryFromJson(json)),
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'exploration',
-        produce: () => exploration.isEmpty ? null : exploration.toJson(),
-        apply: (json) => _setExploration(ExplorationState.tryFromJson(json)),
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'codexLog',
-        produce: () => codexLog.isEmpty ? null : codexLog.toJson(),
-        apply: (json) => _setCodexLog(CodexLog.tryFromJson(json)),
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'station',
-        produce: () => station.isEmpty ? null : station.toJson(),
-        apply: (json) => _setStation(
-          StationServices.tryFromJson(json) ?? const StationServices(),
-        ),
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'shipMaterials',
-        produce: () => shipMaterials.isEmpty
-            ? null
-            : [for (final s in shipMaterials) s.toJson()],
-        apply: (json) => _setShipMaterials(MaterialTracker.listFromJson(json)),
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'locker',
-        produce: () => locker.isEmpty ? null : locker.toJson(),
-        apply: (json) =>
-            _setLocker(LockerState.tryFromJson(json) ?? const LockerState()),
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'localNews',
-        produce: () => localNews.isEmpty ? null : localNews.toJson(),
-        apply: (json) => _setLocalNews(
-          LocalNewsState.tryFromJson(json) ?? const LocalNewsState(),
-        ),
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
         name: 'edcas',
         produce: () => EdnaAppSettings().edcasFetchData ? true : null,
         apply: (json) => _edcasOnServer = json == true,
@@ -1734,58 +784,6 @@ class SessionStorage with ChangeNotifier {
     );
     StateSections.instance.register(
       StateSection(
-        name: 'gallery',
-        produce: () => gallery.isEmpty
-            ? null
-            : [for (final e in gallery.take(100)) e.toJson()],
-        apply: (json) => _setGallery(GalleryEntry.listFromJson(json)),
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'carrier',
-        produce: () =>
-            fleetCarrier?.toJson() ??
-            (carrier.isKnown ? carrier.toJson() : null),
-        apply: _applyFleetCarrier,
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'bookmarks',
-        produce: () =>
-            bookmarks.isEmpty && bookmarkCategories.every((n) => n == null)
-            ? null
-            : _bookmarksSection,
-        apply: (json) => _setBookmarks(
-          Bookmark.listFromJson(json is Map ? json['bookmarks'] : json),
-          bookmarkCategoriesFromJson(json is Map ? json['categories'] : null),
-        ),
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'plannedRoute',
-        produce: () =>
-            plannedRoute.isEmpty && !plannerBusy && plannerError == null
-            ? null
-            : {
-                'route': plannedRoute.toJson(),
-                if (plannerBusy) 'busy': true,
-                'error': ?plannerError,
-              },
-        apply: (json) {
-          final m = json is Map ? json : const {};
-          _setPlanned(
-            PlannedRoute.tryFromJson(m['route']) ?? const PlannedRoute(),
-            busy: m['busy'] == true,
-            error: m['error'] is String ? m['error'] as String : null,
-          );
-        },
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
         name: 'edsmUpload',
         produce: () => EdsmJournalUpload.instance.isRunning
             ? EdsmJournalUpload.instance.status.toJson()
@@ -1803,17 +801,6 @@ class SessionStorage with ChangeNotifier {
     );
     StateSections.instance.register(
       StateSection(
-        name: 'capi',
-        produce: () => capi?.toJson(),
-        apply: (json) {
-          final state = CapiState.tryFromJson(json);
-          _capiJson = state == null ? null : jsonEncode(state.toJson());
-          capi = state;
-        },
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
         name: 'eddnUpload',
         produce: () => EddnUpload.instance.isRunning
             ? EddnUpload.instance.status.toJson()
@@ -1825,76 +812,8 @@ class SessionStorage with ChangeNotifier {
     StateSections.instance.register(
       StateSection(
         name: 'galaxyPosition',
-        produce: () => jumpLog.current?.toJson(),
+        produce: () => (_serverGalaxyPosition ?? _journalPosition)?.toJson(),
         apply: (json) => _serverGalaxyPosition = GalaxySystem.tryFromJson(json),
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'route',
-        produce: () => navRoute.isEmpty ? null : navRoute.toJson(),
-        apply: NavRouteService.instance.applySnapshot,
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'resSightings',
-        produce: () => resSightings.isEmpty
-            ? null
-            : [for (final s in resSightings) s.toJson()],
-        apply: (json) => _setResSightings([
-          if (json is List)
-            for (final s in json) ?ResSighting.tryFromJson(s),
-        ]),
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'mining',
-        produce: () =>
-            mining.isEmpty && mining.site == null ? null : mining.toJson(),
-        apply: (json) => _setMining(
-          MiningSession.tryFromJson(json) ?? const MiningSession(),
-        ),
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'communityGoals',
-        produce: () => communityGoals.isEmpty
-            ? null
-            : [for (final g in communityGoals) g.toJson()],
-        apply: (json) => _setCommunityGoals(CommunityGoal.listFromJson(json)),
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'hostiles',
-        produce: () => hostiles.isEmpty ? null : hostiles.toJson(),
-        apply: (json) => _setHostiles(
-          HostileReport.tryFromJson(json) ?? const HostileReport(),
-        ),
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'crime',
-        produce: () => crime.isEmpty ? null : crime.toJson(),
-        apply: (json) =>
-            _setCrime(CrimeSheet.tryFromJson(json) ?? const CrimeSheet()),
-      ),
-    );
-    StateSections.instance.register(
-      StateSection(
-        name: 'feed',
-        produce: () => [
-          for (final e
-              in feed.length > feedSent
-                  ? feed.sublist(feed.length - feedSent)
-                  : feed)
-            e.toJson(),
-        ],
-        apply: (json) => _setFeed(FeedEntry.listFromJson(json)),
       ),
     );
   }
@@ -1923,74 +842,24 @@ class SessionStorage with ChangeNotifier {
     tracker.clear();
     jumpLog.clear();
     _serverGalaxyPosition = null;
-    cargoTracker.clear();
-    commanderTracker.clear();
-    _setCmdr(null);
-    missionTracker.clear();
-    _setMissions(const []);
-    shipTracker.clear();
-    _fleetManifest = null;
+    _clearPlayer();
     _combineFleet();
-    fleetLocations = const [];
-    stationTracker.clear();
-    _setStation(const StationServices());
-    explorationTracker.clear();
-    _setExploration(const ExplorationState());
-    earningsTracker.clear();
-    _setEarnings(const EarningsState());
-    colonisationTracker.clear();
-    _setColonisation(const ColonisationState());
-    powerplayTracker.clear();
-    _setPowerplay(const PowerplayState());
-    factionWatch.clear();
-    surveyTracker.clear();
-    _setSurvey(const SystemSurvey());
-    _clearBodyPrediction();
-    _setShip(null);
-    materialTracker.clear();
-    _setShipMaterials(const []);
-    lockerTracker.clear();
-    _setLocker(const LockerState());
-    localNewsTracker.clear();
-    _setLocalNews(const LocalNewsState());
-    screenshots.clearContext();
-    _stopGallery();
-    _setGallery(const []);
-    plannedTracker.clear();
-    _setPlanned(const PlannedRoute());
-    carrierTracker.clear();
-    _applyFleetCarrier(null);
-    _setCarrier(const CarrierState());
+    _fleetLocations.clear();
+    colonisationPart.clear();
+    surveyPart.clear();
+    galleryPart.clear();
+    plannerPart.clear();
+    carrierPart.clear();
     // The bookmarks are not in the journal: they are read from their file.
-    unawaited(loadBookmarks());
-    // The factions at the last visits.
-    unawaited(_loadFactionWatch());
-    // Nor what was logged in the codex in earlier sessions.
-    codexTracker.clear();
-    _setCodexLog(const CodexLog());
-    if (!kIsWeb && source is LocalPlayerJournalEventRecordSource) {
-      unawaited(_loadCodexLog(source));
-    }
-    feedTracker.clear();
-    _setFeed(const []);
-    crimeTracker.clear();
-    _setCrime(const CrimeSheet());
-    hostileTracker.resetSession();
-    _setHostiles(hostileTracker.report);
+    unawaited(bookmarksPart.load());
+    feedPart.clear();
+    hostilePart.clear();
     // Only the instance which reads the journal remembers commanders.
     if (!kIsWeb && source is LocalPlayerJournalEventRecordSource) {
-      unawaited(_openCommanderDb());
-      unawaited(_openResStore());
+      unawaited(hostilePart.open());
+      unawaited(resPart.open());
     }
-    navRouteTracker.clear();
-    _pendingNavRouteFile = null;
-    _setNavRoute(const NavRoute());
-    miningTracker.clear();
-    _setMining(const MiningSession());
-    communityGoalTracker.clear();
-    _setCommunityGoals(const []);
-    _missionCheck?.cancel();
-    _missionCheck = null;
+    routePart.clear();
     wingTracker.clear();
     dockingTracker.clear();
     chatLog.clear();
@@ -1999,25 +868,26 @@ class SessionStorage with ChangeNotifier {
     _isLoading = true;
     _isGameRunning = true;
     _anyEvent = false;
+    _reportedAt = null;
+    _backlog.clear();
+    _replayRead = false;
     _replayMarked = source is LocalPlayerJournalEventRecordSource;
     _deferred.clear();
-    // Paired clients need the gallery even if the current log has no photos.
-    if (_replayMarked) {
-      final directory = picturesDirectory();
-      if (directory != null) {
-        _galleryWatcher = GalleryWatcher(directory, refreshGallery);
-      }
-      _publish(_setGallery, () => unawaited(refreshGallery()));
-    }
+    if (_replayMarked) galleryPart.watch();
     _settleTimer?.cancel();
-    _processCheck?.cancel();
-    _processCheck = null;
+    _gameWatch.stop();
     notifyListeners();
     trackerChanges.value++;
 
     PlayerJournal().removeListener(_onStatus);
     PlayerJournal().addListener(_onStatus);
-    final events = source.commanderEvents(onSkippedReplayEnd: _finishLoading);
+    final events = source.commanderEvents(
+      onSkipped: (record) {
+        _keep(record);
+        // The final line of a replay can itself be a remote Location.
+        if (record.endsReplay) _finishLoading();
+      },
+    );
     _subscription = events.listen(
       _onEvent,
       onError: (error) {
@@ -2026,12 +896,11 @@ class SessionStorage with ChangeNotifier {
       },
       onDone: () {
         if (_isLoading) _finishLoading();
-        _processCheck?.cancel();
-        _processCheck = null;
+        _gameWatch.stop();
         _isLoading = false;
         _isGameRunning = false;
         _hyperspace.clear();
-        _clearBodyPrediction();
+        surveyPart.endPrediction();
         gameVersion.value = null;
         fileheader = null;
         loadGame = null;
@@ -2041,9 +910,14 @@ class SessionStorage with ChangeNotifier {
 
     // No journal to read at all: then no game is running either.
     Timer(const Duration(seconds: 2), () {
-      if (_isLoading && !_anyEvent) {
-        _applyPendingNavRouteFile();
-        if (_replayMarked) unawaited(refreshGallery());
+      if (_isLoading && !_anyEvent && !_replayRead) {
+        if (_playerIsKept) {
+          _isGameRunning = false;
+          _finishLoading();
+          return;
+        }
+        routePart.applyPendingFile();
+        if (_replayMarked) unawaited(galleryPart.refresh());
         _isLoading = false;
         _isGameRunning = false;
         notifyListeners();
@@ -2052,15 +926,15 @@ class SessionStorage with ChangeNotifier {
   }
 
   /// The session of the game is over: by `Shutdown`, or because the game is
-  /// gone, see [_checkGameAlive].
+  /// gone, see [GameWatch].
   void _endSession() {
-    _processCheck?.cancel();
-    _processCheck = null;
+    _gameWatch.stop();
     _isGameRunning = false;
     _hyperspace.clear();
     _commanderActive = false;
     _musicTrack = null;
-    _clearBodyPrediction();
+    feedPart.watchMissions();
+    surveyPart.endPrediction();
     gameVersion.value = null;
     fileheader = null;
     loadGame = null;
@@ -2068,41 +942,6 @@ class SessionStorage with ChangeNotifier {
     dockingTracker.clear();
     _setWing(null);
     notifyListeners();
-  }
-
-  /// Looks after the game process while the journal says the game runs, see
-  /// [_checkGameAlive]. Only where the journal is read.
-  void _watchGameProcess() {
-    if (_processCheck != null || _subscription == null || !_isGameRunning) {
-      return;
-    }
-    _processCheck = Timer.periodic(
-      processCheckInterval,
-      (_) => unawaited(_checkGameAlive()),
-    );
-  }
-
-  /// Ends the session if the game is gone without `Shutdown` - crashed or
-  /// killed: its process does not run, and its status file is old. Both, so
-  /// that neither a journal read from another machine (no process here) nor
-  /// a game idling in a station (no new status) is taken for gone.
-  Future<void> _checkGameAlive() async {
-    if (_checkingProcess || !_isGameRunning || _isLoading) return;
-    if (_subscription == null) return;
-    _checkingProcess = true;
-    try {
-      final running = await gameProcessCheck();
-      if (running == false &&
-          statusStale() &&
-          _isGameRunning &&
-          !_isLoading &&
-          _subscription != null) {
-        debugPrint('E.D.N.A.: the game is gone without Shutdown.');
-        _endSession();
-      }
-    } finally {
-      _checkingProcess = false;
-    }
   }
 
   /// Lets the live Status.json correct the wing, see
@@ -2122,14 +961,7 @@ class SessionStorage with ChangeNotifier {
       _setWing(wingTracker.wing);
       changed = true;
     }
-    if (feedTracker.applyStatus(
-      inDanger: status.inDanger,
-      beingInterdicted: status.beingInterdicted,
-      lowFuel: status.lowFuel,
-    )) {
-      _setFeed(feedTracker.entries);
-      changed = true;
-    }
+    if (feedPart.applyStatus(status)) changed = true;
     if (changed) notifyListeners();
   }
 
@@ -2137,14 +969,13 @@ class SessionStorage with ChangeNotifier {
   /// replacing whatever was known before; `null` while the server cannot be
   /// reached, which leaves no session known at all.
   void applyServerState(GameStateMessage? state) {
-    _honkTracker.clear();
+    surveyPart.endPrediction();
     PlayerJournal().removeListener(_onStatus);
     _deferred.clear();
     _anyEvent = false;
-    _missionCheck?.cancel();
+    feedPart.dispose();
     _settleTimer?.cancel();
-    _processCheck?.cancel();
-    _processCheck = null;
+    _gameWatch.stop();
     _subscription?.cancel();
     _subscription = null;
     if (state == null) {
@@ -2158,22 +989,19 @@ class SessionStorage with ChangeNotifier {
     }
     _isLoading = state.loading;
     _isGameRunning = state.running;
-    systemMap = SystemMap.tryFromJson(state.system);
-    galaxyMap = GalaxyMap.tryFromJson(state.galaxy);
-    cargo = CargoHold.tryFromJson(state.cargo);
-    _cargoJson = null;
+    _systemMapBlock.value = SystemMap.tryFromJson(state.system);
+    _galaxyMapBlock.value = GalaxyMap.tryFromJson(state.galaxy);
+    _cargoBlock.value = CargoHold.tryFromJson(state.cargo);
     _setWing(Wing.tryFromJson(state.wing));
     _setCmdr(Commander.tryFromJson(state.cmdr));
     _setChat(ChatLog.messagesFromJson(state.chat));
     StateSections.instance.applyAll(state.sections);
     ServerStatus.instance.applyFromServer(state.edServer);
     gameVersion.value = state.gameVersion;
-    _galaxyMapJson = null;
     // The colours of the HUD are those of the machine the game runs on, and
     // are remembered for the next start, until the server tells again.
     HudColors().applyJson(state.hud);
     EdnaAppSettings().rememberedHud = state.hud;
-    _systemMapJson = null;
     notifyListeners();
   }
 
@@ -2181,6 +1009,7 @@ class SessionStorage with ChangeNotifier {
   /// unexpected shape must not stop the session: whatever it breaks is
   /// reported once per event name, and the next event is taken as usual.
   void _onEvent(final PlayerJournalEventRecord event) {
+    _keep(event);
     try {
       _applyEvent(event);
     } on Object catch (error, stack) {
@@ -2195,6 +1024,13 @@ class SessionStorage with ChangeNotifier {
 
   void _applyEvent(final PlayerJournalEventRecord event) {
     _anyEvent = true;
+    if (_atLastPlace &&
+        (event is PlayerJournalCommanderEventRecord ||
+            event is PlayerJournalLoadGameEventRecord ||
+            event.event == 'NewCommander')) {
+      _leaveLastPlace();
+    }
+    _reportedAt = event.timestamp;
     final conversion = screenshots.onJournalEvent(event, loading: _isLoading);
     // Sources which do not mark the end of the replay: the state is known
     // once the burst of the replay is over - not with its first events, the
@@ -2214,9 +1050,10 @@ class SessionStorage with ChangeNotifier {
 
     // A new session - or the first event of one after E.D.N.A. took the game
     // for gone - is news, whatever the event.
+    final wasActive = hasActiveCommander;
     var updated = !_isGameRunning && !_isLoading;
     _isGameRunning = true;
-    if (!_isLoading) _watchGameProcess();
+    if (!_isLoading) _gameWatch.start();
     if (event is PlayerJournalFileheaderEventRecord) {
       gameVersion.value = event.gameVersion;
       fileheader = event;
@@ -2245,17 +1082,6 @@ class SessionStorage with ChangeNotifier {
     if (jumpLog.apply(event) && !_isLoading) {
       jumpLogChanges.value++;
       updated = true;
-    } else if (!_isLoading &&
-        (JumpLog.reportsTarget(event.rawJson) ||
-            event.event == 'Commander' ||
-            event.event == 'FSSSignalDiscovered' &&
-                SurveySystemSignal.fleetCallsign(event.rawJson) != null ||
-            storedScanEvents.contains(event.event) ||
-            storedStationEvents.contains(event.event) ||
-            ColonisationTracker.events.contains(event.event) ||
-            FleetManifest.events.contains(event.event) ||
-            CarrierTracker.events.contains(event.event))) {
-      galaxyJournalChanges.value++;
     }
     if (event.event == 'Market' &&
         event.companion != null &&
@@ -2270,53 +1096,82 @@ class SessionStorage with ChangeNotifier {
         unawaited(rememberMarkets(RemoteData.instance.cache, [snapshot]));
       }
     }
-    if (cargoTracker.apply(event.rawJson, companion: event.companion) &&
-        !_isLoading) {
-      cargoChanges.value++;
-    }
     if (_hyperspace.apply(event, _resolveHyperspaceLeg)) {
       updated = true;
       mapChanged = true;
     }
-    if (_store(event)) updated = true;
-    final identifying =
-        event.event == 'Commander' ||
-        event.event == 'NewCommander' ||
-        event.event == 'LoadGame';
-    final oldFid = identifying ? commanderTracker.commander?.fid : null;
-    if (commanderTracker.apply(event.rawJson)) {
-      if (identifying && oldFid != commanderTracker.commander?.fid) {
-        if (oldFid != null) {
-          _hyperspace.clear();
-          tracker.clear();
-          carrierTracker.clear();
-          surveyTracker.clear();
-          _publish(_setSurvey, () => _setSurvey(surveyTracker.survey));
-          _clearBodyPrediction();
+    final id = event.rawJson['FID'];
+    if ((event.event == 'NewCommander' || event.event == 'ClearSavedGame') &&
+        id is String &&
+        id.isNotEmpty) {
+      if (!_playerIsKept) _players.forget(id);
+      if (id == (_fid ?? cmdr?.fid)) {
+        _setCmdr(null);
+        if (event.event == 'ClearSavedGame') {
+          PlayerJournal().selectCommander(null);
         }
+        _leavePlayer();
+        _clearRecords();
+        loadGame = null;
+        _fid = null;
+        _since = null;
+        _fleetLocations.clear();
+        carrierPart.clear();
+        colonisationPart.clear();
+        updated = mapChanged = true;
+      }
+    }
+    if (_store(event)) updated = true;
+    if (const {'Commander', 'NewCommander', 'LoadGame'}.contains(event.event)) {
+      final fid = event.rawJson['FID'];
+      // A new career goes on under the same Frontier ID.
+      if (fid is String &&
+          fid.isNotEmpty &&
+          (fid != _fid || event.event == 'NewCommander')) {
+        if (_fid != null) _leavePlayer();
+        _fid = fid;
+        _since = event.timestamp;
+        PlayerJournal().selectCommander(
+          fid,
+          since: _since,
+          newCareer: event.event == 'NewCommander',
+          replayed: event.replayed,
+        );
         mapChanged = true;
       }
-      _publish(_setCmdr, () => _setCmdr(commanderTracker.commander));
       updated = true;
     }
-    if (carrierTracker.apply(event.rawJson) &&
-        _journalSource is! LocalPlayerJournalEventRecordSource) {
-      _publish(_setCarrier, () => _setCarrier(carrierTracker.state));
+    if (!_playerIsKept) {
+      final changed = _players.apply(
+        _fid ?? '',
+        event.rawJson,
+        event.companion,
+      );
+      final state = _players.state!;
+      showPlayer(
+        state,
+        identical(state, _player) ? changed : state.parts.keys.toSet(),
+      );
+    }
+    if (carrierPart.apply(
+      event.rawJson,
+      shown: _journalSource is! LocalPlayerJournalEventRecordSource,
+    )) {
       updated = true;
     }
-    if (carrierTracker.rideStarted case final plan?
+    if (carrierPart.tracker.rideStarted case final plan?
         when !_isLoading && !event.replayed) {
       _hyperspace.startCarrierJump(
         HyperspaceLeg.aboard(
           event.timestamp,
           plan,
           CarrierTransit.atDeparture(
-            carrierTracker,
-            cargoTracker,
+            carrierPart.tracker,
+            _player.cargo,
             null,
             inventory: fleetCarrier,
           ),
-          route: navRouteTracker.route,
+          route: routePart.tracked,
           current: currentGalaxySystem,
           origin: tracker.systemName,
         ),
@@ -2327,148 +1182,29 @@ class SessionStorage with ChangeNotifier {
       );
       mapChanged = updated = true;
     }
-    if (plannedTracker.apply(event.rawJson)) {
-      _publish(
-        _setPlanned,
-        () => _setPlanned(plannedTracker.route, error: plannerError),
-      );
-      updated = true;
-    }
-    if (localNewsTracker.apply(event.rawJson)) {
-      _publish(_setLocalNews, () => _setLocalNews(localNewsTracker.state));
-      updated = true;
-    }
-    if (lockerTracker.apply(event.rawJson, companion: event.companion)) {
-      _publish(_setLocker, () => _setLocker(lockerTracker.state));
-      updated = true;
-    }
-    if (materialTracker.apply(event.rawJson)) {
-      _publish(
-        _setShipMaterials,
-        () => _setShipMaterials(materialTracker.stacks),
-      );
-      updated = true;
-    }
-    final surveyChanged = surveyTracker.apply(event.rawJson);
-    if (surveyChanged) {
-      _publish(_setSurvey, () => _setSurvey(surveyTracker.survey));
-      updated = true;
-    }
-    final currentSurvey = surveyTracker.survey;
-    if ((surveyChanged ||
-            event.event == 'Scan' ||
-            event.event == 'ScanBaryCentre' ||
-            event.event == 'FSSDiscoveryScan') &&
-        _honkTracker.apply(
-          event.rawJson,
-          address: currentSurvey.address,
-          complete: currentSurvey.fssDone,
-        )) {
-      if (_honkTracker.ready) _honkModelLoad ??= _loadHonkModel();
-      _publishBodyPrediction();
-      updated = true;
-    }
+    if (plannerPart.apply(event.rawJson)) updated = true;
+    if (surveyPart.apply(event.rawJson)) updated = true;
     if (mapChanged && !_isLoading) trackerChanges.value++;
-    if (earningsTracker.apply(
-      event.rawJson,
-      ownCarrierMarketId:
-          carrierTracker.state.id ??
-          (cmdr?.fid == commanderTracker.commander?.fid
-              ? fleetCarrier?.carrier.id
-              : null),
-    )) {
-      _publish(_setEarnings, () => _setEarnings(earningsTracker.state));
-      updated = true;
-    }
     if (_journalSource is! LocalPlayerJournalEventRecordSource &&
-        colonisationTracker.apply(event.rawJson)) {
-      _publish(
-        _setColonisation,
-        () => _setColonisation(colonisationTracker.state),
-      );
+        colonisationPart.apply(event.rawJson)) {
       updated = true;
     }
-    if (powerplayTracker.apply(event.rawJson)) {
-      _publish(_setPowerplay, () => _setPowerplay(powerplayTracker.state));
+    if (stationPart.apply(event.rawJson)) updated = true;
+    if (hostilePart.apply(event.rawJson)) updated = true;
+    if (routePart.apply(event.rawJson, companion: event.companion)) {
       updated = true;
     }
-    if (_factionChanges(factionWatch.apply(event.rawJson))) updated = true;
-    if (explorationTracker.apply(event.rawJson)) {
-      _publish(
-        _setExploration,
-        () => _setExploration(explorationTracker.state),
-      );
-      updated = true;
-    }
-    if (codexTracker.apply(event.rawJson)) {
-      _publish(_setCodexLog, () => _setCodexLog(codexTracker.log));
-      updated = true;
-    }
-    if (stationTracker.apply(event.rawJson, companion: event.companion)) {
-      _publish(_setStation, () => _setStation(stationTracker.state));
-      updated = true;
-    }
-    if (shipTracker.apply(event.rawJson, companion: event.companion)) {
-      _publish(_setShip, () => _setShip(shipTracker.ship));
-      updated = true;
-    }
-    if (missionTracker.apply(event.rawJson)) {
-      _publish(_setMissions, () => _setMissions(missionTracker.missions));
-      _watchMissions();
-      updated = true;
-    }
-    if (crimeTracker.apply(event.rawJson)) {
-      _publish(_setCrime, () => _setCrime(crimeTracker.sheet));
-      updated = true;
-    }
-    if (hostileTracker.apply(event.rawJson)) {
-      _publish(_setHostiles, () => _setHostiles(hostileTracker.report));
-      updated = true;
-    }
-    if (navRouteTracker.apply(event.rawJson, companion: event.companion)) {
-      _publish(_setNavRoute, () => _setNavRoute(navRouteTracker.route));
-      updated = true;
-    }
-    if (miningTracker.apply(event.rawJson)) {
-      _publish(_setMining, () => _setMining(miningTracker.session));
-      updated = true;
-    }
-    if (resSightingTracker.apply(event.rawJson) case final seen
-        when seen.isNotEmpty) {
-      _publish(
-        _setResSightings,
-        () => _setResSightings(resSightingTracker.sightings),
-      );
-      updated = true;
-    }
-    if (communityGoalTracker.apply(event.rawJson)) {
-      _publish(
-        _setCommunityGoals,
-        () => _setCommunityGoals(communityGoalTracker.goals),
-      );
-      updated = true;
-    }
-    if (feedTracker.apply(
+    if (resPart.apply(event.rawJson)) updated = true;
+    if (feedPart.apply(
       event.rawJson,
       replayed: _isLoading || event.replayed || event.endsReplay,
-      convertingScreenshot: conversion != null,
+      conversion: conversion,
     )) {
-      _publish(_setFeed, () => _setFeed(feedTracker.entries));
-      if (conversion != null) {
-        final id = feedTracker.entries.last.id;
-        unawaited(
-          conversion.whenComplete(() {
-            if (!feedTracker.finishScreenshot(id)) return;
-            _setFeed(feedTracker.entries);
-            notifyListeners();
-          }),
-        );
-      }
       updated = true;
     }
     final said = chatLog.apply(event);
     if (said != null) {
-      _publish(_setChat, () => _setChat(chatLog.messages));
+      publish(_setChat, () => _setChat(chatLog.messages));
       updated = true;
       // A commander who writes right now is worth knowing: ask EDSM (servers
       // only, and the answer is kept for an hour) so that the chat shows
@@ -2484,11 +1220,12 @@ class SessionStorage with ChangeNotifier {
       }
     }
     if (wingTracker.apply(event)) {
-      _publish(_setWing, () => _setWing(wingTracker.wing));
+      publish(_setWing, () => _setWing(wingTracker.wing));
       updated = true;
     }
     if (dockingTracker.apply(event.rawJson)) updated = true;
 
+    if (wasActive != hasActiveCommander) feedPart.watchMissions();
     if (updated) {
       notifyListeners();
     }
@@ -2496,20 +1233,43 @@ class SessionStorage with ChangeNotifier {
   }
 
   /// The journal written before E.D.N.A. started has been read: what was put
-  /// off while catching up on it ([_publish], the change notifications) is
+  /// off while catching up on it ([publish], the change notifications) is
   /// done now, once.
   void _finishLoading() {
     _settleTimer?.cancel();
-    final deferred = _deferred.values.toList();
-    _deferred.clear();
-    for (final set in deferred) {
-      set();
+    if (_playerIsKept) {
+      // What is saved belongs to it: shown together, see [stateLoaded].
+      if (_replayRead) return;
+      _replayRead = true;
+      _settleTimer = Timer(_databaseTimeout, stateLoaded);
+      journalChanges.value++;
+      return;
     }
-    _applyPendingNavRouteFile();
+    _endLoading();
+  }
+
+  /// All there is to load from `galaxy.db` was given to [showPlayer], or
+  /// cannot be read.
+  void stateLoaded() {
+    if (_isLoading && _replayRead) _endLoading();
+  }
+
+  /// A database which does not answer must not keep the session from being
+  /// shown.
+  static const Duration _databaseTimeout = Duration(seconds: 20);
+
+  /// Whether the journal is read up to its end, and only what is saved in
+  /// `galaxy.db` is waited for.
+  bool _replayRead = false;
+
+  void _endLoading() {
+    _settleTimer?.cancel();
+    _runDeferred();
+    routePart.applyPendingFile();
     _isLoading = false;
-    _watchMissions();
+    feedPart.watchMissions();
     _onStatus();
-    _checkMissions();
+    feedPart.checkMissions();
     // What waited for the replay to end - the EDSM look-ups of the system,
     // galaxy and cargo services - goes now.
     trackerChanges.value++;
@@ -2517,30 +1277,41 @@ class SessionStorage with ChangeNotifier {
     cargoChanges.value++;
     notifyListeners();
     // The replayed log may be the one of a game which crashed.
-    _watchGameProcess();
-    unawaited(_checkGameAlive());
+    if (_subscription != null && _isGameRunning) {
+      _gameWatch.start();
+      unawaited(_gameWatch.check());
+    }
   }
 
   /// What the session shows of a tracker is set by [set] - right away, or
   /// once at the end while the journal is caught up on: the state shown is
   /// the one at its end, and working out each one in between only cost time.
-  /// [setter] names what is set; only its last [set] counts.
-  void _publish(final Function setter, final VoidCallback set) {
+  /// [key] names what is set; only its last [set] counts.
+  @override
+  void publish(final Object key, final VoidCallback set) {
     if (_isLoading) {
-      _deferred[setter] = set;
+      _deferred[key] = set;
     } else {
       set();
     }
   }
 
-  final Map<Function, VoidCallback> _deferred = {};
+  final Map<Object, VoidCallback> _deferred = {};
+
+  void _runDeferred() {
+    final deferred = _deferred.values.toList();
+    _deferred.clear();
+    for (final set in deferred) {
+      set();
+    }
+  }
 
   HyperspaceLeg? _resolveHyperspaceLeg(
     final PlayerJournalStartJumpEventRecord jump,
   ) => HyperspaceLeg.fromJournal(
     jump,
     origin: tracker.systemName,
-    route: navRouteTracker.route,
+    route: routePart.tracked,
     current: jumpLog.current,
     galaxy: galaxyMap,
   );
@@ -2551,11 +1322,7 @@ class SessionStorage with ChangeNotifier {
   @override
   void notifyListeners() {
     if (_isLoading && _anyEvent) return;
-    _carrierView.value = (
-      carrier: carrier,
-      snapshot: fleetCarrier,
-      loading: _isLoading && !carrier.isKnown,
-    );
+    carrierPart.updateView();
     super.notifyListeners();
   }
 
@@ -2583,6 +1350,32 @@ class SessionStorage with ChangeNotifier {
     return true;
   }
 
+  /// Until when the game told of the state shown, if that is over: the game
+  /// does not run, or no commander is in it yet. `null` while it is live.
+  DateTime? get asOf => _subscription == null
+      ? _serverAsOf
+      : _isLoading
+      ? null
+      : (_playerIsKept && !hasCommander ? _player.last : null) ??
+            (_isGameRunning ? null : _reportedAt);
+  DateTime? _serverAsOf;
+
+  /// When the last event was written.
+  DateTime? _reportedAt;
+
+  /// What `galaxy.db` does not have yet.
+  final _backlog = JournalBacklog();
+
+  void _keep(final PlayerJournalEventRecord record) {
+    _backlog.add(record);
+    if (!_isLoading) journalChanges.value++;
+  }
+
+  /// What is to be saved with the position in the journal; `null` while that
+  /// is still caught up on.
+  JournalState? get journalState =>
+      _isLoading && !_replayRead ? null : _backlog.state(_fid, _since);
+
   void _clearRecords() {
     commander = null;
     statistics = null;
@@ -2601,51 +1394,22 @@ class SessionStorage with ChangeNotifier {
     _journalSource = null;
     PlayerJournal().removeListener(_onStatus);
     _deferred.clear();
-    _missionCheck?.cancel();
-    feedTracker.clear();
-    crimeTracker.clear();
-    navRouteTracker.clear();
-    _pendingNavRouteFile = null;
-    miningTracker.clear();
-    communityGoalTracker.clear();
+    feedPart.clear();
+    routePart.clear();
     _settleTimer?.cancel();
-    _processCheck?.cancel();
-    _processCheck = null;
+    _gameWatch.stop();
     _clearRecords();
     tracker.clear();
     jumpLog.clear();
-    cargoTracker.clear();
-    cargo = null;
-    _cargoJson = null;
-    commanderTracker.clear();
-    _setCmdr(null);
-    missionTracker.clear();
-    shipTracker.clear();
-    _fleetManifest = null;
-    _setFleet(const Fleet());
-    fleetLocations = const [];
-    stationTracker.clear();
-    _setStation(const StationServices());
-    explorationTracker.clear();
-    _setExploration(const ExplorationState());
-    earningsTracker.clear();
-    _setEarnings(const EarningsState());
-    colonisationTracker.clear();
-    _setColonisation(const ColonisationState());
-    powerplayTracker.clear();
-    _setPowerplay(const PowerplayState());
-    factionWatch.clear();
-    codexTracker.clear();
-    surveyTracker.clear();
-    _setSurvey(const SystemSurvey());
-    _clearBodyPrediction();
-    materialTracker.clear();
-    lockerTracker.clear();
-    localNewsTracker.clear();
-    screenshots.clearContext();
-    _stopGallery();
-    plannedTracker.clear();
-    carrierTracker.clear();
+    _cargoBlock.value = null;
+    _clearPlayer();
+    _fleet.clear();
+    _fleetLocations.clear();
+    colonisationPart.clear();
+    surveyPart.clear();
+    galleryPart.clear();
+    plannerPart.clear();
+    carrierPart.clear();
     StateSections.instance.applyAll(null);
     wingTracker.clear();
     dockingTracker.clear();
@@ -2656,10 +1420,8 @@ class SessionStorage with ChangeNotifier {
     gameVersion.value = null;
     fileheader = null;
     loadGame = null;
-    galaxyMap = null;
-    _galaxyMapJson = null;
-    systemMap = null;
-    _systemMapJson = null;
+    _galaxyMapBlock.value = null;
+    _systemMapBlock.value = null;
     _isLoading = false;
     _isGameRunning = false;
     notifyListeners();
@@ -2667,11 +1429,11 @@ class SessionStorage with ChangeNotifier {
 
   @override
   void dispose() {
-    _stopGallery();
-    _carrierView.dispose();
-    _missionCheck?.cancel();
+    for (final part in _parts) {
+      part.dispose();
+    }
     _settleTimer?.cancel();
-    _processCheck?.cancel();
+    _gameWatch.stop();
     _subscription?.cancel();
     super.dispose();
   }

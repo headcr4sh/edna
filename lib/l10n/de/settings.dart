@@ -262,13 +262,6 @@ const Map<String, String> deSettings = {
   'Inara Profile': 'Inara-Profil',
   'Not asked yet': 'Noch nicht abgefragt',
   'Expert': 'Experte',
-  'HUD Effects': 'HUD-Effekte',
-  'Adds glow to the HUD and animates the backdrop and page transitions.':
-      'Lässt das HUD leuchten und animiert den Hintergrund und die '
-      'Seitenübergänge.',
-  'Scan lines and running light': 'Scanlinien und Lauflicht',
-  'Scan lines over the backdrop, light running along the rules and the planets of the logo moving. Only with HUD Effects on.':
-      'Scanlinien über dem Hintergrund, Licht, das an den Linien entlang läuft, und die kreisenden Planeten des Logos. Nur mit HUD-Effekten.',
   'Player Journal is Online': 'Spieler-Journal ist online',
   'Player Journal is Offline': 'Spieler-Journal ist offline',
   'Save': 'Speichern',

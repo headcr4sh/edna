@@ -1,9 +1,11 @@
 import 'dart:convert' show jsonEncode;
 import 'dart:io' show Directory, File, FileMode, Platform, Process;
 
+import 'package:edna/carrier/fleet_carrier_store.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/colony_plan.dart';
 import 'package:edna/colonisation/construction_materials.dart';
+import 'package:edna/colonisation/construction_store.dart';
 import 'package:edna/colonisation/facility_data.dart';
 import 'package:edna/data/remote_data.dart';
 import 'package:edna/galaxy_map/journal_importer.dart';
@@ -11,9 +13,26 @@ import 'package:edna/galaxy_map/system_address.dart';
 import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:edna/mining/edtools_res.dart' show ResKind;
 import 'package:edna/network/protocol.dart' show DataKind;
+import 'package:edna/system_map/station_store.dart' show StationStore;
 import 'package:edna/system_map/system_station.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'live_journal.dart';
+
+class _CountingReader extends Fake implements DatabaseExecutor {
+  _CountingReader(this.db);
+  final Database db;
+  int queries = 0;
+  @override
+  Future<List<Map<String, Object?>>> rawQuery(
+    String sql, [
+    List<Object?>? arguments,
+  ]) {
+    queries++;
+    return db.rawQuery(sql, arguments);
+  }
+}
 
 const _kuang = 2869708727649;
 const _other = 1000000000;
@@ -80,13 +99,74 @@ void main() {
       'colony_slots',
       'system_details',
       'colony',
+      'commander_colonisation',
+      'commander_colonisation_transferred',
+      'commander_colonisation_removed',
       'construction_site',
+      'construction_resource',
+      'construction_contribution',
       'station_details',
-      'galaxy_colonisation',
     ]) {
       await db.execute('DROP TABLE $table');
     }
     await db.setVersion(14);
+  }
+
+  /// Puts the construction sites and carriers of [db] back into the JSON of
+  /// the versions before 27.
+  Future<void> restoreSnapshots(Database db) async {
+    final sites = await ConstructionStore.load(db);
+    final carriers = await FleetCarrierStore.load(db);
+    for (final (table, _) in [
+      ...ConstructionStore.table.withKeys(),
+      ...FleetCarrierStore.table.withKeys(),
+    ]) {
+      await db.execute('DROP TABLE ${table.name}');
+    }
+    await db.execute(
+      'CREATE TABLE galaxy_colonisation '
+      '(commander_id TEXT PRIMARY KEY, snapshot TEXT NOT NULL)',
+    );
+    await db.execute(
+      'CREATE TABLE construction_site(commander_id TEXT NOT NULL, '
+      'market_id INTEGER NOT NULL, priority INTEGER NOT NULL, '
+      'system_address INTEGER, name TEXT, completed INTEGER NOT NULL, '
+      'primary_ship INTEGER NOT NULL, planned_type TEXT, subtype TEXT, '
+      'layout TEXT, parent_id INTEGER, depot TEXT NOT NULL, '
+      'PRIMARY KEY(commander_id, market_id)) WITHOUT ROWID',
+    );
+    await db.execute(
+      'CREATE TABLE fleet_carrier '
+      '(commander_id TEXT PRIMARY KEY, journal TEXT NOT NULL)',
+    );
+    for (final MapEntry(key: id, value: tracker) in sites.entries) {
+      await db.insert('galaxy_colonisation', {
+        'commander_id': id,
+        'snapshot': jsonEncode(tracker.snapshot()..remove('depots')),
+      });
+      for (final (i, site) in tracker.state.depots.indexed) {
+        await db.insert('construction_site', {
+          'commander_id': id,
+          'market_id': site.marketId,
+          'priority': i,
+          'system_address': site.systemAddress,
+          'name': site.station,
+          'completed': site.complete ? 1 : 0,
+          'primary_ship': site.primaryPort ? 1 : 0,
+          'planned_type': site.plan.type,
+          'subtype': site.plan.subtype,
+          'layout': site.plan.layout,
+          'parent_id': site.plan.parentId,
+          'depot': jsonEncode(site.toJson()),
+        });
+      }
+    }
+    for (final MapEntry(key: fid, value: carrier) in carriers.entries) {
+      await db.insert('fleet_carrier', {
+        'commander_id': fid,
+        'journal': jsonEncode(carrier.toJson()),
+      });
+    }
   }
 
   File log(final String name) => File('${journal.path}/$name');
@@ -376,6 +456,50 @@ void main() {
       }
     },
   );
+
+  test('a station catalogue reads ordered lists in three queries', () async {
+    await visited.openPath();
+    final db = await raw();
+    addTearDown(db.close);
+    final batch = db.batch();
+    for (var i = 1; i <= 30; i++) {
+      batch.execute(
+        'INSERT INTO station (market_id,system_address,name) VALUES (?,?,?)',
+        [i, i == 30 ? _other : _kuang, 'Station $i'],
+      );
+      if (i.isEven) continue;
+      for (final n in [1, 0]) {
+        batch.execute('INSERT INTO station_service VALUES (?,?,?)', [
+          i,
+          n,
+          'service $i.$n',
+        ]);
+        batch.execute('INSERT INTO station_economy VALUES (?,?,?,?,?)', [
+          i,
+          n,
+          'key$n',
+          'economy $i.$n',
+          0.5,
+        ]);
+      }
+    }
+    await batch.commit(noResult: true);
+    final reader = _CountingReader(db);
+    final stations = await StationStore.read(reader, _kuang);
+    expect(reader.queries, 3);
+    expect(stations, hasLength(29));
+    for (final station in stations) {
+      final i = station.marketId;
+      expect(
+        station.services,
+        i.isEven ? isEmpty : ['service $i.0', 'service $i.1'],
+      );
+      expect(
+        station.economies.map((e) => e.name),
+        i.isEven ? isEmpty : ['economy $i.0', 'economy $i.1'],
+      );
+    }
+  });
 
   test('swapping station names and replaying keeps each market', () async {
     String port(String time, String name, int market, [String details = '']) =>
@@ -681,7 +805,7 @@ void main() {
     await visited.close();
     visited = VisitedSystems(file: () => File('${dir.path}/galaxy.db'));
     file.writeAsStringSync(exit(8), mode: FileMode.append);
-    await visited.importJournals(journal, activeFile: file.path);
+    await visited.importJournals(journal, live: () => readTo(file));
     final stations = (await visited.scans(_kuang, null)).stations;
     expect(
       {for (final s in stations) s.name: (s.stationType, s.parentId)},
@@ -949,9 +1073,9 @@ void main() {
     expect(await visited.lastFullRead(), isNotNull);
   }, skip: Platform.isWindows ? 'chmod' : null);
 
-  test('the app is version 7 of the importer', () async {
+  test('the app knows the version of its importer', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    expect(await loadJournalImporterVersion(), 7);
+    expect(await loadJournalImporterVersion(), greaterThanOrEqualTo(8));
   });
 
   test(
@@ -1143,6 +1267,7 @@ void main() {
         await old.execute(
           'ALTER TABLE planned_facility DROP COLUMN primary_port',
         );
+        await restoreSnapshots(old);
         await old.execute(
           'UPDATE construction_site SET planned_type=NULL, subtype=NULL',
         );
@@ -1156,6 +1281,99 @@ void main() {
         await db.close();
       },
     );
+
+    test('carriers and sites saved as JSON are taken over', () async {
+      log(first).writeAsStringSync(
+        _commander('10:00:00Z') +
+            _line(
+              '10:01:00Z',
+              'ColonisationSystemClaim',
+              ',"StarSystem":"Home","SystemAddress":42',
+            ) +
+            _line(
+              '10:02:00Z',
+              'ApproachSettlement',
+              ',"Name":"Planetary Construction Site: Shao Hub","MarketID":7,"SystemAddress":42,"BodyID":3,"Latitude":1.5,"Longitude":-2.5',
+            ) +
+            _line(
+              '10:03:00Z',
+              'Docked',
+              '$system,"StationName":"Planetary Construction Site: Shao Hub","StationType":"PlanetaryConstructionDepot","MarketID":7,'
+                  '"DistFromStarLS":12.5,"LandingPads":{"Small":4,"Medium":4,"Large":2},"StationServices":["dock","autodock"]',
+            ) +
+            _line(
+              '10:04:00Z',
+              'ColonisationConstructionDepot',
+              ',"MarketID":7,"ConstructionProgress":0.25,"ResourcesRequired":[{"Name":"steel","RequiredAmount":123,"ProvidedAmount":23,"Payment":5}]',
+            ) +
+            _line(
+              '10:05:00Z',
+              'ColonisationContribution',
+              ',"MarketID":7,"Contributions":[{"Name":"steel","Amount":3}]',
+            ) +
+            _line(
+              '10:06:00Z',
+              'CarrierStats',
+              ',"CarrierID":42,"Callsign":"A1B-2CD","FuelLevel":500,"JumpRangeCurr":480.5,'
+                  '"SpaceUsage":{"TotalCapacity":25000,"Cargo":10,"FreeSpace":20000,"ShipPacks":0,"ModulePacks":5},'
+                  '"Finance":{"CarrierBalance":1000,"TaxRate_refuel":10},"ShipPacks":[],'
+                  '"Crew":[{"CrewRole":"Refuel","Activated":true,"Enabled":false,"CrewName":"Ada"}]',
+            ) +
+            _line(
+              '10:07:00Z',
+              'CarrierTradeOrder',
+              ',"CarrierID":42,"BlackMarket":false,"Commodity":"gold","PurchaseOrder":20,"Price":9000',
+            ) +
+            _line(
+              '10:08:00Z',
+              'CarrierJumpRequest',
+              ',"CarrierID":42,"SystemName":"Lave","SystemAddress":43,"BodyID":1,"DepartureTime":"2099-01-01T00:00:00Z"',
+            ),
+      );
+      await visited.importJournals(journal);
+      Future<List<Object?>> stored(final Database db) async => [
+        {
+          for (final MapEntry(:key, :value) in (await ConstructionStore.load(
+            db,
+          )).entries)
+            key: value.snapshot(),
+        },
+        {
+          for (final MapEntry(:key, :value) in (await FleetCarrierStore.load(
+            db,
+          )).entries)
+            key: value.toJson(),
+        },
+      ];
+      await visited.close();
+      final old = await raw();
+      final before = await stored(old);
+      final site = (before.first! as Map)['F1'] as Map;
+      expect(site['approach'], isNotNull);
+      expect(site['dock'], isNotNull);
+      expect((site['depots'] as List).single, containsPair('progress', .25));
+      expect(
+        (before.last! as Map)['F1'],
+        containsPair('shipPacks', {'space': 0, 'packs': <String>[]}),
+      );
+      await restoreSnapshots(old);
+      await old.setVersion(26);
+      await old.close();
+      await visited.openPath();
+      await visited.close();
+      final upgraded = await raw();
+      try {
+        expect(await stored(upgraded), before);
+        expect(
+          await upgraded.rawQuery(
+            "SELECT name FROM sqlite_master WHERE name = 'galaxy_colonisation'",
+          ),
+          isEmpty,
+        );
+      } finally {
+        await upgraded.close();
+      }
+    });
 
     test(
       'paused plans survive saving, loading and replacement by a real site',
@@ -1618,7 +1836,7 @@ void main() {
           await visited.close();
           final upgraded = await raw();
           try {
-            expect(await upgraded.getVersion(), 20);
+            expect(await upgraded.getVersion(), VisitedSystems.schemaVersion);
             expect((await upgraded.query('journal_read')).single, cursor);
           } finally {
             await upgraded.close();
@@ -2241,9 +2459,9 @@ void main() {
           await old.execute(
             'ALTER TABLE commander_system ADD COLUMN non_body_count INTEGER',
           );
-          await old.execute("INSERT INTO commander(id,fid) VALUES(7,'F1')");
+          await old.execute("INSERT INTO commander(fid) VALUES('F1')");
           await old.execute(
-            'INSERT INTO commander_system(commander_id,system_address,body_count,non_body_count) VALUES(7,42,40,58)',
+            "INSERT INTO commander_system(commander_id,system_address,body_count,non_body_count) VALUES('F1',42,40,58)",
           );
           await old.execute(
             "INSERT INTO journal_read(id,file,offset) VALUES(1,'Journal.01.log',123)",
@@ -2347,7 +2565,7 @@ void main() {
         await visited.close();
         final upgraded = await raw();
         try {
-          expect(await upgraded.getVersion(), 20);
+          expect(await upgraded.getVersion(), VisitedSystems.schemaVersion);
           expect(await upgraded.rawQuery(stationSchema), expected);
           expect(await upgraded.query('journal_read'), isEmpty);
         } finally {
@@ -2391,7 +2609,7 @@ void main() {
           'id': 1,
           'file': first,
           'offset': file.lengthSync(),
-          'commander_id': 7,
+          'commander_id': 'F1',
           'importer_version': 1,
         };
         const carrierSchema =
@@ -2404,7 +2622,7 @@ void main() {
           for (final table in created.where((row) => row['type'] == 'table')) {
             await old.execute('DROP TABLE ${table['name']}');
           }
-          await old.execute('INSERT INTO commander (id, fid) VALUES (7, ?)', [
+          await old.execute('INSERT INTO commander (fid) VALUES (?)', [
             'F1',
           ]);
           await old.insert('journal_read', cursor);
@@ -2425,7 +2643,7 @@ void main() {
         final upgraded = await raw();
         try {
           expect(await upgraded.rawQuery('PRAGMA user_version'), [
-            {'user_version': 20},
+            {'user_version': VisitedSystems.schemaVersion},
           ]);
           expect(await upgraded.rawQuery(carrierSchema), created);
           expect(await upgraded.query('journal_read'), isEmpty);
@@ -2492,7 +2710,7 @@ void main() {
         expect(await columns(upgraded), created);
         expect(
           (await upgraded.rawQuery('PRAGMA user_version')).single.values.single,
-          20,
+          VisitedSystems.schemaVersion,
         );
       } finally {
         await upgraded.close();

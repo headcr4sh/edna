@@ -1,4 +1,5 @@
 import 'package:edna/missions/mission_model.dart';
+import 'package:edna/player_state/state_table.dart';
 
 /// What the journal says about the missions of the player: `MissionAccepted`
 /// adds one, `MissionRedirected`, `CargoDepot` and `Passengers` update it,
@@ -10,6 +11,77 @@ import 'package:edna/missions/mission_model.dart';
 /// It keeps track of where the player is, too: that is where a mission was
 /// taken.
 class MissionTracker {
+  static const tables = [
+    StateTable(
+      'commander_mission',
+      {
+        'id': 'mission_id INTEGER',
+        'name': 'name TEXT',
+        'title': 'title TEXT',
+        'state': 'state TEXT',
+        'faction': 'faction TEXT',
+        'originSystem': 'origin_system TEXT',
+        'originStation': 'origin_station TEXT',
+        'destinationSystem': 'destination_system TEXT',
+        'destinationStation': 'destination_station TEXT',
+        'destinationSettlement': 'destination_settlement TEXT',
+        'expiry': 'expiry TEXT',
+        'reward': 'reward INTEGER',
+        'commodity': 'commodity TEXT',
+        'count': 'count INTEGER',
+        'delivered': 'delivered INTEGER',
+        'passengers': 'passengers INTEGER',
+        'passengerType': 'passenger_type TEXT',
+        'vip': 'vip BOOLEAN',
+        'wanted': 'wanted BOOLEAN',
+        'target': 'target TEXT',
+        'killCount': 'kill_count INTEGER',
+        'wing': 'wing BOOLEAN',
+        'redirected': 'redirected BOOLEAN',
+        'accepted': 'accepted TEXT',
+      },
+      at: 'missions',
+      index: 'position',
+    ),
+    StateTable('commander_mission_giver', {
+      'system': 'system TEXT',
+      'station': 'station TEXT',
+    }),
+  ];
+
+  static const events = {
+    'Location',
+    'FSDJump',
+    'CarrierJump',
+    'Docked',
+    'Undocked',
+    'MissionAccepted',
+    'MissionRedirected',
+    'CargoDepot',
+    'Passengers',
+    'MissionCompleted',
+    'MissionAbandoned',
+    'MissionFailed',
+    'Missions',
+  };
+
+  /// The missions and where the player is, to go on from with [restore].
+  Map<String, Object?> toJson() => {
+    'missions': [for (final m in missions) m.toJson()],
+    'system': ?_system,
+    'station': ?_station,
+  };
+
+  void restore(final Object? json) {
+    clear();
+    if (json is! Map) return;
+    for (final m in Mission.listFromJson(json['missions'])) {
+      _missions[m.id] = m;
+    }
+    _system = _string(json['system']);
+    _station = _string(json['station']);
+  }
+
   final Map<int, Mission> _missions = {};
   String? _system;
   String? _station;

@@ -7,6 +7,8 @@ import 'package:edna/carrier/fleet_carrier_snapshot.dart';
 import 'package:edna/codex/fdev_catalogue.dart' show fdevCommodities;
 import 'package:edna/frontier/capi_model.dart' show CapiCarrier;
 import 'package:edna/galaxy_map/journal_writer.dart';
+import 'package:edna/player_state/state_table.dart';
+import 'package:edna/player_state/state_table_store.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show DatabaseExecutor, Transaction;
 
@@ -201,14 +203,104 @@ final class FleetCarrierJournal {
 
 /// Small tables sharing the primary journal cursor transaction in galaxy.db.
 abstract final class FleetCarrierStore {
+  /// What the journal tells: [FleetCarrierJournal.toJson].
+  static const table = StateTable(
+    'fleet_carrier',
+    {
+      'state.id': 'market INTEGER',
+      'state.callsign': 'callsign TEXT',
+      'state.name': 'name TEXT',
+      'state.system': 'system TEXT',
+      'state.orbitAddress': 'orbit_address TEXT',
+      'state.orbitBody': 'orbit_body INTEGER',
+      'state.tritium': 'tritium INTEGER',
+      'state.range': 'jump_range REAL',
+      'state.rangeMax': 'max_jump_range REAL',
+      'state.docking': 'docking_access TEXT',
+      'state.notorious': 'allow_notorious BOOLEAN',
+      'state.balance': 'balance INTEGER',
+      'state.reserve': 'reserve INTEGER',
+      'state.available': 'available INTEGER',
+      'state.space': 'space_total INTEGER',
+      'state.free': 'space_free INTEGER',
+      'state.spacePacks': 'space_packs INTEGER',
+      'state.spaceReserved': 'space_reserved INTEGER',
+      'state.spaceServices': 'space_services INTEGER',
+      'state.decommission': 'decommission TEXT',
+      'state.pending': 'pending_decommission BOOLEAN',
+      'state.jump.system': 'jump_system TEXT',
+      'state.jump.address': 'jump_address TEXT',
+      'state.jump.body': 'jump_body TEXT',
+      'state.jump.departure': 'jump_departure TEXT',
+      'state.jumpedAt': 'jumped_at TEXT',
+      'docked': 'docked_market INTEGER',
+      'cargoTons': 'cargo_tons INTEGER',
+      'statsAt': 'stats_at TEXT',
+      'knownFuel': 'known_fuel INTEGER',
+      'reservationUncertain': 'reservation_uncertain BOOLEAN',
+      'marketObserved': 'market_observed BOOLEAN',
+      'shipPacks.space': 'ship_pack_space INTEGER',
+      'shipPacks.packs': 'ship_packs TEXT_LIST',
+      'modulePacks.space': 'module_pack_space INTEGER',
+      'modulePacks.packs': 'module_packs TEXT_LIST',
+      'sequence': 'sequence INTEGER',
+      'revision': 'revision INTEGER',
+      'historyRevision': 'history_revision INTEGER',
+      'emptyAfter': 'empty_after INTEGER',
+      'emptyAt': 'empty_at INTEGER',
+      'fuelAt': 'fuel_at INTEGER',
+      'dynamicAt': 'dynamic_at INTEGER',
+    },
+    children: [
+      StateTable(
+        'fleet_carrier_tariff',
+        {'#': 'service TEXT', '': 'rate INTEGER'},
+        at: 'state.serviceTariffs',
+        index: 'position',
+      ),
+      StateTable(
+        'fleet_carrier_service',
+        {
+          'role': 'role TEXT',
+          'on': 'activated BOOLEAN',
+          'en': 'enabled BOOLEAN',
+          'crew': 'crew_name TEXT',
+        },
+        at: 'state.services',
+        index: 'position',
+      ),
+      StateTable(
+        'fleet_carrier_purchase',
+        {'#': 'commodity TEXT', '': 'quantity INTEGER'},
+        at: 'purchaseQuantities',
+        index: 'position',
+      ),
+    ],
+  );
+
+  /// Takes over what versions before 27 saved as JSON.
+  static Future<void> takeSnapshots(DatabaseExecutor db) async {
+    if (!await StateTableStore.has(db, 'fleet_carrier', 'journal')) return;
+    final old = await db.query('fleet_carrier');
+    await db.execute('DROP TABLE fleet_carrier');
+    await StateTableStore.create(db, table);
+    final batch = db.batch();
+    for (final row in old) {
+      StateTableStore.write(
+        batch.execute,
+        row['commander_id']! as String,
+        table,
+        _json(row['journal']),
+      );
+    }
+    await batch.commit(noResult: true);
+  }
+
   static Future<void> create(DatabaseExecutor db) async {
+    await StateTableStore.create(db, table);
     await db.execute(
-      'CREATE TABLE IF NOT EXISTS fleet_carrier (commander_id INTEGER PRIMARY KEY '
-      'REFERENCES commander(id), journal TEXT NOT NULL)',
-    );
-    await db.execute(
-      'CREATE TABLE IF NOT EXISTS fleet_carrier_move (commander_id INTEGER NOT NULL '
-      'REFERENCES commander(id), sequence INTEGER NOT NULL, market INTEGER NOT NULL, '
+      'CREATE TABLE IF NOT EXISTS fleet_carrier_move (commander_id TEXT NOT NULL '
+      'REFERENCES commander(fid) ON DELETE CASCADE, sequence INTEGER NOT NULL, market INTEGER NOT NULL, '
       'at INTEGER NOT NULL, symbol TEXT NOT NULL, tons INTEGER NOT NULL, space_tons INTEGER, '
       'PRIMARY KEY(commander_id, sequence)) WITHOUT ROWID',
     );
@@ -217,13 +309,13 @@ abstract final class FleetCarrierStore {
       '(commander_id, market, at)',
     );
     await db.execute(
-      'CREATE TABLE IF NOT EXISTS fleet_carrier_frontier (commander_id INTEGER PRIMARY KEY '
-      'REFERENCES commander(id), market INTEGER NOT NULL, at INTEGER NOT NULL, '
+      'CREATE TABLE IF NOT EXISTS fleet_carrier_frontier (commander_id TEXT NOT NULL PRIMARY KEY '
+      'REFERENCES commander(fid) ON DELETE CASCADE, market INTEGER NOT NULL, at INTEGER NOT NULL, '
       'snapshot TEXT NOT NULL)',
     );
     await db.execute(
       'CREATE TABLE IF NOT EXISTS fleet_carrier_history (id INTEGER PRIMARY KEY, '
-      'commander_id INTEGER NOT NULL REFERENCES commander(id), market INTEGER NOT NULL, '
+      'commander_id TEXT NOT NULL REFERENCES commander(fid) ON DELETE CASCADE, market INTEGER NOT NULL, '
       'at INTEGER NOT NULL, kind TEXT NOT NULL, action TEXT, subject TEXT, detail TEXT, amount INTEGER)',
     );
     await db.execute(
@@ -232,8 +324,13 @@ abstract final class FleetCarrierStore {
     );
     await db.execute(
       'CREATE TABLE IF NOT EXISTS fleet_carrier_order (id INTEGER PRIMARY KEY, '
-      'commander_id INTEGER NOT NULL REFERENCES commander(id), market INTEGER NOT NULL, '
-      'at INTEGER NOT NULL, change TEXT NOT NULL)',
+      'commander_id TEXT NOT NULL REFERENCES commander(fid) ON DELETE CASCADE, market INTEGER NOT NULL, '
+      'at INTEGER NOT NULL, $_change)',
+    );
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS fleet_carrier_order_item (order_id INTEGER '
+      'NOT NULL REFERENCES fleet_carrier_order(id) ON DELETE CASCADE, '
+      '$_item, PRIMARY KEY(order_id, position)) WITHOUT ROWID',
     );
     await db.execute(
       'CREATE INDEX IF NOT EXISTS fleet_carrier_order_market ON fleet_carrier_order '
@@ -243,39 +340,136 @@ abstract final class FleetCarrierStore {
     // so the matching journal entry can still use them during a later replay.
     await db.execute(
       'CREATE TABLE IF NOT EXISTS fleet_carrier_observation (market INTEGER NOT NULL, '
-      'at INTEGER NOT NULL, board TEXT NOT NULL, change TEXT NOT NULL, '
+      'at INTEGER NOT NULL, $_change, '
       'PRIMARY KEY(market, at, board)) WITHOUT ROWID',
     );
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS fleet_carrier_observation_item ('
+      'market INTEGER NOT NULL, at INTEGER NOT NULL, board TEXT NOT NULL, '
+      '$_item, PRIMARY KEY(market, at, board, position), '
+      'FOREIGN KEY(market, at, board) REFERENCES '
+      'fleet_carrier_observation(market, at, board) ON DELETE CASCADE) '
+      'WITHOUT ROWID',
+    );
+  }
+
+  // A [CarrierOrderChange], and the orders it is about.
+  static const _change = 'board TEXT NOT NULL, kind TEXT NOT NULL, symbol TEXT';
+  static const _item =
+      'position INTEGER NOT NULL, symbol TEXT NOT NULL, buy INTEGER NOT NULL, '
+      'quantity INTEGER NOT NULL, price INTEGER, name TEXT';
+
+  static List<Object?> _changeValues(CarrierOrderChange change) => [
+    change.board.name,
+    change.kind.name,
+    change.symbol,
+  ];
+
+  static Iterable<List<Object?>> _itemValues(CarrierOrderChange change) => [
+    for (final (i, order) in change.orders.indexed)
+      [
+        i,
+        order.symbol,
+        order.buy ? 1 : 0,
+        order.quantity,
+        order.price,
+        order.name,
+      ],
+  ];
+
+  static CarrierOrderChange _changeOf(
+    Map<String, Object?> row,
+    Iterable<Map<String, Object?>> items,
+  ) => CarrierOrderChange(
+    CarrierMarket.values.byName(row['board']! as String),
+    CarrierOrderChangeKind.values.byName(row['kind']! as String),
+    [
+      for (final item in items)
+        CarrierOrder(
+          symbol: item['symbol']! as String,
+          buy: item['buy'] == 1,
+          quantity: item['quantity']! as int,
+          price: item['price'] as int?,
+          name: item['name'] as String?,
+        ),
+    ],
+    symbol: row['symbol'] as String?,
+  );
+
+  /// Takes over the orders and observations which versions before 33 kept as
+  /// JSON.
+  static Future<void> takeJson(DatabaseExecutor db) async {
+    if (!await StateTableStore.has(db, 'fleet_carrier_order', 'change')) {
+      return;
+    }
+    const tables = ['fleet_carrier_order', 'fleet_carrier_observation'];
+    await db.execute('DROP INDEX IF EXISTS fleet_carrier_order_market');
+    for (final table in tables) {
+      await db.execute('ALTER TABLE $table RENAME TO old_$table');
+    }
+    await create(db);
+    for (final (table, keys, itemKeys) in const [
+      ('fleet_carrier_order', 'id, commander_id, market, at', 'o.id'),
+      ('fleet_carrier_observation', 'market, at', "o.market, o.at, o.board"),
+    ]) {
+      const valid = "json_extract(o.change, '\$.kind') IS NOT NULL";
+      await db.execute(
+        'INSERT INTO $table SELECT $keys, '
+        "json_extract(o.change, '\$.board'), json_extract(o.change, '\$.kind'), "
+        "json_extract(o.change, '\$.symbol') FROM old_$table o WHERE $valid",
+      );
+      await db.execute(
+        "INSERT INTO ${table}_item SELECT $itemKeys, j.key, "
+        "${[
+          for (final f in const ['symbol', 'buy', 'quantity', 'price', 'name']) f == 'buy' ? "coalesce(json_extract(j.value, '\$.buy'), 0)" : "json_extract(j.value, '\$.$f')",
+        ].join(', ')} "
+        "FROM old_$table o, json_each(o.change, '\$.orders') j WHERE $valid",
+      );
+      await db.execute('DROP TABLE old_$table');
+    }
   }
 
   static Future<Map<CarrierObservation, CarrierOrderChange>> observations(
     DatabaseExecutor db,
-  ) async => {
-    for (final row in await db.query('fleet_carrier_observation'))
-      (
-        row['market'] as int,
-        CarrierMarket.values.byName(row['board'] as String),
-        _date(row['at'])!,
-      ): CarrierOrderChange.fromJson(
-        _json(row['change']),
-      ),
-  };
+  ) async {
+    final items = <(Object?, Object?, Object?), List<Map<String, Object?>>>{};
+    for (final item in await db.query(
+      'fleet_carrier_observation_item',
+      orderBy: 'position',
+    )) {
+      (items[(item['market'], item['at'], item['board'])] ??= []).add(item);
+    }
+    return {
+      for (final row in await db.query('fleet_carrier_observation'))
+        (
+          row['market'] as int,
+          CarrierMarket.values.byName(row['board'] as String),
+          _date(row['at'])!,
+        ): _changeOf(
+          row,
+          items[(row['market'], row['at'], row['board'])] ?? const [],
+        ),
+    };
+  }
 
   static Future<Map<String, FleetCarrierJournal>> load(
     DatabaseExecutor db,
   ) async => {
-    for (final row in await db.rawQuery(
-      'SELECT fid, journal FROM fleet_carrier JOIN commander '
-      'ON commander.id = fleet_carrier.commander_id',
-    ))
-      row['fid'] as String: FleetCarrierJournal(_json(row['journal'])),
+    for (final MapEntry(:key, :value) in (await StateTableStore.load(db, const [
+      table,
+    ])).entries)
+      key: _decode(value),
   };
+
+  static FleetCarrierJournal _decode(StateRows? rows) => FleetCarrierJournal(
+    (table.decode(rows ?? const {}) as Map?)?.cast() ?? const {},
+  );
 
   static void resetJournal(JournalWriter txn) {
     txn.execute('DELETE FROM fleet_carrier_move', []);
     txn.execute('DELETE FROM fleet_carrier_history', []);
     txn.execute('DELETE FROM fleet_carrier_order', []);
-    txn.execute('DELETE FROM fleet_carrier', []);
+    StateTableStore.delete(txn.execute, table);
     txn.execute(
       "UPDATE fleet_carrier_frontier SET snapshot = json_remove(snapshot, "
       "'\$.callsign', '\$.name', '\$.reserved', '\$.dockingAccess', '\$.notoriousAccess', "
@@ -286,32 +480,26 @@ abstract final class FleetCarrierStore {
     );
   }
 
-  static Future<void> purgeDecommissioned(
+  static Future<List<({String fid, int market})>> purgeDecommissioned(
     JournalWriter txn, {
     String? fid,
   }) async {
     final expired = await txn.query(
-      "SELECT f.commander_id, json_extract(f.journal, '\$.state.id') AS market "
-      "FROM fleet_carrier f JOIN commander c ON c.id = f.commander_id "
-      "WHERE julianday(json_extract(f.journal, '\$.state.decommission')) <= julianday(?) "
+      "SELECT f.commander_id, f.market FROM fleet_carrier f "
+      "WHERE julianday(f.decommission) <= julianday(?) "
       "AND NOT EXISTS (SELECT 1 FROM journal_read WHERE full_read_started IS NOT NULL) "
-      "AND (? IS NULL OR c.fid = ?)",
+      "AND (? IS NULL OR f.commander_id = ?)",
       [DateTime.now().toUtc().toIso8601String(), fid, fid],
     );
     for (final row in expired) {
-      final commander = row['commander_id'];
-      final market = row['market'];
-      _deleteCarrierData(txn, commander, market);
-      txn.execute('DELETE FROM fleet_carrier WHERE commander_id = ?', [
-        commander,
-      ]);
-      txn.execute(
-        "UPDATE galaxy_fleet SET snapshot = json_remove(snapshot, "
-        "'\$.carrierId', '\$.carrierName', '\$.callsign', '\$.system', '\$.address', '\$.systemAt') "
-        "WHERE commander_id = ? AND json_extract(snapshot, '\$.carrierId') = ?",
-        [commander, market],
-      );
+      final commander = row['commander_id']! as String;
+      _deleteCarrierData(txn, commander, row['market']);
+      StateTableStore.delete(txn.execute, table, commander);
     }
+    return [
+      for (final row in expired)
+        (fid: row['commander_id']! as String, market: row['market']! as int),
+    ];
   }
 
   static void _deleteCarrierData(
@@ -347,11 +535,11 @@ abstract final class FleetCarrierStore {
     final kind = filter['kind'];
     final anchor = filter['through'];
     final where =
-        "FROM fleet_carrier_history h JOIN commander c ON c.id = h.commander_id "
-        "JOIN fleet_carrier f ON f.commander_id = c.id "
-        "WHERE c.fid = ? AND h.market = ? AND json_extract(f.journal, '\$.state.id') = h.market "
-        "AND (json_extract(f.journal, '\$.state.decommission') IS NULL OR "
-        "julianday(json_extract(f.journal, '\$.state.decommission')) > julianday('now')) "
+        "FROM fleet_carrier_history h "
+        "JOIN fleet_carrier f ON f.commander_id = h.commander_id "
+        "WHERE h.commander_id = ? AND h.market = ? AND f.market = h.market "
+        "AND (f.decommission IS NULL OR "
+        "julianday(f.decommission) > julianday('now')) "
         "${start is int ? 'AND h.at >= ? ' : ''}"
         "${end is int ? 'AND h.at < ? ' : ''}"
         "${kind is String ? 'AND h.kind = ? ' : ''}";
@@ -390,7 +578,7 @@ abstract final class FleetCarrierStore {
 
   static void write(
     JournalWriter txn,
-    int commander,
+    String commander,
     FleetCarrierJournal journal,
   ) {
     for (final market in journal.retired) {
@@ -412,11 +600,7 @@ abstract final class FleetCarrierStore {
         [commander, at.millisecondsSinceEpoch],
       );
     }
-    txn.execute(
-      'INSERT INTO fleet_carrier (commander_id, journal) VALUES (?, ?) '
-      'ON CONFLICT(commander_id) DO UPDATE SET journal = excluded.journal',
-      [commander, jsonEncode(journal.toJson())],
-    );
+    StateTableStore.write(txn.execute, commander, table, journal.toJson());
     for (final (sequence, move) in journal.moves) {
       txn.execute(
         'INSERT INTO fleet_carrier_move VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -467,35 +651,55 @@ abstract final class FleetCarrierStore {
     }
     for (final (market, at, change) in journal.orders) {
       txn.execute(
-        'INSERT INTO fleet_carrier_order (commander_id, market, at, change) VALUES (?, ?, ?, ?)',
+        'INSERT INTO fleet_carrier_order '
+        '(commander_id, market, at, board, kind, symbol) VALUES (?, ?, ?, ?, ?, ?)',
         [
           commander,
           market,
           at.millisecondsSinceEpoch,
-          jsonEncode(change.toJson()),
+          ..._changeValues(change),
         ],
       );
+      for (final values in _itemValues(change)) {
+        txn.execute(
+          'INSERT INTO fleet_carrier_order_item VALUES '
+          '((SELECT max(id) FROM fleet_carrier_order), ?, ?, ?, ?, ?, ?)',
+          values,
+        );
+      }
     }
     for (final (market, at, change) in journal.observations) {
       txn.execute(
-        'INSERT OR REPLACE INTO fleet_carrier_observation VALUES (?, ?, ?, ?)',
-        [
-          market,
-          at.millisecondsSinceEpoch,
-          change.board.name,
-          jsonEncode(change.toJson()),
-        ],
+        'INSERT OR REPLACE INTO fleet_carrier_observation VALUES (?, ?, ?, ?, ?)',
+        [market, at.millisecondsSinceEpoch, ..._changeValues(change)],
       );
+      for (final values in _itemValues(change)) {
+        txn.execute(
+          'INSERT INTO fleet_carrier_observation_item '
+          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          [market, at.millisecondsSinceEpoch, change.board.name, ...values],
+        );
+      }
     }
+  }
+
+  static Future<FleetCarrierJournal> _journal(
+    DatabaseExecutor db,
+    Map<String, Object?> row,
+  ) async {
+    final fid = row['fid']! as String;
+    return _decode(
+      (await StateTableStore.load(db, const [table], commander: fid))[fid],
+    );
   }
 
   static Future<Map<String, Object?>?> _row(
     DatabaseExecutor db,
     String fid,
   ) async => (await db.rawQuery(
-    'SELECT c.id, j.journal, f.market, f.at, f.snapshot FROM commander c '
-    'LEFT JOIN fleet_carrier j ON j.commander_id = c.id '
-    'LEFT JOIN fleet_carrier_frontier f ON f.commander_id = c.id WHERE c.fid = ?',
+    'SELECT c.fid, j.revision, j.market AS carrier, f.market, f.at, f.snapshot FROM commander c '
+    'LEFT JOIN fleet_carrier j ON j.commander_id = c.fid '
+    'LEFT JOIN fleet_carrier_frontier f ON f.commander_id = c.fid WHERE c.fid = ?',
     [fid],
   )).firstOrNull;
 
@@ -509,15 +713,12 @@ abstract final class FleetCarrierStore {
     return row == null ? null : _revision(row);
   }
 
-  static (int, int?, int?, int?) _revision(Map<String, Object?> row) {
-    final journal = _json(row['journal']);
-    return (
-      journal['revision'] as int? ?? 0,
-      (journal['state'] as Map?)?['id'] as int?,
-      row['market'] as int?,
-      row['at'] as int?,
-    );
-  }
+  static (int, int?, int?, int?) _revision(Map<String, Object?> row) => (
+    row['revision'] as int? ?? 0,
+    row['carrier'] as int?,
+    row['market'] as int?,
+    row['at'] as int?,
+  );
 
   // Keep the journal as the source for owner settings. Upkeep is only
   // reported by Frontier, so keep those values from its finance section.
@@ -562,20 +763,18 @@ abstract final class FleetCarrierStore {
         carrier.cargoAt == null) {
       return false;
     }
-    final journalState = CarrierState.tryFromJson(
-      _json(row['journal'])['state'],
-    );
+    final journalState = (await _journal(db, row)).tracker.state;
     await db.rawInsert(
       'INSERT INTO fleet_carrier_frontier (commander_id, market, at, snapshot) '
       'VALUES (?, ?, ?, ?) ON CONFLICT(commander_id) DO UPDATE SET '
       'market = excluded.market, at = excluded.at, snapshot = excluded.snapshot',
       [
-        row['id'],
+        fid,
         market,
         at.millisecondsSinceEpoch,
         jsonEncode({
           ...carrier.toJson(),
-          if (journalState?.blackMarketOpen == true) 'blackMarketOpen': true,
+          if (journalState.blackMarketOpen) 'blackMarketOpen': true,
           'details': _frontierDetails(details),
         }),
       ],
@@ -606,7 +805,7 @@ abstract final class FleetCarrierStore {
       return false;
     }
     if (quantity == expected) return true;
-    final journal = FleetCarrierJournal(_json(row['journal']));
+    final journal = await _journal(txn, row);
     final at = DateTime.now().toUtc();
     journal.moves.add((
       ++journal.sequence,
@@ -621,7 +820,7 @@ abstract final class FleetCarrierStore {
     journal.revision++;
     journal.dynamicAt = at;
     final writer = JournalWriter.live(txn);
-    write(writer, row['id'] as int, journal);
+    write(writer, fid, journal);
     await writer.flush();
     return true;
   }
@@ -633,7 +832,7 @@ abstract final class FleetCarrierStore {
   }) async {
     final row = loaded ?? await _row(db, fid);
     if (row == null) return null;
-    final journal = FleetCarrierJournal(_json(row['journal']));
+    final journal = await _journal(db, row);
     final state = journal.tracker.state;
     final market = state.id;
     if (market == null) {
@@ -654,7 +853,7 @@ abstract final class FleetCarrierStore {
       'FROM fleet_carrier_move '
       'WHERE commander_id = ? AND market = ? AND $rules GROUP BY symbol',
       [
-        row['id'],
+        fid,
         market,
         fromFrontier
             ? frontierAt.millisecondsSinceEpoch
@@ -697,12 +896,21 @@ abstract final class FleetCarrierStore {
         frontierAt,
         blackMarketOpen: raw['blackMarketOpen'] == true,
       );
+    final items = <Object?, List<Map<String, Object?>>>{};
+    for (final item in await db.rawQuery(
+      'SELECT i.* FROM fleet_carrier_order_item i '
+      'JOIN fleet_carrier_order o ON o.id = i.order_id '
+      'WHERE o.commander_id = ? AND o.market = ? ORDER BY i.position',
+      [fid, market],
+    )) {
+      (items[item['order_id']] ??= []).add(item);
+    }
     for (final order in await db.rawQuery(
-      'SELECT at, change FROM fleet_carrier_order WHERE commander_id = ? AND market = ? ORDER BY id',
-      [row['id'], market],
+      'SELECT * FROM fleet_carrier_order WHERE commander_id = ? AND market = ? ORDER BY id',
+      [fid, market],
     )) {
       orderBook.apply(
-        CarrierOrderChange.fromJson(_json(order['change'])),
+        _changeOf(order, items[order['id']] ?? const []),
         _date(order['at'])!,
       );
     }

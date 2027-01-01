@@ -21,6 +21,6 @@ class PlannerCommands {
     final send = remote;
     return send != null
         ? send(request)
-        : SessionStorage().handlePlanner(request);
+        : SessionStorage().plannerPart.handle(request);
   }
 }

@@ -1,7 +1,8 @@
+import 'package:edna/commander/equipment_view.dart' show SuitsView;
 import 'package:material_ui/material_ui.dart';
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/location_lamp.dart';
-import 'package:edna/status/session_storage.dart';
 import 'package:edna/status/telemetry_widgets.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
@@ -14,22 +15,20 @@ class OnFootPage extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final session = SessionStorage();
     final journal = PlayerJournal();
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: ListenableBuilder(
-        listenable: Listenable.merge([session, journal]),
-        builder: (final context, _) {
+      body: SessionBuilder(
+        shows: (s) => [s.isLoading, s.commanderName, s.place, s.equipment],
+        also: journal,
+        builder: (final context, session) {
           if (session.isLoading) {
             return const EliteSpinner(size: 80);
           }
-          final status = journal.status;
-          final location = session.location;
-          final station = location?.localised('StationName');
-          final where = station?.isNotEmpty == true
-              ? station!
-              : (location?.body ?? location?.starsystem ?? tr('Unknown'));
+          final status = journal.lastKnownStatus;
+          final place = session.place;
+          final where =
+              place?.station ?? place?.body ?? place?.system ?? tr('Unknown');
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -59,7 +58,7 @@ class OnFootPage extends StatelessWidget {
                 children: [
                   EdnaTheme.buildHeader(tr('Commander'), Icons.person),
                   LocationLamp(
-                    label: session.commander?.name ?? tr('CMDR UNKNOWN'),
+                    label: session.commanderName ?? tr('CMDR UNKNOWN'),
                     isOn: true,
                     icon: Icons.badge_outlined,
                     onText: '',
@@ -187,6 +186,8 @@ class OnFootPage extends StatelessWidget {
                   ),
                 ],
               ),
+              const SizedBox(height: 16),
+              SuitsView(session.equipment),
             ],
           );
         },

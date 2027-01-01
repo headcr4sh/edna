@@ -1,3 +1,5 @@
+import 'package:edna/player_state/state_table.dart';
+
 /// A community goal the player joined, as the journal's `CommunityGoal`
 /// event tells.
 final class CommunityGoal {
@@ -143,6 +145,47 @@ int? tierNumber(final Object? tier) {
 /// `CommunityGoal` tells all of them at once, `CommunityGoalReward` and
 /// `CommunityGoalDiscard` end one.
 class CommunityGoalTracker {
+  static const tables = [
+    StateTable('commander_goal', {
+      'id': 'goal_id INTEGER',
+      'title': 'title TEXT',
+      'system': 'system TEXT',
+      'market': 'market TEXT',
+      'expiry': 'expiry TEXT',
+      'complete': 'complete BOOLEAN',
+      'total': 'total INTEGER',
+      'contribution': 'contribution INTEGER',
+      'contributors': 'contributors INTEGER',
+      'percentile': 'percentile INTEGER',
+      'tier': 'tier INTEGER',
+      'topTier': 'top_tier TEXT',
+      'topRankSize': 'top_rank_size INTEGER',
+      'inTopRank': 'in_top_rank BOOLEAN',
+      'bonus': 'bonus INTEGER',
+    }, index: 'position'),
+  ];
+
+  static const events = {
+    'CommunityGoal',
+    'CommunityGoalReward',
+    'CommunityGoalDiscard',
+  };
+
+  /// For how long a goal which ended is still shown: its reward may be waiting.
+  static const _ended = Duration(days: 30);
+
+  List<Object?> toJson() => [for (final g in _goals) g.toJson()];
+
+  void restore(final Object? json) =>
+      _goals = List.unmodifiable(CommunityGoal.listFromJson(json));
+
+  /// The [goals] to show at [now]: the game does not tell of the end of one
+  /// whose reward was never collected.
+  List<CommunityGoal> goalsAt(final DateTime now) => [
+    for (final g in _goals)
+      if (g.expiry?.add(_ended).isAfter(now) ?? true) g,
+  ];
+
   List<CommunityGoal> _goals = const [];
   List<CommunityGoal> get goals => _goals;
 

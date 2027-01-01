@@ -180,14 +180,14 @@ window; quit it with `--quit` or from the desktop's list of background apps.
 
 Shell extensions, panels and scripts can read the state of the game on the
 session bus, read only, from `com.cathive.edna.GameState`
-(`/com/cathive/edna/GameState`, interface `com.cathive.edna.GameState1`):
+(`/com/cathive/edna/GameState`, interface `com.cathive.edna.GameState`):
 the properties `Running`, `Commander`, `StarSystem`, `Body`, `Flags` and
 `State` (JSON), with change signals, and the methods `GetData` and
 `GetJournalEvent`, see `lib/desktop/desktop_bus.dart`.
 
 ```sh
 busctl --user get-property com.cathive.edna.GameState \
-  /com/cathive/edna/GameState com.cathive.edna.GameState1 StarSystem
+  /com/cathive/edna/GameState com.cathive.edna.GameState StarSystem
 ```
 
 ## Windows

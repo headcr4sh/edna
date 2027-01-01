@@ -1,3 +1,4 @@
+import 'package:edna/player_state/state_table.dart';
 import 'package:edna/system_map/body_value.dart';
 import 'package:edna/system_map/scan_events.dart';
 import 'package:edna/system_map/system_body.dart';
@@ -81,6 +82,7 @@ class ExplorationState {
     this.unsoldMapped = 0,
     this.organic,
     this.unsoldOrganisms = 0,
+    this.since,
   });
 
   /// Estimated credits of the scans and mappings not sold yet.
@@ -91,6 +93,10 @@ class ExplorationState {
 
   /// Species analysed and not sold yet.
   final int unsoldOrganisms;
+
+  /// When the counting began, if there may have been unsold data before: the
+  /// journals of that time are missing. `null` if nothing is.
+  final DateTime? since;
 
   bool get isEmpty =>
       unsoldBodies == 0 &&
@@ -104,6 +110,7 @@ class ExplorationState {
     'mapped': unsoldMapped,
     'organic': organic?.toJson(),
     'organisms': unsoldOrganisms,
+    'since': ?since?.toIso8601String(),
   };
 
   static ExplorationState tryFromJson(final Object? j) {
@@ -115,39 +122,128 @@ class ExplorationState {
       unsoldMapped: i('mapped'),
       organic: OrganicProgress.tryFromJson(j['organic']),
       unsoldOrganisms: i('organisms'),
+      since: DateTime.tryParse('${j['since']}'),
     );
   }
 }
+
+/// A body whose data is not sold yet: about what the scan and mapping it are
+/// worth. Without [mapped] it was only scanned.
+typedef _Unsold = ({int scan, int? mapping, int? mapped});
 
 /// Exploration data not sold yet: `Scan` events (value of discovery scans),
 /// `SAAScanComplete` (mapping, with the efficiency target), `ScanOrganic`
 /// (log, sample, analyse); `SellExplorationData`, `MultiSellExplorationData`,
 /// `SellOrganicData` and `Died` empty the respective pile.
 class ExplorationTracker {
-  final Map<String, int> _scans = {};
-  final Map<String, int> _mappings = {};
-  final Map<String, SystemBody> _seen = {};
+  static const tables = [
+    StateTable(
+      'commander_exploration',
+      {
+        'system': 'system TEXT',
+        'organic.genus': 'genus TEXT',
+        'organic.species': 'species TEXT',
+        'organic.body': 'body TEXT',
+        'organic.samples': 'samples INTEGER',
+        'organisms': 'unsold_organisms INTEGER',
+        'complete': 'complete BOOLEAN',
+      },
+      children: [
+        StateTable(
+          'commander_unsold_body',
+          {
+            '#': 'body TEXT',
+            'scan': 'scan_value INTEGER',
+            'mapping': 'mapping_value INTEGER',
+            'mapped': 'mapped_value INTEGER',
+          },
+          at: 'bodies',
+          index: 'position',
+        ),
+      ],
+    ),
+  ];
+
+  static const events = {
+    'NewCommander',
+    'Location',
+    'FSDJump',
+    'CarrierJump',
+    'Scan',
+    'SAAScanComplete',
+    'SellExplorationData',
+    'MultiSellExplorationData',
+    'Died',
+    'ScanOrganic',
+    'SellOrganicData',
+  };
+
+  final Map<String, _Unsold> _bodies = {};
   OrganicProgress? _organic;
   int _organisms = 0;
   String? _system;
 
-  ExplorationState get state => ExplorationState(
-    unsoldScans:
-        _scans.values.fold(0, (a, b) => a + b) +
-        _mappings.values.fold(0, (a, b) => a + b),
-    unsoldBodies: _scans.length,
-    unsoldMapped: _mappings.length,
-    organic: _organic,
-    unsoldOrganisms: _organisms,
-  );
+  /// Whether nothing unsold can be missing: the data was sold or lost, or the
+  /// commander is new, since the journals begin.
+  bool _complete = false;
+
+  ExplorationState get state => stateSince(null);
+
+  /// The state, counted since [first] unless nothing can be missing.
+  ExplorationState stateSince(final DateTime? first) {
+    var credits = 0;
+    var mapped = 0;
+    for (final body in _bodies.values) {
+      credits += body.scan + (body.mapped ?? 0);
+      if (body.mapped != null) mapped++;
+    }
+    return ExplorationState(
+      unsoldScans: credits,
+      unsoldBodies: _bodies.length,
+      unsoldMapped: mapped,
+      organic: _organic,
+      unsoldOrganisms: _organisms,
+      since: _complete ? null : first,
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'system': ?_system,
+    'organic': ?_organic?.toJson(),
+    'organisms': _organisms,
+    'complete': _complete,
+    'bodies': {
+      for (final MapEntry(:key, value: b) in _bodies.entries)
+        key: {'scan': b.scan, 'mapping': ?b.mapping, 'mapped': ?b.mapped},
+    },
+  };
+
+  void restore(final Object? json) {
+    clear();
+    if (json is! Map) return;
+    _system = _s(json['system']);
+    _organic = OrganicProgress.tryFromJson(json['organic']);
+    _organisms = json['organisms'] as int? ?? 0;
+    _complete = json['complete'] == true;
+    if (json['bodies'] case final Map<Object?, Object?> bodies) {
+      for (final MapEntry(:key, :value) in bodies.entries) {
+        if (value case {'scan': final int scan}) {
+          _bodies['$key'] = (
+            scan: scan,
+            mapping: value['mapping'] as int?,
+            mapped: value['mapped'] as int?,
+          );
+        }
+      }
+    }
+  }
 
   void clear() {
-    _scans.clear();
-    _mappings.clear();
-    _seen.clear();
+    _bodies.clear();
     _organic = null;
     _organisms = 0;
     _system = null;
+    _complete = false;
   }
 
   static String? _s(final Object? v) => v is String && v.isNotEmpty ? v : null;
@@ -157,66 +253,84 @@ class ExplorationTracker {
 
   /// Returns whether the state changed.
   bool apply(final Map<String, dynamic> json) {
-    final before = state.toJson().toString();
     switch (json['event']) {
+      case 'NewCommander':
+        clear();
+        _complete = true;
+        return true;
       case 'Location' || 'FSDJump' || 'CarrierJump':
         _system = _s(json['StarSystem']) ?? _system;
+        final sampling = _organic != null;
         _organic = null;
+        return sampling;
       case 'Scan':
-        if (isBeaconScan(json)) break;
+        if (isBeaconScan(json)) return false;
         final body = SystemBody.fromScan(json);
-        if (body == null || body.kind == BodyKind.barycentre) break;
-        final key = _key(json);
-        _seen[key] = body;
+        if (body == null || body.kind == BodyKind.barycentre) return false;
         final value = estimateScanValue(
           body,
           firstDiscovered: json['WasDiscovered'] == false,
         );
-        if (value != null) _scans[key] = value;
+        if (value == null) return false;
+        final key = _key(json);
+        final before = _bodies[key];
+        final now = (
+          scan: value,
+          mapping: estimateMappingValue(
+            body,
+            efficient: false,
+            firstMapped: body.wasMapped == false,
+          ),
+          mapped: before?.mapped,
+        );
+        _bodies[key] = now;
+        return now != before;
       case 'SAAScanComplete':
         final key = _key(json);
-        final body = _seen[key];
-        if (body == null) break;
-        final value = estimateMappingValue(
-          body,
-          efficient: mappingEfficiency(json) ?? true,
-          firstMapped: body.wasMapped == false,
-        );
-        if (value != null) _mappings[key] = value;
+        final body = _bodies[key];
+        final value = body?.mapping;
+        if (body == null || value == null) return false;
+        final mapped = mappingEfficiency(json) ?? true
+            ? (value * efficientMapping).round()
+            : value;
+        _bodies[key] = (scan: body.scan, mapping: value, mapped: mapped);
+        return mapped != body.mapped;
       case 'SellExplorationData' || 'MultiSellExplorationData':
-        _scans.clear();
-        _mappings.clear();
+        _bodies.clear();
+        _complete = true;
+        return true;
       case 'Died':
-        _scans.clear();
-        _mappings.clear();
+        _bodies.clear();
         _organic = null;
         _organisms = 0;
+        _complete = true;
+        return true;
       case 'ScanOrganic':
-        final type = json['ScanType'];
-        final genus =
-            _s(json['Genus_Localised']) ?? _s(json['Genus']) ?? 'Organism';
-        final species = _s(json['Species_Localised']) ?? _s(json['Species']);
-        final samples = switch (type) {
+        final samples = switch (json['ScanType']) {
           'Log' => 1,
           'Sample' => 2,
           'Analyse' => 3,
           _ => 0,
         };
-        if (samples == 0) break;
+        if (samples == 0) return false;
         if (samples == 3) {
           _organisms++;
           _organic = null;
         } else {
           _organic = OrganicProgress(
-            genus: genus,
-            species: species,
+            genus:
+                _s(json['Genus_Localised']) ?? _s(json['Genus']) ?? 'Organism',
+            species: _s(json['Species_Localised']) ?? _s(json['Species']),
             body: json['Body']?.toString(),
             samples: samples,
           );
         }
+        return true;
       case 'SellOrganicData':
+        final any = _organisms > 0;
         _organisms = 0;
+        return any;
     }
-    return before != state.toJson().toString();
+    return false;
   }
 }

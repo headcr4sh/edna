@@ -450,12 +450,12 @@ void main() {
       const GalaxySystem(name: 'Wide', address: wide, x: 2, y: 1, z: 1),
     ]);
     writer.execute(
-      "INSERT INTO commander (id, fid) VALUES (1, 'F1'), (2, 'F2')",
+      "INSERT INTO commander (fid) VALUES ('F1'), ('F2')",
     );
     writer.execute(
       'INSERT INTO visit (commander_id, system_address, at) '
-      'VALUES (1, 234, 1), (1, 235, 8), (1, 10, 4), (1, 234, 9), '
-      '(1, $wide, 9), (2, 99, 8)',
+      "VALUES ('F1', 234, 1), ('F1', 235, 8), ('F1', 10, 4), ('F1', 234, 9), "
+      "('F1', $wide, 9), ('F2', 99, 8)",
     );
     DateTime at(int seconds) =>
         DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true);

@@ -1,3 +1,5 @@
+import 'package:edna/player_state/state_table.dart';
+
 /// One kind of commodity in the hold of the ship.
 final class CargoItem {
   const CargoItem({
@@ -251,6 +253,53 @@ typedef OpenedMarket = ({
 /// how much fits. Only the ship counts, not an SRV. `Market` events bring the
 /// market the player opened, from `Market.json` the same way.
 class CargoTracker {
+  static const tables = [
+    StateTable('commander_hold', {
+      'capacity': 'capacity INTEGER',
+      'known': 'known BOOLEAN',
+    }),
+    StateTable(
+      'commander_cargo',
+      {
+        'symbol': 'symbol TEXT',
+        'name': 'name TEXT',
+        'count': 'count INTEGER',
+        'stolen': 'stolen INTEGER',
+        'missionId': 'mission_id INTEGER',
+      },
+      at: 'items',
+      index: 'position',
+    ),
+  ];
+
+  static const events = {
+    'CarrierDepositFuel',
+    'CargoTransfer',
+    'ShipyardSwap',
+    'Cargo',
+    'Loadout',
+    'Market',
+  };
+
+  /// The hold, to go on from with [restore]. The [market] is one the player
+  /// has open: it is not kept.
+  Map<String, Object?> toJson() => {
+    'capacity': ?_capacity,
+    'known': _hasInventory,
+    'items': [for (final i in _items) i.toJson()],
+  };
+
+  void restore(final Object? json) {
+    clear();
+    if (json is! Map) return;
+    _capacity = json['capacity'] as int?;
+    _hasInventory = json['known'] == true;
+    _items = [
+      if (json['items'] case final List<Object?> items)
+        for (final i in items) ?CargoItem.tryFromJson(i),
+    ];
+  }
+
   List<CargoItem> _items = const [];
   bool _hasInventory = false;
   int? _capacity;

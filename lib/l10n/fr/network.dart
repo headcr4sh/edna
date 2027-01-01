@@ -10,6 +10,8 @@ const Map<String, String> frNetwork = {
   'Frontier login failed': 'Échec de la connexion Frontier',
   'Error in E.D.N.A.': 'Erreur dans E.D.N.A.',
   'See Info > Debug': 'Voir Infos > Débogage',
+  'No commander in the game yet': 'Pas encore de commandant en jeu',
+  'As of {time}': 'État au {time}',
   'Elite Dangerous is not running': 'Elite Dangerous n’est pas lancé',
   '{service}: key of another commander': '{service} : clé d’un autre commandant',
   '{service}: commander name not set': '{service} : nom du commandant absent',

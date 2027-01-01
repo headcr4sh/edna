@@ -6,6 +6,7 @@ import 'package:edna/earnings/earnings_tracker.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/counted_since.dart';
 import 'package:edna/widgets/edna_panel.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
@@ -18,6 +19,7 @@ class EarningsView extends StatelessWidget {
     super.key,
     required this.earnings,
     this.unsoldExploration = 0,
+    this.unsoldSince,
     this.rebuy,
     this.ended = false,
   });
@@ -26,6 +28,9 @@ class EarningsView extends StatelessWidget {
 
   /// What the exploration data not sold yet is worth, about.
   final int unsoldExploration;
+
+  /// Since when it counts, if older journals are missing.
+  final DateTime? unsoldSince;
 
   /// The rebuy of the current ship.
   final int? rebuy;
@@ -68,6 +73,7 @@ class EarningsView extends StatelessWidget {
                   ),
                 ],
               ),
+              ?countedSince(unsoldSince),
             ],
           ),
         if (e.isEmpty)
@@ -97,7 +103,7 @@ class EarningsView extends StatelessWidget {
             key: const ValueKey('earnings-recent'),
             title: tr('Latest payments'),
             collapsible: true,
-            children: [for (final p in e.recent) _payment(context, p)],
+            children: [for (final p in e.recent) EarningPayment(p)],
           ),
         ],
       ],
@@ -213,8 +219,17 @@ class EarningsView extends StatelessWidget {
       ],
     );
   }
+}
 
-  Widget _payment(final BuildContext context, final EarningEntry p) {
+/// A payment: when, what for and how much.
+class EarningPayment extends StatelessWidget {
+  const EarningPayment(this.payment, {super.key});
+
+  final EarningEntry payment;
+
+  @override
+  Widget build(final BuildContext context) {
+    final p = payment;
     final time = formatClock(p.at);
     final amount = p.kind.cost ? -p.amount : p.amount;
     final label = switch (p.kind) {
@@ -235,13 +250,24 @@ class EarningsView extends StatelessWidget {
           Text(time, style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              [
-                label,
-                ?p.note,
-                if (commodities.isNotEmpty) commodities.join(', '),
-              ].join(' · '),
-              overflow: commodities.isEmpty ? TextOverflow.ellipsis : null,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  [
+                    label,
+                    ?p.note,
+                    if (commodities.isNotEmpty) commodities.join(', '),
+                  ].join(' · '),
+                  overflow: commodities.isEmpty ? TextOverflow.ellipsis : null,
+                ),
+                if (p.system != null)
+                  Text(
+                    [?p.station, p.system].join(' · '),
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+              ],
             ),
           ),
           const SizedBox(width: 8),

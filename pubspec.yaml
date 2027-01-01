@@ -37,7 +37,7 @@ dependencies:
   bonsoir: ^7.1.6
   bonsoir_linux: ^7.1.1
   crypto: ^3.0.8
-  xml: ^7.0.1
+  xml: ^7.4.0
   basic_utils: ^5.8.2
   uuid: ^4.6.0
   web: ^1.1.0  # browser fullscreen and the WebGL galaxy map

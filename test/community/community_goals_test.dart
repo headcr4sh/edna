@@ -48,6 +48,9 @@ void main() {
       CommunityGoal.listFromJson([g.toJson()]).single.toJson(),
       g.toJson(),
     );
+    // Its reward may be waiting, but not forever.
+    expect(t.goalsAt(DateTime.utc(2030, 1, 20)), hasLength(1));
+    expect(t.goalsAt(DateTime.utc(2030, 3)), isEmpty);
     expect(t.apply({'event': 'CommunityGoalReward', 'CGID': 1}), isFalse);
     expect(t.apply({'event': 'CommunityGoalDiscard', 'CGID': 726}), isTrue);
     expect(t.goals, isEmpty);

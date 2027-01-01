@@ -99,10 +99,9 @@ class _PreferenceConsoleState extends State<PreferenceConsole> {
                 child: ListView(
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   children: [
-                    for (final (i, c) in widget.categories.indexed)
+                    for (final c in widget.categories)
                       HudNavTile(
                         key: ValueKey('${widget.keyPrefix}-${c.id}'),
-                        index: i,
                         icon: c.icon,
                         title: c.title.toUpperCase(),
                         subtitle: c.subtitle,

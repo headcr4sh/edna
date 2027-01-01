@@ -29,4 +29,14 @@ const Map<String, String> esEarnings = {
   'Repairs': 'Reparaciones',
   'Ammo, limpets & restock': 'Munición, drones y reabastecimiento',
   'Fines & bounties paid': 'Multas y recompensas pagadas',
+  'Earlier sessions': 'Sesiones anteriores',
+  'Show more': 'Mostrar más',
+  'interrupted': 'interrumpida',
+  'Balance at the next login: {credits}':
+      'Saldo al iniciar la siguiente sesión: {credits}',
+  'The game wrote no end of this session to its journal.':
+      'El juego no escribió el final de esta sesión en su diario.',
+  'Balance at the start: {credits}': 'Saldo al inicio: {credits}',
+  'No payments.': 'Sin pagos.',
+  'Ships, equipment & services': 'Naves, equipo y servicios',
 };

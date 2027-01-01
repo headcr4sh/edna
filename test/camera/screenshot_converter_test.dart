@@ -10,6 +10,7 @@ import 'package:edna/camera/screenshot_journal.dart';
 import 'package:edna/camera/screenshot_metadata.dart';
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/secrets/secrets.dart';
+import 'package:edna/status/session/game_watch.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -517,8 +518,8 @@ void main() {
       expect(picturesDirectory()!.path, pictures.path);
       final session = SessionStorage();
       final source = _Journal();
-      final check = SessionStorage.gameProcessCheck;
-      SessionStorage.gameProcessCheck = () async => true;
+      final check = GameWatch.processCheck;
+      GameWatch.processCheck = () async => true;
       final converting = Completer<void>();
       final observed = Completer<void>();
       void inspect() {
@@ -538,7 +539,7 @@ void main() {
       addTearDown(() async {
         session.removeListener(inspect);
         session.clear();
-        SessionStorage.gameProcessCheck = check;
+        GameWatch.processCheck = check;
         await source.events.close();
       });
       session.listenTo(source);

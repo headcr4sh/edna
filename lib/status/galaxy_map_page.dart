@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_shapes.dart';
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
@@ -39,7 +40,6 @@ import 'package:edna/l10n/dates.dart' show formatCountdown;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show galaxyMapFocus;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
-import 'package:edna/status/session_storage.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -50,10 +50,21 @@ class GalaxyMapPage extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final session = SessionStorage();
-    return ListenableBuilder(
-      listenable: session,
-      builder: (final context, _) => GalaxyMapView(
+    return SessionBuilder(
+      shows: (s) => [
+        s.currentGalaxySystem,
+        s.isGameRunning,
+        s.isLoading,
+        PlayerJournal().status.telepresenceMulticrew,
+        s.hyperspaceJump,
+        s.cmdr?.fid,
+        s.bookmarks,
+        s.fleetLocations,
+        s.gallery,
+        s.carrier,
+        s.coloniesEnabled,
+      ],
+      builder: (final context, session) => GalaxyMapView(
         key: const PageStorageKey('galaxy-view'),
         current: session.currentGalaxySystem,
         jump:

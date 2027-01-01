@@ -4,6 +4,7 @@ import 'package:edna/colonisation/facility_data.dart';
 import 'package:edna/exploration/survey_system_signal.dart';
 import 'package:edna/galaxy_map/journal_writer.dart';
 import 'package:edna/galaxy_map/system_address.dart';
+import 'package:edna/player_state/state_table_store.dart' show StateTableStore;
 import 'package:edna/system_map/system_station.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show Database, DatabaseExecutor;
@@ -264,7 +265,7 @@ final class StationObservations {
         ('StationEconomies', 'economies'),
       ])
         if (event[key] case final List<dynamic> items when items.isNotEmpty)
-          field: jsonEncode(items),
+          field: items,
       'first_seen': at,
       'last_seen': at,
     });
@@ -288,8 +289,6 @@ abstract final class StationStore {
     'distance_ls': 'REAL',
     'economy': 'TEXT',
     'economy_label': 'TEXT',
-    'economies': 'TEXT',
-    'services': 'TEXT',
     'pads_small': 'INTEGER',
     'pads_medium': 'INTEGER',
     'pads_large': 'INTEGER',
@@ -307,6 +306,115 @@ abstract final class StationStore {
     await db.execute(
       'CREATE INDEX station_name ON station(system_address, name)',
     );
+    await _createLists(db);
+  }
+
+  static Future<void> _createLists(DatabaseExecutor db) async {
+    for (final (table, columns) in const [
+      (
+        'station_economy',
+        'name TEXT NOT NULL, label TEXT, proportion REAL NOT NULL',
+      ),
+      ('station_service', 'name TEXT NOT NULL'),
+    ]) {
+      await db.execute(
+        'CREATE TABLE IF NOT EXISTS $table (market_id INTEGER NOT NULL '
+        'REFERENCES station(market_id) ON DELETE CASCADE, '
+        'position INTEGER NOT NULL, $columns, '
+        'PRIMARY KEY(market_id, position)) WITHOUT ROWID',
+      );
+    }
+  }
+
+  /// Takes over what versions before 33 kept as JSON in the row of the station.
+  static Future<void> takeJson(DatabaseExecutor db) async {
+    if (!await StateTableStore.has(db, 'station', 'services')) return;
+    await _createLists(db);
+    await db.execute(
+      'INSERT INTO station_economy '
+      "SELECT s.market_id, j.key, json_extract(j.value, '\$.Name'), "
+      "json_extract(j.value, '\$.Name_Localised'), "
+      "json_extract(j.value, '\$.Proportion') "
+      'FROM station s, json_each(s.economies) j '
+      "WHERE s.economies IS NOT NULL AND json_extract(j.value, '\$.Name') "
+      "IS NOT NULL AND json_extract(j.value, '\$.Proportion') IS NOT NULL",
+    );
+    await db.execute(
+      'INSERT INTO station_service SELECT s.market_id, j.key, j.value '
+      "FROM station s, json_each(s.services) j WHERE j.type = 'text'",
+    );
+    await db.execute('ALTER TABLE station DROP COLUMN economies');
+    await db.execute('ALTER TABLE station DROP COLUMN services');
+  }
+
+  // One bound argument even for a large system. The child tables use
+  // (market_id, position) as their primary key, in journal order.
+  static const _markets = 'market_id IN (SELECT value FROM json_each(?))';
+
+  static Future<Map<int, Map<String, List<Object?>>>> _lists(
+    Future<List<Map<String, Object?>>> Function(String sql, List<Object?> args)
+    query,
+    Iterable<int> markets,
+  ) async {
+    if (markets.isEmpty) return const {};
+    final args = [jsonEncode(markets.toList())];
+    final result = <int, Map<String, List<Object?>>>{};
+    for (final (table, field) in const [
+      ('station_economy', 'economies'),
+      ('station_service', 'services'),
+    ]) {
+      final rows = await query(
+        'SELECT * FROM $table WHERE $_markets ORDER BY market_id, position',
+        args,
+      );
+      for (final row in rows) {
+        final station = result[row['market_id']! as int] ??= {};
+        (station[field] ??= []).add(
+          field == 'services'
+              ? row['name']
+              : {
+                  'Name': row['name'],
+                  'Name_Localised': ?row['label'],
+                  'Proportion': row['proportion'],
+                },
+        );
+      }
+    }
+    return result;
+  }
+
+  static void _writeLists(JournalWriter txn, Map<String, Object?> row) {
+    final market = row['market_id'];
+    for (final (field, insert, values) in [
+      (
+        'economies',
+        'station_economy VALUES (?, ?, ?, ?, ?)',
+        (Object? e) => switch (e) {
+          {'Name': final String name, 'Proportion': final num share} => [
+            name,
+            (e as Map)['Name_Localised'] as String?,
+            share,
+          ],
+          _ => null,
+        },
+      ),
+      (
+        'services',
+        'station_service VALUES (?, ?, ?)',
+        (Object? s) => s is String ? [s] : null,
+      ),
+    ]) {
+      final items = row[field];
+      if (items is! List) continue;
+      txn.execute('DELETE FROM ${insert.split(' ').first} WHERE market_id=?', [
+        market,
+      ]);
+      for (final (i, item) in items.indexed) {
+        if (values(item) case final cells?) {
+          txn.execute('INSERT INTO $insert', [market, i, ...cells]);
+        }
+      }
+    }
   }
 
   // Keep local corrections across journal replay. A NULL name hides the
@@ -376,13 +484,18 @@ abstract final class StationStore {
         [entry.key, entry.value.name, entry.value.at],
       );
     }
+    if (observations._byMarket.isEmpty) return;
+    final existing = {
+      for (final row in await txn.query(
+        'SELECT * FROM station WHERE $_markets',
+        [jsonEncode(observations._byMarket.keys.toList())],
+      ))
+        row['market_id']! as int: row,
+    };
+    final lists = await _lists(txn.query, existing.keys);
     for (final entry in observations._byMarket.entries) {
       final market = entry.key;
-      final existing = await txn.query(
-        'SELECT * FROM station WHERE market_id=?',
-        [market],
-      );
-      final row = <String, Object?>{...?existing.firstOrNull};
+      final row = <String, Object?>{...?existing[market], ...?lists[market]};
       final previous = row['system_address'] as int?;
       var dirty = false;
       for (final incoming in entry.value) {
@@ -407,8 +520,7 @@ abstract final class StationStore {
         txn.execute('DELETE FROM station_details WHERE market_id=?', [market]);
         txn.execute('DELETE FROM station WHERE market_id=?', [market]);
         changed.add(previous);
-      } else if (existing.isNotEmpty) {
-        final old = existing.first;
+      } else if (existing[market] case final old?) {
         final type = row['station_type'] as String?;
         if (old['station_type'] != type &&
             facilityLayouts.containsKey(facilityType(type)) &&
@@ -431,6 +543,7 @@ abstract final class StationStore {
       }
       changed.add(current);
       txn.execute(_upsert, [for (final key in _fields.keys) row[key]]);
+      _writeLists(txn, row);
     }
   }
 
@@ -478,6 +591,8 @@ abstract final class StationStore {
       if (switch (_fields[key]) {
         'INTEGER' || 'INTEGER NOT NULL' => value is! int,
         'REAL' => value is! num || !value.isFinite,
+        // The economies and services.
+        null => value is! List,
         _ => value is! String || value.trim().isEmpty,
       }) {
         continue;
@@ -534,6 +649,10 @@ abstract final class StationStore {
       '${catalogue}ORDER BY COALESCE(e.name,s.name) COLLATE NOCASE,s.market_id',
       [address],
     );
+    final lists = await _lists(
+      db.rawQuery,
+      rows.map((row) => row['market_id']! as int),
+    );
     return [
       for (final row in rows)
         SystemStation.fromJson({
@@ -542,10 +661,10 @@ abstract final class StationStore {
                 entry.key != 'system_address' &&
                 entry.key != 'edited_name')
               entry.key: switch (entry.key) {
-                'services' || 'economies' => jsonDecode(entry.value as String),
                 'name' => row['edited_name'] ?? entry.value,
                 _ => entry.value,
               },
+          ...?lists[row['market_id']],
         }),
     ];
   }

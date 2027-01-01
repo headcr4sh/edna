@@ -67,6 +67,7 @@ final class OwnedShip {
     this.inTransit = false,
     this.arrives,
     this.unlistedAt,
+    this.fitted = false,
   });
 
   final int id;
@@ -99,6 +100,9 @@ final class OwnedShip {
   /// When Frontier did not list the ship although the journal, before that,
   /// had it: sold on another machine, for one.
   final DateTime? unlistedAt;
+
+  /// Whether the journal told its modules, see `ShipTracker.loadoutOf`.
+  final bool fitted;
 
   bool travelling(final DateTime now) =>
       arrives == null ? inTransit : arrives!.isAfter(now);
@@ -138,6 +142,7 @@ final class OwnedShip {
     if (inTransit) 'inTransit': true,
     'arrives': ?arrives?.toUtc().toIso8601String(),
     'unlistedAt': ?unlistedAt?.toUtc().toIso8601String(),
+    if (fitted) 'fitted': true,
   };
 
   static OwnedShip? tryFromJson(final Object? json) {
@@ -157,6 +162,7 @@ final class OwnedShip {
       inTransit: json['inTransit'] == true,
       arrives: DateTime.tryParse('${json['arrives']}'),
       unlistedAt: DateTime.tryParse('${json['unlistedAt']}'),
+      fitted: json['fitted'] == true,
     );
   }
 }
@@ -216,11 +222,12 @@ final class Fleet {
   bool get isEmpty => ships.isEmpty && modules.isEmpty;
 
   /// The [journal] and what Frontier answered at [frontierAt], both of the
-  /// same commander.
+  /// same commander. The modules of the ships [fitted] are known.
   factory Fleet.combine({
     final FleetManifest? journal,
     final List<CapiShip> frontier = const [],
     final DateTime? frontierAt,
+    final Set<int> fitted = const {},
   }) {
     final told = {
       for (final s in journal?.ships ?? const <JournalShip>[]) s.id: s,
@@ -292,6 +299,7 @@ final class Fleet {
           transferSeconds: j?.transferSeconds,
           inTransit: j?.inTransit ?? false,
           arrives: j?.arrives,
+          fitted: fitted.contains(id),
           unlistedAt: j != null && f == null && Sourced.isNewer(at, j.at)
               ? at
               : null,

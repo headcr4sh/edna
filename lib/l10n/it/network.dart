@@ -11,6 +11,8 @@ const Map<String, String> itNetwork = {
   'Frontier login failed': 'Accesso a Frontier non riuscito',
   'Error in E.D.N.A.': 'Errore in E.D.N.A.',
   'See Info > Debug': 'Vedi Info > Debug',
+  'No commander in the game yet': 'Ancora nessun comandante in gioco',
+  'As of {time}': 'Dati al {time}',
   'Elite Dangerous is not running': 'Elite Dangerous non è in esecuzione',
   '{service}: key of another commander': '{service}: chiave di un altro comandante',
   '{service}: commander name not set': '{service}: nome del comandante mancante',

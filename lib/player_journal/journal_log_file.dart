@@ -1,5 +1,7 @@
+import 'dart:async' show StreamTransformer;
+import 'dart:convert' show LineSplitter, Utf8Decoder;
 import 'dart:io';
-import 'dart:typed_data' show Uint8List;
+import 'dart:typed_data' show BytesBuilder, Uint8List;
 import 'package:path/path.dart' as path;
 
 /// Regular expression to match the format of Journal files as we know them.
@@ -133,4 +135,31 @@ Future<int> endOfLastLine(final File file) async {
   } finally {
     await handle?.close();
   }
+}
+
+/// The lines of a file read from the byte offset [from], each with the offset
+/// after its newline: where the importer goes on, see `JournalState`. A last
+/// line without a newline is not complete, and does not count as read.
+StreamTransformer<List<int>, (String, int)> journalLines([final int from = 0]) {
+  const decoder = Utf8Decoder(allowMalformed: true);
+  final partial = BytesBuilder(copy: false);
+  var end = from;
+  return StreamTransformer.fromHandlers(
+    handleData: (final block, final sink) {
+      var start = 0;
+      while (true) {
+        final next = block.indexOf(0x0A, start) + 1;
+        if (next == 0) break;
+        partial.add(block.sublist(start, next));
+        start = next;
+        end += partial.length;
+        for (final line in LineSplitter.split(
+          decoder.convert(partial.takeBytes()),
+        )) {
+          sink.add((line, end));
+        }
+      }
+      if (start < block.length) partial.add(block.sublist(start));
+    },
+  );
 }

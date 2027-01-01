@@ -1,8 +1,8 @@
 import 'dart:async' show unawaited;
-import 'dart:convert' show jsonEncode;
 
 import 'package:edna/chat/chat_model.dart' show cleanCommanderName;
 import 'package:edna/commander_match.dart' show commanderKey;
+import 'package:edna/data/state_block.dart' show StateBlock;
 import 'package:edna/hostile/commander_db.dart';
 import 'package:edna/hostile/hostile_model.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
@@ -24,11 +24,13 @@ class HostileTracker {
   String? _own;
   String? _system;
 
-  HostileReport _report = const HostileReport();
-  String _reportJson = '';
+  final _report = StateBlock<HostileReport>(
+    const HostileReport(),
+    (v) => v.toJson(),
+  );
 
   /// The hostile commanders, and who is around.
-  HostileReport get report => _report;
+  HostileReport get report => _report.value;
 
   /// What the journal told about [name], `null` if the player never met them.
   CommanderRecord? commander(final String name) =>
@@ -370,7 +372,7 @@ class HostileTracker {
 
   /// [clear]s every commander.
   bool clearAll(final DateTime at) {
-    for (final h in _report.hostiles) {
+    for (final h in report.hostiles) {
       clear(h.name, at);
     }
     return _update();
@@ -399,22 +401,20 @@ class HostileTracker {
       FriendStatus.requested => 1,
       FriendStatus.offline || FriendStatus.unknown => 2,
     };
-    final report = HostileReport(
-      friends: _friends.values.toList()
-        ..sort((a, b) {
-          final r = rank(a).compareTo(rank(b));
-          return r != 0
-              ? r
-              : a.name.toLowerCase().compareTo(b.name.toLowerCase());
-        }),
-      hostiles: hostiles,
-      nearby: _nearby.values.toList()..sort((a, b) => b.seen.compareTo(a.seen)),
+    return _report.update(
+      HostileReport(
+        friends: _friends.values.toList()
+          ..sort((a, b) {
+            final r = rank(a).compareTo(rank(b));
+            return r != 0
+                ? r
+                : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          }),
+        hostiles: hostiles,
+        nearby: _nearby.values.toList()
+          ..sort((a, b) => b.seen.compareTo(a.seen)),
+      ),
     );
-    final json = jsonEncode(report.toJson());
-    if (json == _reportJson) return false;
-    _reportJson = json;
-    _report = report;
-    return true;
   }
 
   /// Forgets the session - the system, the wing and who is around - before

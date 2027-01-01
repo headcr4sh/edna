@@ -9,9 +9,7 @@ import 'package:material_ui/material_ui.dart';
 /// Pure CSS" by James Panter, https://codepen.io/jpanter/pen/PWWQXK (MIT, see
 /// assets/licenses/EliteLoader-MIT.txt); the glow is half as strong.
 ///
-/// It shows that something is going on, so it moves without the HUD effects
-/// too ([HudFx.enabled]), only without the glow then. It stands still if the
-/// system asks for less motion.
+/// It stands still if the system asks for less motion.
 class EliteLoader extends StatefulWidget {
   const EliteLoader({super.key, this.size = 48, this.color});
 
@@ -35,7 +33,7 @@ class _EliteLoaderState extends State<EliteLoader>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (HudFx.still || MediaQuery.disableAnimationsOf(context)) {
+    if (!HudFx.animate(context)) {
       _controller.stop();
     } else if (!_controller.isAnimating) {
       _controller.repeat();
@@ -50,27 +48,21 @@ class _EliteLoaderState extends State<EliteLoader>
 
   @override
   Widget build(final BuildContext context) => RepaintBoundary(
-    child: ValueListenableBuilder(
-      valueListenable: HudFx.enabled,
-      builder: (_, final glows, _) => CustomPaint(
-        size: Size.square(widget.size),
-        painter: _EliteLoaderPainter(
-          _controller,
-          widget.color ?? EdnaTheme.orange,
-          glows: glows,
-        ),
+    child: CustomPaint(
+      size: Size.square(widget.size),
+      painter: _EliteLoaderPainter(
+        _controller,
+        widget.color ?? EdnaTheme.orange,
       ),
     ),
   );
 }
 
 class _EliteLoaderPainter extends CustomPainter {
-  _EliteLoaderPainter(this.time, this.color, {required this.glows})
-    : super(repaint: time);
+  _EliteLoaderPainter(this.time, this.color) : super(repaint: time);
 
   final Animation<double> time;
   final Color color;
-  final bool glows;
 
   /// The triangles from left to right, pointing up and down in turns: their
   /// place in the outer ring of 18, or negative in the inner ring of 6.
@@ -128,18 +120,17 @@ class _EliteLoaderPainter extends CustomPainter {
         final light = color.withValues(
           alpha: color.a * _blink.transform((time.value + delay) % 1),
         );
-        if (glows) {
-          canvas.drawPath(
+        canvas
+          ..drawPath(
             triangle,
             glow..color = light.withValues(alpha: light.a * _glow),
-          );
-        }
-        canvas.drawPath(triangle, fill..color = light);
+          )
+          ..drawPath(triangle, fill..color = light);
       }
     }
   }
 
   @override
   bool shouldRepaint(final _EliteLoaderPainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.glows != glows;
+      oldDelegate.color != color;
 }

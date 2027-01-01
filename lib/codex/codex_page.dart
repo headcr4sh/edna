@@ -1,3 +1,4 @@
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/emergency/open_link.dart';
 import 'package:edna/codex/codex.dart';
 import 'package:edna/codex/codex_detail_page.dart';
@@ -24,12 +25,11 @@ class CodexPage extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final session = SessionStorage();
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: ListenableBuilder(
-        listenable: session,
-        builder: (final context, _) =>
+      body: SessionBuilder(
+        shows: (s) => [s.cmdr, s.place, s.systemMap, s.powerplay, s.codexLog],
+        builder: (final context, session) =>
             CodexView(now: nowOf(session), log: session.codexLog),
       ),
     );
@@ -38,7 +38,7 @@ class CodexPage extends StatelessWidget {
   /// The ship, the system and its main star, as far as they are known.
   static List<CodexNow> nowOf(final SessionStorage session) {
     final ship = session.cmdr?.ship?.type;
-    final system = session.fsdJump?.starsystem ?? session.location?.starsystem;
+    final system = session.place?.system;
     final map = session.systemMap?.journalOnly;
     final star = map != null && map.name == system
         ? map.bodies.where((final b) => b.isMainStar).firstOrNull?.subType

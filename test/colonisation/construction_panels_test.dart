@@ -184,12 +184,12 @@ void main() {
       final session = SessionStorage();
       final original = session.colonisation;
       addTearDown(() {
-        session.colonisation = original;
+        session.colonisationPart.state = original;
         EdnaAppSettings().shoppingSystem = 'current';
       });
       final sites = [_site(system: 'Sol'), _site(system: 'Vega', marketId: 8)];
       Future<void> show(Set<int> demolitions) async {
-        session.colonisation = ColonisationState(
+        session.colonisationPart.state = ColonisationState(
           depots: sites,
           demolitions: demolitions,
         );
@@ -440,18 +440,18 @@ void main() {
     final previousStation = session.station;
     final previousColonisation = session.colonisation;
     addTearDown(() {
-      session.carrier = previousCarrier;
-      session.fleetCarrier = previousInventory;
-      session.station = previousStation;
-      session.colonisation = previousColonisation;
+      session.carrierPart.carrier = previousCarrier;
+      session.carrierPart.snapshot = previousInventory;
+      session.stationPart.services = previousStation;
+      session.colonisationPart.state = previousColonisation;
     });
     const ownCarrier = CarrierState(id: 42, callsign: 'ABC-123');
-    session.carrier = ownCarrier;
-    session.fleetCarrier = const FleetCarrierSnapshot(
+    session.carrierPart.carrier = ownCarrier;
+    session.carrierPart.snapshot = const FleetCarrierSnapshot(
       carrier: ownCarrier,
       cargo: {'steel': 400},
     );
-    session.colonisation = ColonisationState(depots: [_site()]);
+    session.colonisationPart.state = ColonisationState(depots: [_site()]);
 
     void showMarket(final int id, final String name) {
       final tracker = StationServicesTracker()
@@ -465,14 +465,16 @@ void main() {
           },
         )
         ..apply({'event': 'Shipyard', 'StationName': name});
-      session.station = StationServices.tryFromJson(tracker.state.toJson())!;
+      session.stationPart.services = StationServices.tryFromJson(
+        tracker.state.toJson(),
+      )!;
     }
 
     showMarket(42, 'Own carrier');
     expect(session.constructionShoppingList(), isEmpty);
     showMarket(43, 'DEF-456');
     expect(session.constructionShoppingList().single.need, 3600);
-    session.colonisation = ColonisationState(
+    session.colonisationPart.state = ColonisationState(
       depots: [_site(), _site(marketId: 8)],
       demolitions: const {7},
     );
@@ -484,7 +486,7 @@ void main() {
           .remaining,
       4000,
     );
-    session.colonisation = ColonisationState(
+    session.colonisationPart.state = ColonisationState(
       depots: [_site()],
       demolitions: const {7},
     );

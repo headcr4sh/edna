@@ -163,9 +163,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final server = _settings.mode == EdnaAppMode.server;
     return Scaffold(
       appBar: HudAppBar(
-        child: AppBar(
-          title: Text(tr('Preferences').toUpperCase()),
-        ),
+        child: AppBar(title: Text(tr('Preferences').toUpperCase())),
       ),
       body: PreferenceConsole(
         // What there is to configure depends on the mode: a new console when
@@ -641,40 +639,6 @@ class _SettingsPageState extends State<SettingsPage> {
                     }),
                   ),
               ],
-            ),
-          ),
-          _SettingTile(
-            leading: const Icon(Icons.auto_awesome_outlined),
-            title: tr('HUD Effects'),
-            description: Text(
-              tr(
-                'Adds glow to the HUD and animates the backdrop and page transitions.',
-              ),
-            ),
-            trailing: HudToggle(
-              value: _settings.hudEffects,
-              onChanged: (final bool enabled) => setState(() {
-                _settings.hudEffects = enabled;
-              }),
-            ),
-          ),
-          _SettingTile(
-            leading: const Icon(Icons.blur_linear),
-            title: tr('Scan lines and running light'),
-            description: Text(
-              tr(
-                'Scan lines over the backdrop, light running along the rules '
-                'and the planets of the logo moving. Only with HUD Effects on.',
-              ),
-            ),
-            trailing: HudToggle(
-              key: const ValueKey('hud-ambient'),
-              value: _settings.hudEffects && _settings.hudAmbient,
-              onChanged: _settings.hudEffects
-                  ? (final bool enabled) => setState(() {
-                      _settings.hudAmbient = enabled;
-                    })
-                  : null,
             ),
           ),
         ],
@@ -2631,7 +2595,7 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget _rescueSection(final RescueNetwork network, final String title) {
     final group = network.service.name;
     final nickname = _settings.rescueSetting(group, 'nickname');
-    final cmdr = SessionStorage().commander?.name;
+    final cmdr = SessionStorage().commanderName;
     final derived = cmdr == null ? null : fuelRatsNickname(cmdr);
     final server = network.server(_settings.rescueSetting(group, 'server'));
     final host = Uri.parse(network.nicknamePage).host;

@@ -1,9 +1,9 @@
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/edcas/edcas.dart';
 import 'package:edna/emergency/open_link.dart' show openLink;
 import 'package:edna/l10n/dates.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/news/local_news.dart';
-import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_panel.dart';
 import 'package:edna/widgets/edna_heading.dart';
@@ -16,7 +16,6 @@ import 'package:material_ui/material_ui.dart';
 Future<void> showLocalNews(final BuildContext context) => showDialog<void>(
   context: context,
   builder: (final context) {
-    final session = SessionStorage();
     final size = MediaQuery.sizeOf(context);
     return Dialog(
       key: const ValueKey('local-news-dialog'),
@@ -42,9 +41,9 @@ Future<void> showLocalNews(final BuildContext context) => showDialog<void>(
               ],
             ),
             Flexible(
-              child: ListenableBuilder(
-                listenable: session,
-                builder: (final context, _) => LocalNewsView(
+              child: SessionBuilder(
+                shows: (s) => [s.localNews, s.edcasEnabled],
+                builder: (final context, session) => LocalNewsView(
                   state: session.localNews,
                   edcasTick: session.edcasEnabled ? fetchEdcasTick : null,
                 ),

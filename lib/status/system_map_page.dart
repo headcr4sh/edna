@@ -17,6 +17,7 @@ import 'package:edna/navigation.dart' show systemMapFocus;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/local_news_page.dart' show showLocalNews;
 import 'package:edna/status/session_storage.dart';
+import 'package:edna/system_map/activity_panels.dart';
 import 'package:edna/system_map/body_details.dart' show BodyRequest;
 import 'package:edna/status/survey_page.dart';
 import 'package:edna/system_map/system_body.dart';
@@ -358,8 +359,7 @@ class _SelectedSystemState extends State<_SelectedSystem> {
         bodyRequest: widget.bodyRequest,
         survey: session.survey,
         prediction: session.bodyPrediction,
-        catalogueOnly:
-            !session.hasActiveCommander || session.musicTrack == 'MainMenu',
+        catalogueOnly: !session.hasActiveCommander,
         status: PlayerJournal().status,
         onNews: session.localNews.current?.system == map.name
             ? () => showLocalNews(context)
@@ -429,6 +429,7 @@ class SystemMapView extends StatelessWidget {
             ? colonies.sitesFor(map.name, map.addressKey)
             : const [],
         exploration: exploration,
+        panels: ActivityPanels.of(EdnaAppSettings().pilotActivity),
         survey: matches
             ? survey
             : SystemSurvey(system: map.name, address: map.address),

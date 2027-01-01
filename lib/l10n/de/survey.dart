@@ -1,9 +1,5 @@
 /// The German texts of the exploration helper (survey page).
 const Map<String, String> deSurvey = {
-  'This page will be removed soon. The exploration tools have moved to the System Map. Select Exploration in the title bar to show them.':
-      'Diese Seite wird bald entfernt. Die Erkundungswerkzeuge findest du jetzt in der Systemkarte. Wähle in der Titelleiste die Aktivität „Erkundung“, um sie einzublenden.',
-  'Switch to Exploration activity and open system map':
-      'Zu Erkundung wechseln und Systemkarte öffnen',
   'Exploration options': 'Erkundungsoptionen',
   'Options for {category}': 'Optionen für {category}',
   'Back to exploration options': 'Zurück zu den Erkundungsoptionen',

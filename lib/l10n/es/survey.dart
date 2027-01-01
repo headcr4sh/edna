@@ -1,9 +1,5 @@
 /// The Spanish texts of the exploration helper (survey page).
 const Map<String, String> esSurvey = {
-  'This page will be removed soon. The exploration tools have moved to the System Map. Select Exploration in the title bar to show them.':
-      'Esta página desaparecerá pronto. Las herramientas de exploración se han trasladado al mapa del sistema. Selecciona la actividad Exploración en la barra de título para verlas.',
-  'Switch to Exploration activity and open system map':
-      'Cambiar a la actividad Exploración y abrir el mapa del sistema',
   'Exploration options': 'Opciones de exploración',
   'Options for {category}': 'Opciones de {category}',
   'Back to exploration options': 'Volver a las opciones de exploración',

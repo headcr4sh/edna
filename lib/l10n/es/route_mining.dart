@@ -1,4 +1,4 @@
-/// The Spanish texts of the route and mining pages and of community goals.
+/// The Spanish texts of the route, of mining and of community goals.
 const Map<String, String> esRouteMining = {
   // Route
   'Route': 'Ruta',

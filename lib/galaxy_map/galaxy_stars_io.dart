@@ -1,5 +1,6 @@
 import 'dart:isolate' show Isolate;
 
+import 'package:edna/data/edna_database_native.dart' show EdnaDatabaseNative;
 import 'package:edna/exploration/survey_tracker.dart' show SurveyTracker;
 import 'package:edna/galaxy_map/catalogue_search.dart';
 import 'package:edna/galaxy_map/galaxy_cells.dart' show searchGalaxyCells;
@@ -12,7 +13,7 @@ import 'package:edna/network/protocol.dart' show Protocol;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/system_map/system_body.dart' show SystemScanContents;
 import 'package:flutter/foundation.dart' show Listenable;
-import 'package:sqlite3/sqlite3.dart' show Database, OpenMode, sqlite3;
+import 'package:sqlite3/sqlite3.dart' show Database;
 
 Future<List<int>>? _landmarks;
 
@@ -36,6 +37,15 @@ Future<Object?> readSystemScans(String name, int address) async {
   final tracker = SurveyTracker(predictSpecies: false);
   final map = tracker.restore(name, address, rows);
   return {'map': map.toJson(), 'survey': tracker.survey.toJson()};
+}
+
+/// The sessions of the server's active commander.
+Future<Object?> readSessionHistory(Map<String, Object?> params) async {
+  final session = SessionStorage();
+  final fid = session.cmdr?.fid;
+  if (fid == null) return null;
+  final answer = await VisitedSystems.instance.sessionHistory(fid, params);
+  return session.cmdr?.fid == fid ? answer : null;
 }
 
 // Only the app's local bundle can supply systems. A client cannot send
@@ -65,11 +75,11 @@ Future<Object?> readGalaxyStars(final Map<String, Object?> params) async {
     return cells ? const {'rows': []} : const [];
   }
   final path = await VisitedSystems.instance.openPath();
-  final rows = await Isolate.run(() {
-    final db = sqlite3.open(path, mode: OpenMode.readOnly);
-    try {
-      db.execute('PRAGMA busy_timeout = 3000');
-      return [
+  final rows = await Isolate.run(
+    () => EdnaDatabaseNative.read(
+      path,
+      busyTimeout: const Duration(seconds: 3),
+      (db) => [
         for (final row in _systems(db, params, landmarks))
           if (row.first case final int address)
             [
@@ -79,11 +89,9 @@ Future<Object?> readGalaxyStars(final Map<String, Object?> params) async {
             ]
           else
             row,
-      ];
-    } finally {
-      db.close();
-    }
-  });
+      ],
+    ),
+  );
   return cells ? {'rows': rows} : rows;
 }
 
@@ -122,7 +130,7 @@ List<List<Object?>> _systems(
         'SELECT s.address, s.name, s.x, s.y, s.z, s.star_class, v.at '
         'FROM visit v LEFT JOIN system s ON s.address = v.system_address '
         'AND s.cell IS NOT NULL '
-        'WHERE v.commander_id = (SELECT id FROM commander WHERE fid = ?) '
+        'WHERE v.commander_id = ? '
         'AND v.at BETWEEN ? AND ? ORDER BY v.at, v.system_address',
         [fid, from, to],
       ).rows;
@@ -226,7 +234,7 @@ Future<Object?> colonyPlan(int address, Map<String, Object?> params) async {
       params['blueprint'] == 'reset') {
     final state = await db.colonisation(fid);
     if (state != null && session.cmdr?.fid == fid) {
-      session.publishColonisation(state);
+      session.colonisationPart.show(state);
     }
   }
   if (session.cmdr?.fid != fid) throw StateError('Active commander changed');
@@ -241,7 +249,7 @@ Future<bool> editFacility(int market, Map<String, Object?> fields) async {
   if (changed && fid != null && fields['primary'] == true) {
     final state = await db.colonisation(fid);
     if (state != null && session.cmdr?.fid == fid) {
-      session.publishColonisation(state);
+      session.colonisationPart.show(state);
     }
   }
   return changed;

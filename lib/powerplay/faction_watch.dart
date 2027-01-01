@@ -1,6 +1,4 @@
-import 'dart:io' show File;
-
-import 'package:edna/data/kept_json_file.dart';
+import 'package:edna/player_state/state_table.dart';
 import 'package:edna/powerplay/powerplay_tracker.dart';
 
 /// What changed about one faction of a system since the player was last
@@ -31,106 +29,114 @@ typedef _Visit = ({DateTime at, Map<String, List<String>> states});
 
 /// Remembers the states of the factions of every system the player visits,
 /// and tells what changed when they come back: a war broke out, a boom
-/// ended. The journal only reaches back a session or two, so the visits can
-/// be kept in a file (see [load]); events older than the kept visit of their
-/// system change nothing, which makes reading the journal again harmless.
+/// ended. Events older than the last visit of their system change nothing,
+/// which makes reading the journal again harmless.
 class FactionWatch {
-  FactionWatch({final File? file})
-    : _kept = file == null ? null : KeptJsonFile(file);
+  static const tables = [
+    StateTable(
+      'commander_faction_visit',
+      {'at': 'at TEXT'},
+      at: 'visits',
+      index: 'system_address',
+      keyed: true,
+      children: [
+        StateTable(
+          'commander_faction_state',
+          {'#': 'faction TEXT', '': 'states TEXT_LIST'},
+          at: 'states',
+          index: 'position',
+        ),
+      ],
+    ),
+  ];
 
-  final KeptJsonFile? _kept;
+  static const events = {'FSDJump', 'Location', 'CarrierJump'};
 
   /// How many systems are remembered, the latest visits.
   static const keep = 1000;
 
-  final Map<String, _Visit> _visits = {};
+  /// How many [takeChanges] tells.
+  static const _maxChanges = 100;
 
-  /// Events which came while [load] was reading.
-  List<Map<String, dynamic>>? _held;
+  /// By the address of the system.
+  final Map<int, _Visit> _visits = {};
+  List<FactionChange> _changes = [];
 
-  void clear() => _visits.clear();
+  void clear() {
+    _visits.clear();
+    _changes = [];
+  }
+
+  /// What changed since this was asked last, the latest visits.
+  List<FactionChange> takeChanges() {
+    final changes = _changes;
+    _changes = [];
+    return changes;
+  }
+
+  Map<String, Object?> toJson() => {
+    'visits': {
+      for (final MapEntry(:key, value: v) in _visits.entries)
+        '$key': {'at': v.at.toIso8601String(), 'states': v.states},
+    },
+  };
+
+  void restore(final Object? json) {
+    clear();
+    merge(json);
+  }
+
+  /// Adds the visits of [json], see [toJson], unless there are later ones.
+  void merge(final Object? json) {
+    final visits = json is Map ? json['visits'] : null;
+    if (visits is! Map) return;
+    for (final MapEntry(:key, value: v) in visits.entries) {
+      final address = int.tryParse('$key');
+      final at = v is Map ? DateTime.tryParse('${v['at']}') : null;
+      final states = v is Map ? v['states'] : null;
+      if (address == null || at == null || states is! Map) continue;
+      if (_visits[address] case final known? when known.at.isAfter(at)) {
+        continue;
+      }
+      _visits[address] = (
+        at: at,
+        states: {
+          for (final s in states.entries)
+            if (s.value case final List<Object?> names)
+              '${s.key}': [...names.whereType<String>()],
+        },
+      );
+    }
+  }
 
   /// The states of a faction: its active states, or else its main state.
   static List<String> _statesOf(final SystemFaction f) =>
       (f.active.isNotEmpty ? f.active : [?f.state]).toSet().toList()..sort();
 
-  /// Reads the kept visits; returns the changes of the events [apply] held
-  /// back meanwhile.
-  Future<List<FactionChange>> load() async {
-    final kept = _kept;
-    if (kept == null) return const [];
-    final held = _held = [];
-    try {
-      final json = await kept.read();
-      if (json is Map) {
-        for (final e in json.entries) {
-          final v = e.value;
-          final at = v is Map ? DateTime.tryParse('${v['at']}') : null;
-          final states = v is Map ? v['states'] : null;
-          if (at == null || states is! Map) continue;
-          // A visit of this run is newer than the file.
-          final now = _visits['${e.key}'];
-          if (now != null && now.at.isAfter(at)) continue;
-          _visits['${e.key}'] = (
-            at: at,
-            states: {
-              for (final s in states.entries)
-                if (s.value is List)
-                  '${s.key}': [
-                    for (final x in s.value as List)
-                      if (x is String) x,
-                  ],
-            },
-          );
-        }
-      }
-    } finally {
-      _held = null;
-    }
-    return [for (final json in held) ...apply(json)];
-  }
-
-  void _save() => _kept?.write({
-    for (final e in _visits.entries)
-      e.key: {
-        'at': e.value.at.toUtc().toIso8601String(),
-        'states': e.value.states,
-      },
-  });
-
-  /// Waits for the visits to be written, for tests.
-  Future<void> get saved => _kept?.written ?? Future.value();
-
   /// Takes the journal event [json] into account: a jump, a location or a
-  /// carrier jump; returns what changed since the last visit of its system.
-  List<FactionChange> apply(final Map<String, dynamic> json) {
-    if (_held case final held?) {
-      held.add(json);
-      return const [];
-    }
-    final event = json['event'];
-    if (event != 'FSDJump' && event != 'Location' && event != 'CarrierJump') {
-      return const [];
-    }
+  /// carrier jump; returns whether something changed since the last visit of
+  /// its system, see [takeChanges].
+  bool apply(final Map<String, dynamic> json) {
+    if (!events.contains(json['event'])) return false;
     final at = DateTime.tryParse('${json['timestamp']}')?.toUtc();
-    if (at == null) return const [];
+    final address = json['SystemAddress'];
+    if (at == null || address is! int) return false;
     final politics = PowerplayTracker.politicsOf(json, at);
     // Nobody lives there: nothing to watch.
-    if (politics == null || politics.factions.isEmpty) return const [];
-    final last = _visits[politics.system];
-    if (last != null && !at.isAfter(last.at)) return const [];
+    if (politics == null || politics.factions.isEmpty) return false;
+    final last = _visits[address];
+    if (last != null && !at.isAfter(last.at)) return false;
     final now = {for (final f in politics.factions) f.name: _statesOf(f)};
-    _visits.remove(politics.system);
-    _visits[politics.system] = (at: at, states: now);
+    _visits[address] = (at: at, states: now);
     if (_visits.length > keep) {
-      final oldest = _visits.entries.reduce(
-        (a, b) => a.value.at.isBefore(b.value.at) ? a : b,
+      _visits.remove(
+        _visits.entries
+            .reduce((a, b) => a.value.at.isBefore(b.value.at) ? a : b)
+            .key,
       );
-      _visits.remove(oldest.key);
     }
-    _save();
-    if (last == null) return const [];
-    return [
+    if (last == null) return false;
+    final changes = [
       for (final e in now.entries)
         // A faction new to the system has no states to compare.
         if (last.states[e.key] case final before?)
@@ -151,5 +157,11 @@ class FactionWatch {
               when change.started.isNotEmpty || change.ended.isNotEmpty)
             change,
     ];
+    if (changes.isEmpty) return false;
+    _changes.addAll(changes);
+    if (_changes.length > _maxChanges) {
+      _changes.removeRange(0, _changes.length - _maxChanges);
+    }
+    return true;
   }
 }

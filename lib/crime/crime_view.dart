@@ -5,6 +5,7 @@ import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/counted_since.dart';
 import 'package:edna/widgets/edna_panel.dart';
 import 'package:edna/galaxy_map/service_search.dart' show ServiceKind;
 import 'package:edna/galaxy_map/service_search_sheet.dart';
@@ -27,12 +28,10 @@ class CrimeView extends StatelessWidget {
         title: tr('Vouchers & Legal'),
         children: [
           Text(
-            tr(
-              'No vouchers, fines or bounties. Vouchers from sessions before '
-              'the newest journal are not known.',
-            ),
+            tr('No vouchers, fines or bounties.'),
             style: TextStyle(color: EdnaTheme.label),
           ),
+          ?countedSince(s.since),
         ],
       );
     }
@@ -95,6 +94,7 @@ class CrimeView extends StatelessWidget {
             title: tr('Crimes'),
             children: [for (final c in s.crimes.reversed) _CrimeLine(crime: c)],
           ),
+        ?countedSince(s.since),
       ],
     );
   }

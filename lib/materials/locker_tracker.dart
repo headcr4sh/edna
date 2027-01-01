@@ -1,3 +1,5 @@
+import 'package:edna/player_state/state_table.dart';
+
 /// The kinds of items of the ship locker and the backpack.
 enum LockerCategory {
   items,
@@ -110,6 +112,50 @@ class LockerState {
 /// `TradeMicroResources`, `BuyMicroResources` and `SellMicroResources` change
 /// it in between.
 class LockerTracker {
+  static const tables = [
+    StateTable('commander_locker', _columns, at: 'locker', index: 'position'),
+    StateTable(
+      'commander_backpack',
+      _columns,
+      at: 'backpack',
+      index: 'position',
+    ),
+  ];
+  static const _columns = {
+    'c': 'category INTEGER',
+    'n': 'name TEXT',
+    'k': 'count INTEGER',
+    'l': 'localised TEXT',
+  };
+
+  static const events = {
+    'ShipLocker',
+    'Backpack',
+    'BackpackChange',
+    'CollectItems',
+    'DropItems',
+    'UseConsumable',
+    'TransferMicroResources',
+    'TradeMicroResources',
+    'BuyMicroResources',
+    'SellMicroResources',
+  };
+
+  /// Goes on from the JSON of a [state].
+  void restore(final Object? json) {
+    clear();
+    final state = LockerState.tryFromJson(json);
+    if (state == null) return;
+    for (final (store, stacks) in [
+      (_locker, state.shipLocker),
+      (_backpack, state.backpack),
+    ]) {
+      for (final s in stacks) {
+        store['${s.category.index}:${s.name}'] = s;
+      }
+    }
+  }
+
   final Map<String, LockerStack> _locker = {};
   final Map<String, LockerStack> _backpack = {};
 
@@ -161,7 +207,12 @@ class LockerTracker {
   }
 
   void _replace(final Map<String, LockerStack> store, final Object? content) {
-    if (content is! Map) return;
+    // Without its lists the event only points to a file, which is long
+    // another one when an old journal is read.
+    if (content is! Map ||
+        !LockerCategory.values.any((c) => content[c.fileKey] is List)) {
+      return;
+    }
     store.clear();
     for (final cat in LockerCategory.values) {
       final list = content[cat.fileKey];

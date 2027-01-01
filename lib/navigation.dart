@@ -30,7 +30,7 @@ import 'package:material_ui/material_ui.dart';
 /// commander: players know who they are.
 String appBarText(final String page, {String? selectedSystem}) {
   final session = SessionStorage();
-  final system = session.fsdJump?.starsystem ?? session.location?.starsystem;
+  final system = session.place?.system;
   final parts = switch (page) {
     'carrier' ||
     'carrier_cargo' ||
@@ -53,7 +53,6 @@ String appBarText(final String page, {String? selectedSystem}) {
     'emergency' ||
     'cargo' ||
     'materials' ||
-    'bounty_hunting' ||
     'missions' => [?system],
     'fleet' => [
       if (session.fleet.ships.isNotEmpty)
@@ -71,11 +70,6 @@ String appBarText(final String page, {String? selectedSystem}) {
       if (!session.navRoute.isEmpty && !session.navRoute.arrived)
         tr('{n} jumps', {'n': '${session.navRoute.jumpsLeft}'}),
     ],
-    'mining' => [
-      if (session.mining.totalRefined > 0) '${session.mining.totalRefined} t',
-      ?system,
-    ],
-    'survey' => [?pageTitle(page)],
     'powerplay' => [
       ?session.powerplay.system?.system,
       if (session.powerplay.sessionMerits != 0)
@@ -99,17 +93,14 @@ String? pageTitle(final String page) => switch (page) {
   'on_foot' => tr('On Foot'),
   'system_map' => tr('System Map'),
   'galaxy_map' => tr('Galaxy Map'),
-  'bounty_hunting' => tr('Bounty Hunting'),
   'cargo' => tr('Cargo'),
   'materials' => tr('Materials'),
   'locker' => tr('Locker'),
   'missions' => tr('Missions'),
   'route' => tr('Route'),
-  'mining' => tr('Mining'),
   'powerplay' => tr('Powerplay'),
   'codex' => tr('Codex'),
   'emergency' => tr('Emergency'),
-  'survey' => tr('Exploration'),
   'gallery' => tr('Gallery'),
   'bookmarks' => tr('Bookmarks'),
   'carrier' => tr('Fleet Carrier'),

@@ -6,9 +6,9 @@ Beacons: which kinds of RES are in each system, at which bodies, how far
 those are from the arrival star, and notes on stations, repair and rearm.
 The author enters it by hand; it says so, and that it is not complete.
 
-On the mining page E.D.N.A. shows the RES systems nearest to the player,
-with the kinds they choose, and the system they are in first if it is
-listed.
+On the system map, while the activity is mining, E.D.N.A. shows the RES
+systems nearest to the player, with the kinds they choose, and the system they
+are in first if it is listed.
 
 What the player's own journal tells goes first. The RES signals of a system
 (`FSSSignalDiscovered`, `$MULTIPLAYER_SCENARIO14/77/78/79_TITLE;` - regular,
@@ -63,7 +63,7 @@ Should the file change after all, download it again
 ## The rules E.D.N.A. keeps
 
 - The file is bundled as it was published, not edited; systems with a
-  Compromised Nav Beacon only are not shown on the mining page.
+  Compromised Nav Beacon only are not shown in the list.
 - The panel names CMDR VicTic and the calculator, says the list is entered
   by hand and not complete, gives the date of the file (`edtoolsResDate`)
   and links to the calculator. Bodies and notes are shown as entered, not

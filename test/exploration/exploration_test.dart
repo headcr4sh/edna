@@ -92,6 +92,18 @@ void main() {
     expect(t.state.isEmpty, isTrue);
   });
 
+  test('counts since the first journal until everything is sold', () {
+    final first = DateTime.utc(2026, 12, 1);
+    final t = ExplorationTracker()..apply(scan(3, 'Icy body'));
+    expect(t.stateSince(first).since, first);
+    expect(
+      ExplorationState.tryFromJson(t.stateSince(first).toJson()).since,
+      first,
+    );
+    t.apply(ev('SellExplorationData'));
+    expect(t.stateSince(first).since, isNull);
+  });
+
   test('organic samples go log, sample, analyse', () {
     final t = ExplorationTracker();
     t.apply(

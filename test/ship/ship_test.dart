@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show gzip;
 
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/network/protocol.dart';
@@ -181,6 +182,39 @@ void main() {
       expect(tracker.ship!.modules, isEmpty);
     });
 
+    test('a ship is as it was left until the game tells more', () {
+      final swap = {'StoreOldShip': 'cobramkv', 'StoreShipID': 7};
+      tracker
+        ..apply(ev('HullDamage', {'Health': 0.4, 'PlayerPilot': true}))
+        ..apply(
+          ev('ShipyardSwap', {'ShipType': 'python', 'ShipID': 9, ...swap}),
+        );
+      expect(tracker.fitted, {7}, reason: 'nothing told about the Python');
+      expect(tracker.loadoutOf(9), isNull);
+      final left = tracker.loadoutOf(7)!;
+      expect(left.ship.modules, hasLength(4));
+      expect(left.ship.hullHealth, 0.4);
+      expect(left.at, DateTime.utc(2026, 12, 8, 12));
+
+      final after = ShipTracker()..restore(jsonDecode(jsonEncode(tracker)));
+      expect(after.toJson(), tracker.toJson());
+      expect(after.ship!.ship, 'python');
+      after.apply(ev('ShipyardSwap', {'ShipType': 'CobraMkV', 'ShipID': 7}));
+      expect(after.ship!.name, 'Nimbus');
+      expect(after.ship!.modules, hasLength(4));
+
+      tracker.apply(ev('ShipyardSell', {'SellShipID': 7}));
+      expect(tracker.fitted, isEmpty);
+    });
+
+    test('on foot the ship stays the one left behind', () {
+      tracker.apply(
+        ev('LoadGame', {'Ship': 'TacticalSuit_Class3', 'ShipID': 4293000003}),
+      );
+      expect(tracker.ship!.shipId, 7);
+      expect(tracker.ship!.modules, hasLength(4));
+    });
+
     test('three repair limpets restore an engineered Caspian in stages', () {
       tracker.apply({
         ...loadout,
@@ -323,6 +357,76 @@ void main() {
       expect(tracker.ship!.modules.last.health, 1);
     });
 
+    test('engineering changes the module at once, and the build', () {
+      final t = ShipTracker()..apply(loadout);
+      final before = t.ship!.modules.firstWhere(
+        (m) => m.slot == 'FrameShiftDrive',
+      );
+      Map<String, dynamic> craft(
+        final String blueprint, {
+        final String? effect,
+      }) => ev('EngineerCraft', {
+        'Slot': 'FrameShiftDrive',
+        'Module': before.item,
+        'Engineer': 'Felicity Farseer',
+        'BlueprintName': blueprint,
+        'Level': 2,
+        'Quality': 0.5,
+        'ApplyExperimentalEffect': ?effect,
+        'Modifiers': [
+          {
+            'Label': 'FSDOptimalMass',
+            'Value': 1410.0,
+            'OriginalValue': 1175.0,
+            'LessIsGood': 0,
+          },
+          {'Label': 'DamageType', 'ValueStr': 'x'},
+        ],
+      });
+      ShipModule fsd(final ShipLoadout ship) => ship.frameShiftDrive!;
+      Map<String, dynamic> built() {
+        final json =
+            jsonDecode(
+                  utf8.decode(
+                    gzip.decode(
+                      base64Url.decode(
+                        t.ship!.buildCode!.replaceAll('%3D', '='),
+                      ),
+                    ),
+                  ),
+                )
+                as Map<String, dynamic>;
+        return ((json['Modules'] as List).cast<Map<String, dynamic>>())
+                .firstWhere(
+                  (m) => m['Slot'] == 'FrameShiftDrive',
+                )['Engineering']
+            as Map<String, dynamic>;
+      }
+
+      expect(
+        t.apply(craft('FSD_LongRange', effect: 'special_fsd_heavy')),
+        isTrue,
+      );
+      expect(fsd(t.ship!).grade, 2);
+      expect(fsd(t.ship!).health, before.health);
+      expect(fsd(t.ship!).experimental, 'special_fsd_heavy');
+      expect(built(), containsPair('ExperimentalEffect', 'special_fsd_heavy'));
+      expect(built(), containsPair('Quality', 0.5));
+      // The next roll keeps the effect, and all survives a restart.
+      t.apply(craft('FSD_LongRange'));
+      final again = ShipTracker()..restore(t.toJson());
+      expect(fsd(again.ship!).toJson(), fsd(t.ship!).toJson());
+      expect(fsd(again.ship!).experimental, 'special_fsd_heavy');
+      expect(fsd(again.ship!).modifiers.first.original, 1175);
+      expect(fsd(again.ship!).modifiers.last.text, 'x');
+      // Another blueprint takes it away.
+      t.apply(craft('FSD_FastBoot'));
+      expect(fsd(t.ship!).experimental, isNull);
+      expect(built().containsKey('ExperimentalEffect'), isFalse);
+      // A module which is not fitted changes nothing.
+      expect(t.apply({...craft('FSD_LongRange'), 'Slot': 'Nowhere'}), isFalse);
+    });
+
     test('ModulesInfo adds power draw', () {
       expect(
         tracker.apply(
@@ -428,9 +532,9 @@ void main() {
       )!.modules.first.blueprint,
       'FSD_LongRange',
     );
-    final storage = SessionStorage()..shipTracker.clear();
+    final storage = SessionStorage()..player.ship.clear();
     final section = StateSections.instance.produceAll();
-    storage.shipTracker.apply(loadout);
+    storage.player.ship.apply(loadout);
     storage.ship = null;
     StateSections.instance.applyAll({'ship': ship.toJson()});
     final decoded = GameStateMessage.tryDecode(

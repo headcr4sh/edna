@@ -165,6 +165,46 @@ void main() {
     expect(broken.bookmarks, isEmpty);
   });
 
+  test('changes asked for at once all count, also after one failed', () async {
+    final file = File('${dir.path}/bookmarks.json');
+    final store = BookmarkStore(file);
+    await store.add(surface);
+    // Nothing can be written aside.
+    final blocked = Directory('${file.path}.tmp')..createSync();
+    await expectLater(store.remove('1'), throwsA(isA<FileSystemException>()));
+    blocked.deleteSync();
+    await Future.wait([
+      for (final id in ['2', '3'])
+        store.add(Bookmark(id: id, systemAddress: id)),
+      store.update('1', (old) => old.copyWith(comment: 'Moved')),
+      store.remove('2'),
+    ]);
+    expect(await store.update('nope', (old) => old), isFalse);
+    final again = BookmarkStore(file);
+    await again.load();
+    expect(again.bookmarks.map((b) => (b.id, b.comment)), [
+      ('1', 'Moved'),
+      ('3', null),
+    ]);
+  });
+
+  test('only the store knows the file, and only the session part the store', () {
+    List<String> naming(final String text) => [
+      for (final f in Directory('lib').listSync(recursive: true))
+        if (f is File &&
+            f.path.endsWith('.dart') &&
+            f.readAsStringSync().contains(text))
+          f.uri.pathSegments.last,
+    ];
+    expect(naming("'bookmarks.json'"), ['bookmarks.dart']);
+    expect(naming('BookmarkStore('), ['bookmarks.dart']);
+    // main.dart tells it where the names of the systems are.
+    expect(
+      naming('BookmarkStore.instance'),
+      unorderedEquals(['main.dart', 'bookmarks_part.dart']),
+    );
+  });
+
   test('bookmarks keep the full address and discard old records', () {
     const json = {
       'id': '1',
@@ -201,10 +241,9 @@ void main() {
           {'id': '3', 'name': 'Somewhere', 'systemAddress': '7'},
         ]),
       );
-    final store = BookmarkStore(file);
-    await store.load(
-      systemName: (a) async => a == '6' ? 'Shinrarta Dezhra' : null,
-    );
+    final store = BookmarkStore(file)
+      ..systemName = (a) async => a == '6' ? 'Shinrarta Dezhra' : null;
+    await store.load();
     expect(store.bookmarks.map((b) => (b.system, b.comment)), [
       ('Maia', null),
       ('Shinrarta Dezhra', null),
@@ -219,8 +258,8 @@ void main() {
     'the server adds and removes on request; the section round trips',
     () async {
       final storage = SessionStorage()
-        ..bookmarkStore = BookmarkStore(File('${dir.path}/b.json'));
-      await storage.handleBookmark(
+        ..bookmarksPart.store = BookmarkStore(File('${dir.path}/b.json'));
+      await storage.bookmarksPart.handle(
         const BookmarkRequestMessage(BookmarkOp.add, {
           'systemName': 'Colonia',
           'systemAddress': '3',
@@ -230,7 +269,7 @@ void main() {
           'category': 4,
         }),
       );
-      await storage.handleBookmark(
+      await storage.bookmarksPart.handle(
         const BookmarkRequestMessage(BookmarkOp.add, {
           'systemName': 'Nowhere',
           'systemAddress': 'x',
@@ -246,14 +285,14 @@ void main() {
         (storage.bookmarks.single.comment, storage.bookmarks.single.category),
         ('Home', 4),
       );
-      await storage.handleBookmark(
+      await storage.bookmarksPart.handle(
         BookmarkRequestMessage(BookmarkOp.update, {
           'id': id,
           'customName': '   ',
         }),
       );
       expect(storage.bookmarks.single.customName, 'My base');
-      await storage.handleBookmark(
+      await storage.bookmarksPart.handle(
         BookmarkRequestMessage(BookmarkOp.update, {
           'id': id,
           'customName': 'Main base',
@@ -267,7 +306,7 @@ void main() {
         (storage.bookmarks.single.comment, storage.bookmarks.single.category),
         (null, 7),
       );
-      await storage.handleBookmark(
+      await storage.bookmarksPart.handle(
         const BookmarkRequestMessage(BookmarkOp.categories, {
           'names': ['Stations', ''],
         }),
@@ -296,13 +335,12 @@ void main() {
         journal: const {},
         sections: StateSections.instance.produceAll(),
       );
-      storage.bookmarks = const [];
+      storage.bookmarksPart.bookmarks = const [];
       StateSections.instance.applyAll(
         GameStateMessage.tryDecode(message.encode())!.sections,
       );
-      // Nothing was in the section after the reset above: it has to be asked again.
-      expect(storage.bookmarks, isEmpty);
-      await storage.handleBookmark(
+      expect(storage.bookmarks.single.id, id);
+      await storage.bookmarksPart.handle(
         BookmarkRequestMessage(BookmarkOp.remove, {'id': id}),
       );
       expect(storage.bookmarks, isEmpty);
@@ -321,9 +359,9 @@ void main() {
 
   test('the server bookmarks what pages show, one per thing', () async {
     final storage = SessionStorage()
-      ..bookmarkStore = BookmarkStore(File('${dir.path}/kinds.json'));
+      ..bookmarksPart.store = BookmarkStore(File('${dir.path}/kinds.json'));
     Future<void> add(final Map<String, Object?> p) =>
-        storage.handleBookmark(BookmarkRequestMessage(BookmarkOp.add, p));
+        storage.bookmarksPart.handle(BookmarkRequestMessage(BookmarkOp.add, p));
     const system = {'systemAddress': '10', 'systemName': 'Sol'};
     await add({...system, 'kind': 'body', 'body': 'Earth', 'bodyId': 3});
     await add({...system, 'kind': 'ring', 'body': 'Saturn A Ring'});
@@ -421,7 +459,7 @@ void main() {
   testWidgets('renamed site toggles by market ID as a finished station', (
     tester,
   ) async {
-    final session = SessionStorage()..bookmarkStore = BookmarkStore(null);
+    final session = SessionStorage()..bookmarksPart.store = BookmarkStore(null);
     const target = (
       kind: BookmarkKind.station,
       label: 'New Port',
@@ -436,7 +474,7 @@ void main() {
         home: Scaffold(body: BookmarkButton(targets: [target])),
       ),
     );
-    await session.handleBookmark(
+    await session.bookmarksPart.handle(
       BookmarkRequestMessage(BookmarkOp.add, {
         'kind': 'constructionSite',
         'systemAddress': '10',

@@ -2,17 +2,12 @@ import 'package:edna/host_environment.dart' show HostEnvironment;
 import 'dart:convert' show jsonDecode, jsonEncode;
 import 'dart:io' show Directory, File, Platform;
 
+import 'package:edna/data/edna_database.dart' show EdnaDatabase;
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' show isAbsolute, join;
-import 'package:sqflite/sqflite.dart' as mobile show databaseFactory;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
-    show
-        ConflictAlgorithm,
-        Database,
-        OpenDatabaseOptions,
-        databaseFactoryFfi,
-        sqfliteFfiInit;
+    show ConflictAlgorithm, Database, OpenDatabaseOptions;
 
 /// Whether an HTTP [status] refuses the request itself, so that asking again
 /// would bring the same: a 4xx, but for 408 (timeout) and 429 (too many
@@ -57,8 +52,6 @@ String? mobileDataDirectory;
 /// The cache directory of the app on Android and iOS, which the system may
 /// empty; set at startup, see `main`.
 String? mobileCacheDirectory;
-
-bool get _isMobile => Platform.isAndroid || Platform.isIOS;
 
 /// Where a file E.D.N.A. keeps for itself is looked for.
 ///
@@ -401,15 +394,9 @@ class ResponseCache {
 
   Future<Database?> _open() async {
     try {
-      // shortcut: SQLite through FFI, the way E.D.N.A. reaches it on every
-      // desktop; the sqflite plugin of the mobile builds is not used here,
-      // mobile instances are clients which never talk to these APIs.
-      // Phones and tablets use the sqflite plugin, which ships SQLite itself.
-      if (!_isMobile) sqfliteFfiInit();
-      final factory = _isMobile ? mobile.databaseFactory : databaseFactoryFfi;
-      final db = await factory.openDatabase(
-        await _path(),
-        options: OpenDatabaseOptions(
+      final db = await EdnaDatabase.open(
+        file(),
+        OpenDatabaseOptions(
           version: 2,
           onCreate: (final db, final _) => db.execute(_create),
           // Version 1 kept the answers of `FrontierCache` under a column of its
@@ -434,10 +421,4 @@ class ResponseCache {
       'CREATE TABLE $table ('
       'cache_key TEXT PRIMARY KEY, body TEXT NOT NULL, '
       'fetched_at INTEGER NOT NULL)';
-
-  Future<String> _path() async {
-    final target = file();
-    await target.parent.create(recursive: true);
-    return target.path;
-  }
 }

@@ -1,9 +1,4 @@
-import 'dart:convert' show LineSplitter, jsonDecode;
-import 'dart:io' show Directory, File;
-
-import 'package:edna/data/kept_json_file.dart';
-import 'package:edna/player_journal/journal_log_file.dart';
-import 'package:flutter/foundation.dart' show compute;
+import 'package:edna/player_state/state_table.dart';
 
 /// An entry of the in-game codex the commander logged, see [CodexLog].
 final class CodexFind {
@@ -184,20 +179,109 @@ final class _Logged {
   }
 }
 
-/// A sale of organic data: when, the value and the bonus.
+/// What the player got for an organism, the last time they sold one.
 typedef _Sale = ({DateTime at, int value, int bonus});
 
-/// The codex log of every commander who played on this machine.
-final class _Commander {
-  final Map<int, _Logged> logged = {};
+/// The codex log of a commander, from `CodexEntry` and `SellOrganicData`
+/// events. Applying an event twice changes nothing.
+class CodexTracker {
+  static const tables = [
+    StateTable(
+      'commander_codex',
+      {
+        'symbol': 'symbol TEXT',
+        'name': 'name TEXT',
+        'system': 'system TEXT',
+        'first': 'first_at TEXT',
+        'last': 'last_at TEXT',
+        'regions': 'regions TEXT_LIST',
+        'address': 'system_address TEXT',
+        'bodyId': 'body_id INTEGER',
+        'lat': 'latitude REAL',
+        'lon': 'longitude REAL',
+      },
+      at: 'logged',
+      index: 'entry_id',
+      keyed: true,
+    ),
+    StateTable(
+      'commander_codex_sale',
+      {
+        '#': 'variant TEXT',
+        'at': 'at TEXT',
+        'value': 'value INTEGER',
+        'bonus': 'bonus INTEGER',
+      },
+      at: 'sold',
+      index: 'position',
+    ),
+  ];
 
-  /// By the variant symbol, lower case.
-  final Map<String, _Sale> sold = {};
+  static const events = {'CodexEntry', 'SellOrganicData'};
+
+  /// By codex entry id.
+  final Map<int, _Logged> _logged = {};
+
+  /// By the symbol of the variant, in lower case.
+  final Map<String, _Sale> _sold = {};
+
+  /// See [takeFinds].
+  final List<(String, List<Object?>)> _finds = [];
+
+  void clear() {
+    _logged.clear();
+    _sold.clear();
+    _finds.clear();
+  }
+
+  /// The statements for the `CodexFindStore` since the last call, whose first
+  /// value - the commander - is left out. Running one twice changes nothing.
+  List<(String, List<Object?>)> takeFinds() {
+    final finds = List.of(_finds);
+    _finds.clear();
+    return finds;
+  }
+
+  void _find(final int id, final DateTime at, final Map<String, dynamic> json) {
+    final address = json['SystemAddress'];
+    if (address is! int) return;
+    final region = json['Region'];
+    final body = json['BodyID'];
+    final voucher = json['VoucherAmount'];
+    _finds.add((
+      'INSERT INTO codex_find (commander_id, entry_id, system_address, '
+          'body_id, first_at, last_at, region, latitude, longitude, is_new, '
+          'voucher) VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6, ?7, ?8, ?9, ?10) '
+          'ON CONFLICT (commander_id, entry_id, system_address, '
+          'ifnull(body_id, -1)) DO UPDATE SET '
+          // The position is the one of the first time.
+          'latitude = CASE WHEN excluded.first_at < first_at '
+          'THEN excluded.latitude ELSE latitude END, '
+          'longitude = CASE WHEN excluded.first_at < first_at '
+          'THEN excluded.longitude ELSE longitude END, '
+          'first_at = min(first_at, excluded.first_at), '
+          'last_at = max(last_at, excluded.last_at), '
+          'region = coalesce(region, excluded.region), '
+          'is_new = max(is_new, excluded.is_new), '
+          'voucher = coalesce(voucher, excluded.voucher)',
+      [
+        id,
+        address,
+        body is int ? body : null,
+        at.millisecondsSinceEpoch,
+        region is String ? region : null,
+        (json['Latitude'] as num?)?.toDouble(),
+        (json['Longitude'] as num?)?.toDouble(),
+        json['IsNewEntry'] == true ? 1 : 0,
+        voucher is int ? voucher : null,
+      ],
+    ));
+  }
 
   Map<String, Object?> toJson() => {
-    'logged': {for (final e in logged.entries) '${e.key}': e.value.toJson()},
+    'logged': {for (final e in _logged.entries) '${e.key}': e.value.toJson()},
     'sold': {
-      for (final e in sold.entries)
+      for (final e in _sold.entries)
         e.key: {
           'at': e.value.at.toIso8601String(),
           'value': e.value.value,
@@ -206,114 +290,70 @@ final class _Commander {
     },
   };
 
-  static _Commander fromJson(final Object? j) {
-    final c = _Commander();
-    if (j is! Map) return c;
-    if (j['logged'] case final Map<Object?, Object?> logged) {
+  void restore(final Object? json) {
+    clear();
+    merge(json);
+  }
+
+  /// Adds what [json], see [toJson], knows beyond this log.
+  void merge(final Object? json) {
+    if (json is! Map) return;
+    if (json['logged'] case final Map<Object?, Object?> logged) {
       for (final e in logged.entries) {
         final id = int.tryParse('${e.key}');
-        final l = _Logged.tryFromJson(e.value);
-        if (id != null && l != null) c.logged[id] = l;
+        final other = _Logged.tryFromJson(e.value);
+        if (id == null || other == null) continue;
+        final known = _logged[id];
+        if (known == null || other.first.isBefore(known.first)) {
+          _logged[id] = other
+            ..regions.addAll({...?known?.regions})
+            ..last = known != null && known.last.isAfter(other.last)
+                ? known.last
+                : other.last;
+        } else {
+          known.regions.addAll(other.regions);
+        }
       }
     }
-    if (j['sold'] case final Map<Object?, Object?> sold) {
+    if (json['sold'] case final Map<Object?, Object?> sold) {
       for (final e in sold.entries) {
         final v = e.value;
-        final at = v is Map ? DateTime.tryParse('${v['at']}') : null;
+        final at = v is Map ? DateTime.tryParse('${v['at']}')?.toUtc() : null;
         if (v is! Map || at == null) continue;
-        c.sold['${e.key}'] = (
-          at: at.toUtc(),
+        if (_sold['${e.key}'] case final known? when !at.isAfter(known.at)) {
+          continue;
+        }
+        _sold['${e.key}'] = (
+          at: at,
           value: (v['value'] as num?)?.toInt() ?? 0,
           bonus: (v['bonus'] as num?)?.toInt() ?? 0,
         );
       }
     }
-    return c;
-  }
-}
-
-/// The codex log of the commander playing, from `CodexEntry` and
-/// `SellOrganicData` events.
-///
-/// The journal of a session only holds what was logged in it, so the log is
-/// kept in a file (see [load]) and the older journal files are read once
-/// (see [readJournals]). Applying an event twice changes nothing, so reading
-/// a journal again is harmless.
-class CodexTracker {
-  CodexTracker({final File? file})
-    : _kept = file == null ? null : KeptJsonFile(file);
-
-  final KeptJsonFile? _kept;
-
-  final Map<String, _Commander> _commanders = {};
-
-  /// The commander of the journal read live.
-  String? _commander;
-
-  /// The newest journal file [readJournals] has read.
-  String? _read;
-
-  /// Events which came while [load] was reading.
-  List<Map<String, dynamic>>? _held;
-
-  void clear() {
-    _commanders.clear();
-    _commander = null;
-    _read = null;
   }
 
-  /// The log of the commander playing.
-  CodexLog get log {
-    final c = _commanders[_commander];
-    if (c == null) return const CodexLog();
-    return CodexLog({
-      for (final MapEntry(key: id, value: l) in c.logged.entries)
-        id: CodexFind(
-          id: id,
-          first: DateTime.utc(l.first.year, l.first.month, l.first.day),
-          system: l.system,
-          regions: l.regions.toList()..sort(),
-          name: l.name.isEmpty ? null : l.name,
-          paid: switch (c.sold[l.symbol.toLowerCase()]) {
-            final s? => s.value + s.bonus,
-            null => null,
-          },
-          systemAddress: l.address,
-          bodyId: l.bodyId,
-          latitude: l.latitude,
-          longitude: l.longitude,
-        ),
-    });
-  }
+  CodexLog get log => CodexLog({
+    for (final MapEntry(key: id, value: l) in _logged.entries)
+      id: CodexFind(
+        id: id,
+        first: DateTime.utc(l.first.year, l.first.month, l.first.day),
+        system: l.system,
+        regions: l.regions.toList()..sort(),
+        name: l.name.isEmpty ? null : l.name,
+        paid: switch (_sold[l.symbol.toLowerCase()]) {
+          final s? => s.value + s.bonus,
+          null => null,
+        },
+        systemAddress: l.address,
+        bodyId: l.bodyId,
+        latitude: l.latitude,
+        longitude: l.longitude,
+      ),
+  });
 
-  /// Takes the journal event [json] into account; returns whether the log of
-  /// the commander playing changed.
+  /// Takes the journal event [json] into account; returns whether the log
+  /// changed.
   bool apply(final Map<String, dynamic> json) {
-    if (_held case final held?) {
-      held.add(json);
-      return false;
-    }
-    switch (json['event']) {
-      case 'Commander' || 'LoadGame':
-        final name = json['Name'] ?? json['Commander'];
-        if (name is! String || name.isEmpty || name == _commander) {
-          return false;
-        }
-        _commander = name;
-        return true;
-    }
-    final changed = _record(_commander, json);
-    if (changed) _save();
-    return changed;
-  }
-
-  /// Puts [json] into the log of [commander]; returns whether it changed.
-  bool _record(final String? commander, final Map<String, dynamic> json) {
-    final event = json['event'];
-    if (commander == null ||
-        (event != 'CodexEntry' && event != 'SellOrganicData')) {
-      return false;
-    }
     final at = DateTime.tryParse('${json['timestamp']}')?.toUtc();
     if (at == null) return false;
     String text(final String key) =>
@@ -322,11 +362,11 @@ class CodexTracker {
       case 'CodexEntry':
         final id = (json['EntryID'] as num?)?.toInt();
         if (id == null) return false;
-        final c = _commanders.putIfAbsent(commander, _Commander.new);
+        _find(id, at, json);
         final region = text('Region');
-        final known = c.logged[id];
+        final known = _logged[id];
         if (known == null) {
-          c.logged[id] =
+          _logged[id] =
               _Logged(
                   '${json['Name'] ?? ''}',
                   text('Name'),
@@ -345,7 +385,7 @@ class CodexTracker {
             ..system = text('System')
             ..place(json);
         } else if (known.address == null && !at.isAfter(known.first)) {
-          // Logged before places were kept: read again, see [load].
+          // Logged before places were kept: this is the same event again.
           known.place(json);
         }
         if (at.isAfter(known.last)) {
@@ -358,14 +398,13 @@ class CodexTracker {
       case 'SellOrganicData':
         final bio = json['BioData'];
         if (bio is! List) return false;
-        final c = _commanders.putIfAbsent(commander, _Commander.new);
         var changed = false;
         for (final b in bio) {
           if (b is! Map || b['Variant'] is! String) continue;
           final key = (b['Variant'] as String).toLowerCase();
-          final last = c.sold[key];
+          final last = _sold[key];
           if (last != null && !at.isAfter(last.at)) continue;
-          c.sold[key] = (
+          _sold[key] = (
             at: at,
             value: (b['Value'] as num?)?.toInt() ?? 0,
             bonus: (b['Bonus'] as num?)?.toInt() ?? 0,
@@ -376,106 +415,4 @@ class CodexTracker {
     }
     return false;
   }
-
-  /// Raised when the log keeps more: the journals are read again.
-  static const _version = 2;
-
-  void _save() => _kept?.write({
-    'version': _version,
-    'read': _read,
-    'commanders': {
-      for (final e in _commanders.entries) e.key: e.value.toJson(),
-    },
-  });
-
-  /// Waits for the log to be written, for tests.
-  Future<void> get saved => _kept?.written ?? Future.value();
-
-  /// Reads the kept log; returns whether the log of the commander playing
-  /// changed. The events [apply] got meanwhile are applied after it.
-  Future<bool> load() async {
-    final kept = _kept;
-    if (kept == null) return false;
-    final held = _held = [];
-    final before = log.toJson().toString();
-    try {
-      final json = await kept.read();
-      if (json is Map) {
-        // A log of before places were kept reads the journals again.
-        if (json['read'] is String && json['version'] == _version) {
-          _read = json['read'] as String;
-        }
-        if (json['commanders'] case final Map<Object?, Object?> commanders) {
-          for (final e in commanders.entries) {
-            final kept = _Commander.fromJson(e.value);
-            final now = _commanders.putIfAbsent('${e.key}', _Commander.new);
-            // What this run logged is applied again below.
-            now.logged.addAll(kept.logged);
-            now.sold.addAll(kept.sold);
-          }
-        }
-      }
-    } finally {
-      _held = null;
-    }
-    for (final json in held) {
-      apply(json);
-    }
-    return before != log.toJson().toString();
-  }
-
-  /// Reads the journal files in [directory] which are older than the newest
-  /// - the one the game writes to, read live - and newer than the last read
-  /// before; returns whether the log of the commander playing changed.
-  Future<bool> readJournals(final Directory directory) async {
-    final files = await journalLogFiles(playerJournalPath: directory);
-    if (files.length < 2) return false;
-    final read = _read == null
-        ? null
-        : JournalLogFileName.of(File('${directory.path}/$_read'));
-    final paths = [
-      for (final f in files.take(files.length - 1))
-        if (read == null || f.isNewerThan(read)) f.file.path,
-    ];
-    if (paths.isEmpty) return false;
-    final before = log.toJson().toString();
-    for (final (commander, json) in await compute(_scan, paths)) {
-      _record(commander, json);
-    }
-    _read = files[files.length - 2].toString();
-    _save();
-    return before != log.toJson().toString();
-  }
-}
-
-/// The events of the codex in the journal files at [paths], each with the
-/// commander whose file it is. Runs in an isolate: the journals of years
-/// are hundreds of megabytes.
-List<(String, Map<String, dynamic>)> _scan(final List<String> paths) {
-  final wanted = RegExp(
-    r'"event"\s*:\s*"(CodexEntry|SellOrganicData|Commander|LoadGame)"',
-  );
-  final found = <(String, Map<String, dynamic>)>[];
-  for (final path in paths) {
-    String? commander;
-    try {
-      for (final line in const LineSplitter().convert(
-        File(path).readAsStringSync(),
-      )) {
-        if (!wanted.hasMatch(line)) continue;
-        final json = jsonDecode(line);
-        if (json is! Map<String, dynamic>) continue;
-        switch (json['event']) {
-          case 'Commander' || 'LoadGame':
-            final name = json['Name'] ?? json['Commander'];
-            if (name is String && name.isNotEmpty) commander = name;
-          default:
-            if (commander != null) found.add((commander, json));
-        }
-      }
-    } on Object {
-      // A damaged or vanished file: what was read of it is kept.
-    }
-  }
-  return found;
 }

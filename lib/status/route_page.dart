@@ -1,10 +1,10 @@
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/galaxy_map/galactic_centre.dart';
 import 'package:edna/galaxy_map/nav_route.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show showSystemOnGalaxyMap;
 import 'package:edna/status/planner_panel.dart';
-import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_panel.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,12 +19,11 @@ class RoutePage extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final session = SessionStorage();
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: ListenableBuilder(
-        listenable: session,
-        builder: (final context, _) => Column(
+      body: SessionBuilder(
+        shows: (s) => [s.navRoute],
+        builder: (final context, session) => Column(
           children: [
             PlannerPanel.fromSession(),
             Expanded(

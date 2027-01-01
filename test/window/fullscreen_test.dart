@@ -1,5 +1,5 @@
 import 'package:edna/adaptive_shell.dart';
-import 'package:edna/theme/hud_fx.dart' show HudFx, HudVerticalRule;
+import 'package:edna/theme/hud_fx.dart' show HudVerticalRule;
 import 'package:edna/window/fullscreen.dart';
 import 'package:edna/window/fullscreen_button.dart';
 import 'package:flutter/foundation.dart';
@@ -136,39 +136,6 @@ void main() {
     expect(fullscreen.left, greaterThanOrEqualTo(maximize.right));
     // Still: nothing left to settle.
     expect(tester.hasRunningAnimations, isFalse);
-
-    HudFx.still = false;
-    addTearDown(() => HudFx.still = true);
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(bar());
-    expect(tester.hasRunningAnimations, isTrue);
-    await tester.pump(const Duration(milliseconds: 600));
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
-  });
-
-  testWidgets('the glint runs down all rules at once, whenever shown', (
-    tester,
-  ) async {
-    HudFx.still = false;
-    addTearDown(() => HudFx.still = true);
-    Widget rules(final int count) => MaterialApp(
-      home: Row(
-        children: [for (var i = 0; i < count; i++) const HudVerticalRule()],
-      ),
-    );
-    await tester.pumpWidget(rules(1));
-    await tester.pump(const Duration(seconds: 3));
-    await tester.pumpWidget(rules(2));
-    await tester.pump(const Duration(milliseconds: 300));
-    final glints = [
-      for (final state in tester.stateList(find.byType(HudVerticalRule)))
-        (state as dynamic).debugGlint as double,
-    ];
-    expect(glints, hasLength(2));
-    expect(glints.first, greaterThan(0));
-    expect(glints.last, closeTo(glints.first, 0.01));
-    await tester.pumpWidget(const SizedBox());
   });
 }

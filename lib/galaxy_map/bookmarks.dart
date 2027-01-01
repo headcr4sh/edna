@@ -2,6 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:edna/network/response_cache.dart' show ednaDataFile;
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 /// What a bookmark points at.
 enum BookmarkKind {
   system,
@@ -67,7 +70,7 @@ class Bookmark {
   final String systemAddress;
 
   /// The name of the system, `null` for an old bookmark whose system was
-  /// not found again, see [BookmarkStore.load].
+  /// not found again, see [BookmarkStore.systemName].
   final String? system;
   final String? station;
 
@@ -179,7 +182,7 @@ class Bookmark {
 
   /// Reads a bookmark; one of before comments and categories had a `name`:
   /// the system's for one made on the galaxy map, else what the player
-  /// typed or the system's - kept as the comment until [BookmarkStore.load]
+  /// typed or the system's - kept as the comment until [BookmarkStore.systemName]
   /// tells them apart.
   static Bookmark? tryFromJson(final Object? json) {
     if (json is! Map ||
@@ -312,25 +315,50 @@ List<(Bookmark, double)> nearBookmarks(
 /// The bookmarks of the player and the names of their categories, kept in
 /// a JSON file: `{"bookmarks": [...], "categories": [...]}`, or a list of
 /// bookmarks as before there were categories.
+///
+/// The only place which reads or writes that file, on the instance which has
+/// it. The app has one, [instance], used by `SessionStorage` alone: pages and
+/// clients ask it through `BookmarkCommands`. What is asked for goes one after
+/// the other, each time over what the file says then.
 class BookmarkStore {
-  BookmarkStore([this.file]);
+  BookmarkStore([this._file]);
+
+  static final BookmarkStore instance = BookmarkStore(
+    kIsWeb ? null : ednaDataFile('bookmarks.json'),
+  );
 
   /// Where the bookmarks are kept, `null` to keep them in memory only.
-  final File? file;
+  final File? _file;
+
+  /// The name of a system by its address, for bookmarks of before they kept
+  /// it: they get it where it is known; their old name stays as the comment
+  /// unless it was just that. Set where `galaxy.db` is.
+  Future<String?> Function(String address)? systemName;
+
   final List<Bookmark> _list = [];
   List<String?> _categories = bookmarkCategoriesFromJson(null);
+  Future<void> _last = Future.value();
+
   List<Bookmark> get bookmarks => List.unmodifiable(_list);
 
   /// See [bookmarkCategoriesFromJson].
   List<String?> get categories => List.unmodifiable(_categories);
 
-  /// Reads the file. Bookmarks of before comments, without the name of
-  /// their system, get it from [systemName] where it knows it; their old
-  /// name stays as the comment unless it was just that.
-  Future<void> load({
-    final Future<String?> Function(String address)? systemName,
-  }) async {
-    final f = file;
+  Future<T> _queued<T>(final Future<T> Function() change) {
+    final result = _last.then((_) async {
+      await _read();
+      return change();
+    });
+    // One which failed does not stop the next.
+    _last = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
+  /// Reads the file.
+  Future<void> load() => _queued(() async {});
+
+  Future<void> _read() async {
+    final f = _file;
     if (f == null || !f.existsSync()) return;
     try {
       final json = jsonDecode(await f.readAsString());
@@ -344,11 +372,12 @@ class BookmarkStore {
       // A damaged file is not worth failing for: start empty.
       return;
     }
-    if (systemName == null) return;
+    final nameOf = systemName;
+    if (nameOf == null) return;
     var changed = false;
     for (final (i, b) in _list.indexed) {
       if (b.system != null) continue;
-      final name = await systemName(b.systemAddress);
+      final name = await nameOf(b.systemAddress);
       if (name == null) continue;
       _list[i] = b.copyWith(
         system: name,
@@ -363,7 +392,7 @@ class BookmarkStore {
     final List<Bookmark> next, [
     final List<String?>? categories,
   ]) async {
-    final f = file;
+    final f = _file;
     final names = categories ?? _categories;
     if (f != null) {
       await f.parent.create(recursive: true);
@@ -384,28 +413,40 @@ class BookmarkStore {
   }
 
   /// Adds [bookmark], or replaces the one of its id.
-  Future<void> add(final Bookmark bookmark) {
-    final at = _list.indexWhere((b) => b.id == bookmark.id);
+  Future<void> add(final Bookmark bookmark) => _queued(() {
     final next = List.of(_list);
+    final at = next.indexWhere((b) => b.id == bookmark.id);
     if (at < 0) {
       next.add(bookmark);
     } else {
       next[at] = bookmark;
     }
     return _save(next);
-  }
+  });
 
-  Future<bool> remove(final String id) async {
+  /// Replaces the bookmark [id] by what [change] makes of it; returns whether
+  /// there is one.
+  Future<bool> update(
+    final String id,
+    final Bookmark Function(Bookmark old) change,
+  ) => _queued(() async {
+    final at = _list.indexWhere((b) => b.id == id);
+    if (at < 0) return false;
+    await _save(List.of(_list)..[at] = change(_list[at]));
+    return true;
+  });
+
+  Future<bool> remove(final String id) => _queued(() async {
     final next = _list.where((b) => b.id != id).toList();
     if (next.length == _list.length) return false;
     await _save(next);
     return true;
-  }
+  });
 
   /// Renames the categories, see [bookmarkCategoriesFromJson]: an empty
   /// name is the default one again.
   Future<void> renameCategories(final List<Object?> names) =>
-      _save(List.of(_list), bookmarkCategoriesFromJson(names));
+      _queued(() => _save(List.of(_list), bookmarkCategoriesFromJson(names)));
 }
 
 /// A request to the server about the bookmarks.

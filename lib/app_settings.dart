@@ -45,8 +45,6 @@ const _appLocaleKey = 'app.locale';
 const _appModeKey = 'app.mode';
 const _appJournalDirOverrideKey = 'app.journalDirOverride';
 const _orreryAAKey = 'app.orreryAA';
-const _appHudEffectsKey = 'app.hudEffects';
-const _appHudAmbientKey = 'app.hudAmbient';
 const _gameOverlayKey = 'window.gameOverlay';
 const _gameOverlayVisorCurvatureKey = 'window.gameOverlayVisorCurvature';
 const _gameOverlayVisorCurvaturePercentKey =
@@ -443,55 +441,6 @@ class EdnaAppSettings with ChangeNotifier {
   set orreryAA(OrreryAA mode) {
     if (!_isInitialized || mode == orreryAA) return;
     _save([_preferences.setString(_orreryAAKey, mode.name)]);
-  }
-
-  /// Whether the HUD moves and glows like the one of the cockpit: the
-  /// backdrop breathes, pages flicker up. On until the player says otherwise.
-  bool get hudEffects =>
-      _isInitialized ? _preferences.getBool(_appHudEffectsKey) ?? true : true;
-
-  set hudEffects(final bool enabled) {
-    _preferences
-        .setBool(_appHudEffectsKey, enabled)
-        .then(
-          (_) {
-            notifyListeners();
-            return true;
-          },
-          onError: (error, stackTrace) {
-            logger.e(
-              'Error while saving settings.',
-              error: error,
-              stackTrace: stackTrace is StackTrace ? stackTrace : null,
-            );
-            return false;
-          },
-        );
-  }
-
-  /// Whether, with [hudEffects], the scan lines and the light running along
-  /// the rules and the moving planets of the logo are shown too. On until the
-  /// player says otherwise.
-  bool get hudAmbient =>
-      _isInitialized ? _preferences.getBool(_appHudAmbientKey) ?? true : true;
-
-  set hudAmbient(final bool enabled) {
-    _preferences
-        .setBool(_appHudAmbientKey, enabled)
-        .then(
-          (_) {
-            notifyListeners();
-            return true;
-          },
-          onError: (error, stackTrace) {
-            logger.e(
-              'Error while saving settings.',
-              error: error,
-              stackTrace: stackTrace is StackTrace ? stackTrace : null,
-            );
-            return false;
-          },
-        );
   }
 
   /// Whether a server instance shows the current system on the display of an

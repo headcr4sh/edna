@@ -87,6 +87,37 @@ void main() {
     );
   });
 
+  test('a local sample follows one commander and one career only', () async {
+    final dir = journalOf(userDir(root, 'pilot'));
+    final file = File(path.join(dir, 'Status.json'));
+    final at = DateTime.utc(2026, 12, 31, 10);
+    void write(int seconds, int flags) => file.writeAsStringSync(
+      '{"event":"Status","Flags":$flags,"timestamp":"${at.add(Duration(seconds: seconds)).toIso8601String()}"}',
+    );
+    write(0, 1);
+    EdnaAppSettings().journalDirOverride = dir;
+    final journal = PlayerJournal()..refreshLocation();
+    journal.selectCommander('F1', since: at, replayed: true);
+    await until(() => journal.lastKnownStatus.flags == 1);
+    journal.selectCommander('F2', since: at);
+    expect(journal.status.isKnown, isFalse);
+    expect(journal.lastKnownStatus.isKnown, isFalse);
+    write(1, 2);
+    await until(() => journal.lastKnownStatus.flags == 2);
+    journal.selectCommander(
+      'F2',
+      since: at.add(const Duration(seconds: 3)),
+      newCareer: true,
+    );
+    expect(journal.lastKnownStatus.isKnown, isFalse);
+    write(2, 4);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(journal.status.isKnown, isFalse);
+    expect(journal.lastKnownStatus.isKnown, isFalse);
+    write(4, 8);
+    await until(() => journal.lastKnownStatus.flags == 8);
+  });
+
   test('key bindings and HUD colours are found next to the journal', () {
     final user = userDir(root, 'proton');
     final options = optionsNextToJournal(Directory(journalOf(user)));

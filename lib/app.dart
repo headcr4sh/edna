@@ -59,7 +59,6 @@ import 'package:edna/app_mode.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/update_banner.dart' show UpdateBanner;
 import 'package:edna/theme/hud_colors.dart' show HudColors;
-import 'package:edna/theme/hud_fx.dart' show HudFx;
 import 'package:edna/window/fullscreen.dart' show FullscreenKey;
 import 'package:edna/status/frameshift_view.dart'
     show JumpHudData, cockpitFuelWarning;
@@ -76,7 +75,6 @@ import 'package:edna/edsm/edsm_account.dart' show EdsmAccount;
 import 'package:edna/player_journal/journal_format.dart'
     show journalFormatNotice;
 import 'package:edna/galaxy_map/galaxy_service.dart';
-import 'package:edna/status/bounty_hunting_page.dart';
 import 'package:edna/status/cargo_page.dart';
 import 'package:edna/status/bookmarks_page.dart';
 import 'package:edna/status/carrier_page.dart';
@@ -86,15 +84,15 @@ import 'package:edna/status/emergency_page.dart';
 import 'package:edna/colonisation/colonisation_commands.dart';
 import 'package:edna/hostile/hostile_commands.dart';
 import 'package:edna/status/powerplay_page.dart';
-import 'package:edna/status/survey_page.dart';
 import 'package:edna/status/gallery_page.dart';
 import 'package:edna/status/locker_page.dart';
 import 'package:edna/status/materials_page.dart';
 import 'package:edna/status/missions_page.dart';
 import 'package:edna/status/feed_page.dart';
-import 'package:edna/status/mining_page.dart';
 import 'package:edna/status/route_page.dart';
 import 'package:edna/status/fleet_page.dart';
+import 'package:edna/status/game_state_recorder.dart'
+    show GameStateRecorder;
 import 'package:edna/status/galaxy_map_page.dart';
 import 'package:edna/status/wing_page.dart';
 import 'package:edna/system_map/system_map_service.dart';
@@ -119,18 +117,15 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     'pilot_information': () => const PilotInformationPage(),
     'system_map': () => const SystemMapPage(),
     'galaxy_map': () => const GalaxyMapPage(),
-    'bounty_hunting': () => const BountyHuntingPage(),
     'cargo': () => const CargoPage(),
     'materials': () => const MaterialsPage(),
     'locker': () => const LockerPage(),
     'missions': () => const MissionsPage(),
     'route': () => const RoutePage(),
-    'mining': () => const MiningPage(),
     'powerplay': () => const PowerplayPage(),
     'codex': () => const CodexPage(),
     'emergency': () => const EmergencyPage(),
     'wing': () => const WingPage(),
-    'survey': () => const SurveyPage(),
     'gallery': () => const GalleryPage(),
     'bookmarks': () => const BookmarksPage(),
     'carrier': () => const CarrierPage(),
@@ -160,11 +155,9 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   /// The last page of each section of the navigation, see [SectionMemory].
   final SectionMemory _sectionMemory = SectionMemory();
 
-  /// Where the player is: it names the vehicle section of the navigation.
-  /// Unknown while no game runs.
-  PlayerLocation get _location => _sessionStorage.isGameRunning
-      ? PlayerJournal().status.location
-      : PlayerLocation.unknown;
+  /// Where the player is, or was when the game last ran: it names the vehicle
+  /// section of the navigation.
+  PlayerLocation get _location => PlayerJournal().lastKnownStatus.location;
 
   /// The page shown instead of the pages which need the server while a client
   /// has no connection to it.
@@ -191,13 +184,11 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     'pilot_information',
     'system_map',
     'galaxy_map',
-    'bounty_hunting',
     'cargo',
     'materials',
     'locker',
     'missions',
     'route',
-    'mining',
     'powerplay',
     'wing',
     'gallery',
@@ -225,7 +216,9 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
       serverLinkState.value == ServerLinkState.connected;
 
   /// The pages showing the state of the game: the ship, an SRV and on foot.
-  /// Without a running game they stay as the last session left them.
+  /// A stopped game takes none of them away: they stay as the last session
+  /// left them, also after a restart, see `GameStateRecorder`. The header says
+  /// once of when that is, see `currentNotices`.
   static const _statusPages = {
     'ship_controls',
     'ship_status',
@@ -241,7 +234,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   /// journal says (where the player is, their depots): shown only once the
   /// journal has been caught up on, or they would ask about places passed
   /// long ago.
-  static const _journalPages = {'bounty_hunting', 'system_map'};
+  static const _journalPages = {'system_map'};
 
   /// The control pages of the ship, of an SRV and on foot. They are mutually
   /// exclusive: only the one of the location the player is at is shown, see
@@ -250,7 +243,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
 
   /// The page to show for [page]. Where the player is decides which of the
   /// location pages can be shown: on foot and in an SRV those pages, in a ship
-  /// - or while no game session tells where the player is - the ship pages.
+  /// - or while it was never told where the player is - the ship pages.
   String _effectivePage(final String page) {
     if (_followsServer && !_serverReachable && _serverPages.contains(page)) {
       return _linkSettled ? _connectionLostPage : _startingPage;
@@ -585,6 +578,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
         _isServer = false;
         SystemMapService.instance.stop();
         GalaxyService.instance.stop();
+        GameStateRecorder.instance.stop();
         CargoService.instance.stop();
         EdsmAccount.instance.stop();
         EdsmJournalUpload.instance.stop();
@@ -615,6 +609,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
         // journal and from EDSM, and tells the clients.
         SystemMapService.instance.start();
         GalaxyService.instance.start();
+        GameStateRecorder.instance.start();
         CargoService.instance.start();
         // Leave saved upload queues untouched outside debug builds.
         if (EdnaAppSettings.communityUploads) {
@@ -744,8 +739,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     _configureMcp();
     // Only a server chooses the colours; clients take its.
     if (_isServer) HudColors().scheme = settings.hudScheme;
-    HudFx.enabled.value = settings.hudEffects;
-    HudFx.ambient.value = settings.hudAmbient;
     unawaited(LogStore.instance.limitTo(settings.logMaxBytes));
     final timesChanged = timeDisplay != settings.timeDisplay;
     timeDisplay = settings.timeDisplay;

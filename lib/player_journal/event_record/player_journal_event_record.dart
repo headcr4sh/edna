@@ -64,6 +64,10 @@ export './player_journal_progress_event_record.dart';
 export './player_journal_shutdown_event_record.dart';
 export './player_journal_unknown_event_record.dart';
 
+/// Where a line of the journal ends: its file, and how many bytes of it are
+/// read then.
+typedef JournalPosition = ({String path, int end});
+
 abstract class PlayerJournalEventRecord {
   final DateTime _timestamp;
   DateTime get timestamp => _timestamp;
@@ -108,6 +112,10 @@ abstract class PlayerJournalEventRecord {
   /// another service is done for it (see `AGENTS.md`, "Don't bully"). Only
   /// the source reading the journal sets it.
   bool replayed = false;
+
+  /// Where the line of this event ends. Only the source reading the journal
+  /// sets it.
+  JournalPosition? position;
 
   /// Safe typed access to the fields of [rawJson], see [JournalFields].
   JournalFields get fields => JournalFields(_rawJson);

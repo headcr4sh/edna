@@ -1,4 +1,4 @@
-/// The Italian texts of the bounty-hunting page, see `BountyHuntingPage`.
+/// The Italian texts of the hunting activity, see `HuntingList`.
 const Map<String, String> itIntra = {
   'Bounty Hunting': 'Caccia alle taglie',
   'Filters': 'Filtri',

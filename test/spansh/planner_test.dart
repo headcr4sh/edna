@@ -136,7 +136,7 @@ void main() {
       return result;
     };
     addTearDown(() => RemoteData.instance.direct = old);
-    await storage.handlePlanner(
+    await storage.plannerPart.handle(
       PlannerRequestMessage(PlannerOp.plot, {
         'to': 'Colonia',
         'from': 'Sol',
@@ -150,7 +150,7 @@ void main() {
     expect(form['efficiency'], 55);
     expect(storage.plannedRoute.waypoints, hasLength(8));
     expect(storage.plannerError, isNull);
-    await storage.handlePlanner(
+    await storage.plannerPart.handle(
       const PlannerRequestMessage(PlannerOp.plot, {
         'from': 'Sol',
         'range': 30.0,
@@ -158,7 +158,9 @@ void main() {
     );
     expect(storage.plannerError, 'No destination.');
     expect(storage.plannedRoute.waypoints, hasLength(8));
-    await storage.handlePlanner(const PlannerRequestMessage(PlannerOp.clear));
+    await storage.plannerPart.handle(
+      const PlannerRequestMessage(PlannerOp.clear),
+    );
     expect(storage.plannedRoute.isEmpty, isTrue);
   });
 

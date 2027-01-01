@@ -1,10 +1,10 @@
 import 'dart:async';
 
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/missions/mission_model.dart';
 import 'package:edna/navigation.dart' show showSystemOnGalaxyMap;
-import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_panel.dart';
 import 'package:edna/widgets/elite_spinner.dart';
@@ -16,12 +16,11 @@ class MissionsPage extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final session = SessionStorage();
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: ListenableBuilder(
-        listenable: session,
-        builder: (final context, _) {
+      body: SessionBuilder(
+        shows: (s) => [s.isLoading, s.missions],
+        builder: (final context, session) {
           if (session.isLoading) return const EliteSpinner(size: 80);
           return MissionsView(
             missions: session.missions,

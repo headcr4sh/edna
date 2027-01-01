@@ -266,12 +266,6 @@ const Map<String, String> esSettings = {
   'Inara Profile': 'Perfil de Inara',
   'Not asked yet': 'Aún no consultado',
   'Expert': 'Experto',
-  'HUD Effects': 'Efectos del HUD',
-  'Adds glow to the HUD and animates the backdrop and page transitions.':
-      'Hace brillar el HUD y anima el fondo y las transiciones entre páginas.',
-  'Scan lines and running light': 'Líneas de escaneo y luz en movimiento',
-  'Scan lines over the backdrop, light running along the rules and the planets of the logo moving. Only with HUD Effects on.':
-      'Líneas de escaneo sobre el fondo, luz que recorre las líneas y los planetas del logotipo en movimiento. Solo con los efectos del HUD.',
   'Player Journal is Online': 'El diario del jugador está en línea',
   'Player Journal is Offline': 'El diario del jugador está fuera de línea',
   'Save': 'Guardar',

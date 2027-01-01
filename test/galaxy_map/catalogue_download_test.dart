@@ -141,15 +141,23 @@ void main() {
   );
 
   test(
-    'v5 upgrades to v17 with offline EDSM lookups intact and resets the journal cursor',
+    'v5 upgrades to v21 with offline EDSM lookups intact and resets the journal cursor',
     () async {
       const centre = GalaxySystem(address: 1, name: 'Sol', x: 0, y: 0, z: 0);
       await db.insertExternalSystems([centre]);
       await db.close();
       // Reproduce the released v5 schema, before either Spansh table existed.
       final seed = sqlite3.open(db.databaseFile.path);
-      expect(seed.userVersion, 18);
+      expect(seed.userVersion, VisitedSystems.schemaVersion);
+      const newer = [
+        'carrier_name',
+        'colony_blueprint',
+        'planned_demolition',
+        'planned_facility',
+        'colony_slots',
+      ];
       for (final table in [
+        ...newer,
         'fleet_carrier_order',
         'fleet_carrier_observation',
         'fleet_carrier_move',
@@ -173,10 +181,12 @@ void main() {
         'CREATE TABLE edsm_catalogue(id INTEGER PRIMARY KEY, systems INTEGER, dump_of TEXT)',
       );
       seed.execute("INSERT INTO edsm_catalogue VALUES(1,1,'2026-10-01')");
-      seed.execute("INSERT INTO commander(id,fid) VALUES(7,'F1')");
-      seed.execute('INSERT INTO visit VALUES(7,1,123)');
+      seed.execute("INSERT INTO commander(fid) VALUES('F1')");
       seed.execute(
-        "INSERT INTO journal_read(id,file,offset,commander_id) VALUES(1,'Journal.210103125647.01.log',456,7)",
+        "INSERT INTO visit (commander_id, system_address, at) VALUES('F1',1,123)",
+      );
+      seed.execute(
+        "INSERT INTO journal_read(id,file,offset,commander_id) VALUES(1,'Journal.210103125647.01.log',456,'F1')",
       );
       seed.execute(
         'ALTER TABLE commander_system ADD COLUMN non_body_count INTEGER',
@@ -189,7 +199,10 @@ void main() {
         db.databaseFile.path,
         mode: OpenMode.readOnly,
       );
-      expect(reader.userVersion, 18);
+      expect(reader.userVersion, VisitedSystems.schemaVersion);
+      for (final table in newer) {
+        expect(reader.select('SELECT * FROM $table'), isEmpty);
+      }
       expect(reader.select('SELECT * FROM res'), isEmpty);
       expect(reader.select('SELECT * FROM journal_read'), isEmpty);
       expect(reader.select('SELECT * FROM spansh_catalogue'), isEmpty);

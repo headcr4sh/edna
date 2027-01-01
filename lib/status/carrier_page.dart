@@ -30,7 +30,7 @@ class CarrierPage extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) => ValueListenableBuilder(
-    valueListenable: SessionStorage().carrierView,
+    valueListenable: SessionStorage().carrierPart.view,
     builder: (context, state, _) => state.loading
         ? const Center(child: EliteSpinner(size: 80))
         : CarrierView(

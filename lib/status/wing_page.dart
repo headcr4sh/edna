@@ -1,3 +1,4 @@
+import 'package:edna/widgets/session_builder.dart';
 import 'package:edna/l10n/dates.dart';
 import 'dart:math' as math;
 
@@ -20,12 +21,11 @@ class WingPage extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final session = SessionStorage();
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: ListenableBuilder(
-        listenable: session,
-        builder: (final context, _) {
+      body: SessionBuilder(
+        shows: (s) => [s.isLoading, s.wing, s.galaxyMap],
+        builder: (final context, session) {
           if (session.isLoading) return const EliteSpinner(size: 80);
           final wing = session.wing;
           if (wing == null) {

@@ -1,9 +1,11 @@
+import 'package:edna/commander/commander.dart' show Commander;
 import 'package:edna/fleet/fleet.dart';
 import 'package:edna/fleet/fleet_manifest.dart';
 import 'package:edna/fleet/sourced.dart';
 import 'package:edna/frontier/capi_model.dart';
 import 'package:edna/network/state_sections.dart';
 import 'package:edna/status/fleet_page.dart';
+import 'package:edna/player_state/player_state.dart' show PlayerPart;
 import 'package:edna/status/session_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -313,19 +315,20 @@ void main() {
   });
 
   test('the session combines both, but not those of two commanders', () {
-    final session = SessionStorage();
+    final session = SessionStorage()..clear();
     addTearDown(session.clear);
-    session.commanderTracker.apply(
+    session.player.commander.apply(
       ev('Commander', {'FID': 'F1', 'Name': 'Jameson'}),
     );
-    session.cmdr = session.commanderTracker.commander;
+    session.cmdr = session.player.commander.commander;
     CapiState capi(final String name) => CapiState(
       status: CapiStatus.ok,
       commander: name,
       ships: [_current, _big, python('Lave')],
       updated: after(60),
     );
-    session.setFleetManifest(journal());
+    session.player.fleet = journal();
+    session.showPlayer(session.player, {PlayerPart.fleet});
     expect(ship(session.fleet, 5).system, 'Sol');
     session.setCapi(capi('JAMESON'));
     expect(ship(session.fleet, 5).system, 'Lave');
@@ -337,7 +340,9 @@ void main() {
     StateSections.instance.applyAll(sent);
     expect(session.fleet.toJson(), before);
 
-    session.setFleetManifest(journal());
+    session.cmdr = const Commander(fid: 'F1', name: 'Jameson');
+    session.player.fleet = journal();
+    session.showPlayer(session.player, {PlayerPart.fleet});
     session.setCapi(capi('Somebody else'));
     expect(ship(session.fleet, 5).system, 'Sol');
   });
@@ -360,6 +365,35 @@ void main() {
     expect(find.text('Python (hot)'), findsOneWidget);
     expect(find.text('Sol · transfer 10 min'), findsOneWidget);
     expect(find.textContaining('Journal'), findsNothing);
+  });
+
+  testWidgets('the modules of a stored ship are asked for', (tester) async {
+    final session = SessionStorage()..clear();
+    addTearDown(session.clear);
+    session.player.ship
+      ..apply(const {
+        'timestamp': '2026-12-08T12:00:00Z',
+        'event': 'Loadout',
+        'Ship': 'python',
+        'ShipID': 5,
+        'Modules': [
+          {'Slot': 'Armour', 'Item': 'python_armour_grade1'},
+        ],
+      })
+      ..apply(const {
+        'event': 'ShipyardSwap',
+        'ShipType': 'adder',
+        'ShipID': 1,
+      });
+    await show(
+      tester,
+      Fleet.combine(journal: journal(), fitted: session.player.ship.fitted),
+    );
+    expect(find.byKey(const ValueKey('ship-loadout-1')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('ship-loadout-5')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ship-loadout-at')), findsOneWidget);
+    expect(find.byKey(const ValueKey('copy-slef')), findsOneWidget);
   });
 
   testWidgets('a contradiction is told below what is shown', (tester) async {

@@ -31,4 +31,14 @@ const Map<String, String> deEarnings = {
   'Repairs': 'Reparaturen',
   'Ammo, limpets & restock': 'Munition, Drohnen & Nachschub',
   'Fines & bounties paid': 'Bezahlte Bußgelder & Kopfgelder',
+  'Earlier sessions': 'Frühere Sitzungen',
+  'Show more': 'Mehr anzeigen',
+  'interrupted': 'unterbrochen',
+  'Balance at the next login: {credits}':
+      'Kontostand beim nächsten Login: {credits}',
+  'The game wrote no end of this session to its journal.':
+      'Das Spiel hat kein Ende dieser Sitzung in sein Journal geschrieben.',
+  'Balance at the start: {credits}': 'Kontostand zu Beginn: {credits}',
+  'No payments.': 'Keine Zahlungen.',
+  'Ships, equipment & services': 'Schiffe, Ausrüstung & Dienste',
 };

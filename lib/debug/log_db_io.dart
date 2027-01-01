@@ -1,40 +1,19 @@
-import 'dart:io' show File, Platform;
+import 'dart:io' show File;
 
+import 'package:edna/data/edna_database.dart' show EdnaDatabase;
 import 'package:edna/debug/log_store.dart';
 import 'package:edna/network/response_cache.dart' show ednaDataFile;
 import 'package:flutter/foundation.dart' show debugPrintSynchronously;
-import 'package:sqflite/sqflite.dart' as mobile show databaseFactory;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
-    show
-        Database,
-        DatabaseException,
-        DatabaseFactory,
-        OpenDatabaseOptions,
-        databaseFactoryFfi,
-        sqfliteFfiInit;
+    show Database, DatabaseException, OpenDatabaseOptions;
 
 /// The log database of this instance, `logs.sqlite` beside the other files
 /// of E.D.N.A.; `null` if it cannot be opened.
-Future<LogBackend?> openLogDatabase({final int? maxBytes}) async {
-  final isMobile = Platform.isAndroid || Platform.isIOS;
-  if (!isMobile) {
-    try {
-      sqfliteFfiInit();
-    } on Object catch (error) {
-      // SQLite itself is missing (sqlite3.dll beside edna.exe on Windows):
-      // the log stays in memory, E.D.N.A. starts anyway.
-      debugPrintSynchronously(
-        'The log database cannot be opened, SQLite is missing: $error',
-      );
-      return null;
-    }
-  }
-  return SqliteLogBackend.open(
-    ednaDataFile('logs.sqlite'),
-    factory: isMobile ? mobile.databaseFactory : databaseFactoryFfi,
-    maxBytes: maxBytes ?? SqliteLogBackend.defaultMaxBytes,
-  );
-}
+Future<LogBackend?> openLogDatabase({final int? maxBytes}) =>
+    SqliteLogBackend.open(
+      ednaDataFile('logs.sqlite'),
+      maxBytes: maxBytes ?? SqliteLogBackend.defaultMaxBytes,
+    );
 
 /// The log in SQLite, kept small.
 ///
@@ -76,7 +55,6 @@ class SqliteLogBackend implements LogBackend {
 
   static Future<SqliteLogBackend?> open(
     final File file, {
-    required final DatabaseFactory factory,
     final int maxBytes = defaultMaxBytes,
     final int? softBytes,
     final int perStream = defaultPerStream,
@@ -84,10 +62,9 @@ class SqliteLogBackend implements LogBackend {
   }) async {
     assert(softBytes == null || softBytes < maxBytes);
     try {
-      await file.parent.create(recursive: true);
-      final db = await factory.openDatabase(
-        file.path,
-        options: OpenDatabaseOptions(
+      final db = await EdnaDatabase.open(
+        file,
+        OpenDatabaseOptions(
           // 2: `at` in microseconds since the epoch (was milliseconds), and
           // an index for ordering by it.
           version: 2,
@@ -132,7 +109,8 @@ class SqliteLogBackend implements LogBackend {
       await backend._limitPages();
       return backend;
     } on Object catch (error) {
-      // Not logged: this is the log.
+      // Not logged: this is the log. It stays in memory then, and E.D.N.A.
+      // starts anyway - even without SQLite (no sqlite3.dll on Windows).
       debugPrintSynchronously('E.D.N.A. log: cannot be opened: $error');
       return null;
     }

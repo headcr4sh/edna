@@ -19,6 +19,6 @@ class BookmarkCommands {
     final send = remote;
     return send != null
         ? send(request)
-        : SessionStorage().handleBookmark(request);
+        : SessionStorage().bookmarksPart.handle(request);
   }
 }

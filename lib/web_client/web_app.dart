@@ -1,11 +1,9 @@
 import 'package:edna/l10n/dates.dart' show timeDisplay;
 import 'package:edna/l10n/tr.dart';
-import 'package:edna/theme/hud_fx.dart' show HudFx;
 import 'package:edna/window/fullscreen.dart' show FullscreenKey;
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/player_journal/status.dart' show PlayerLocation;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
-import 'package:edna/status/bounty_hunting_page.dart';
 import 'package:edna/status/cargo_page.dart';
 import 'package:edna/status/bookmarks_page.dart';
 import 'package:edna/status/carrier_page.dart';
@@ -13,13 +11,11 @@ import 'package:edna/status/station_page.dart';
 import 'package:edna/codex/codex_page.dart';
 import 'package:edna/status/emergency_page.dart';
 import 'package:edna/status/powerplay_page.dart';
-import 'package:edna/status/survey_page.dart';
 import 'package:edna/status/gallery_page.dart';
 import 'package:edna/status/locker_page.dart';
 import 'package:edna/status/materials_page.dart';
 import 'package:edna/status/missions_page.dart';
 import 'package:edna/status/feed_page.dart';
-import 'package:edna/status/mining_page.dart';
 import 'package:edna/status/route_page.dart';
 import 'package:edna/status/fleet_page.dart';
 import 'package:edna/status/galaxy_map_page.dart';
@@ -76,8 +72,6 @@ class _EdnaWebAppState extends State<EdnaWebApp> {
     final settings = EdnaAppSettings();
     TrLocale.language = (settings.locale ?? deviceLocale()).languageCode;
     timeDisplay = settings.timeDisplay;
-    HudFx.enabled.value = settings.hudEffects;
-    HudFx.ambient.value = settings.hudAmbient;
   }
 
   void _onSettingsChanged() {
@@ -270,7 +264,7 @@ class _Page {
 
 /// The pages which need no server: help in distress is never out of reach,
 /// and the codex only links to the wiki.
-const _withoutServer = {'emergency', 'codex', 'survey'};
+const _withoutServer = {'emergency', 'codex'};
 
 class _WebShellState extends State<WebShell> {
   late String _selected;
@@ -345,10 +339,8 @@ class _WebShellState extends State<WebShell> {
     super.dispose();
   }
 
-  /// Where the player is, unknown while no game runs.
-  PlayerLocation get _location => SessionStorage().isGameRunning
-      ? PlayerJournal().status.location
-      : PlayerLocation.unknown;
+  /// Where the player is, or was when the game last ran.
+  PlayerLocation get _location => PlayerJournal().lastKnownStatus.location;
 
   /// The page for [id]: where the player is decides what the controls page
   /// of the vehicle section shows.
@@ -416,12 +408,6 @@ class _WebShellState extends State<WebShell> {
         Icons.storefront_outlined,
         () => const StationPage(),
       ),
-      'survey' => _Page(
-        id,
-        tr('Exploration'),
-        Icons.travel_explore,
-        () => const SurveyPage(),
-      ),
       'powerplay' => _Page(
         id,
         tr('Powerplay'),
@@ -483,23 +469,11 @@ class _WebShellState extends State<WebShell> {
         () => const MissionsPage(),
       ),
       'route' => _Page(id, tr('Route'), Icons.route, () => const RoutePage()),
-      'mining' => _Page(
-        id,
-        tr('Mining'),
-        Icons.diamond_outlined,
-        () => const MiningPage(),
-      ),
       'galaxy_map' => _Page(
         id,
         tr('Galaxy Map'),
         Icons.blur_circular,
         () => const GalaxyMapPage(),
-      ),
-      'bounty_hunting' => _Page(
-        id,
-        tr('Bounty Hunting'),
-        Icons.gps_fixed,
-        () => const BountyHuntingPage(),
       ),
       'wing' => _Page(id, tr('Wing'), Icons.groups, () => const WingPage()),
       'pilot_information' => _Page(

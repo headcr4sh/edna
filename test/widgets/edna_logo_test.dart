@@ -4,31 +4,28 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  tearDown(() {
-    HudFx.still = true;
-    HudFx.ambient.value = true;
-  });
+  tearDown(() => HudFx.still = true);
 
-  testWidgets('the backdrop requests no idle frames without ambient effects', (
+  Widget lessMotion(final bool less, final Widget child) => MediaQuery(
+    data: MediaQueryData(disableAnimations: less),
+    child: child,
+  );
+
+  testWidgets('the backdrop requests no idle frames with less motion', (
     tester,
   ) async {
     HudFx.still = false;
-    HudFx.enabled.value = true;
-    HudFx.ambient.value = false;
-    await tester.pumpWidget(
-      const Directionality(
-        textDirection: TextDirection.ltr,
-        child: HudBackdrop(accent: Colors.orange, child: SizedBox.expand()),
-      ),
+    const backdrop = Directionality(
+      textDirection: TextDirection.ltr,
+      child: HudBackdrop(accent: Colors.orange, child: SizedBox.expand()),
     );
+    await tester.pumpWidget(lessMotion(true, backdrop));
     expect(tester.binding.hasScheduledFrame, isFalse);
-    HudFx.ambient.value = true;
-    await tester.pump();
+    await tester.pumpWidget(lessMotion(false, backdrop));
     expect(tester.binding.hasScheduledFrame, isTrue);
-    HudFx.ambient.value = false;
+    await tester.pumpWidget(lessMotion(true, backdrop));
     await tester.pump();
     expect(tester.binding.hasScheduledFrame, isFalse);
-    await tester.pumpWidget(const SizedBox());
   });
 
   Widget logo() =>
@@ -40,16 +37,16 @@ void main() {
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
-  testWidgets('the planets go round with the running light', (tester) async {
+  testWidgets('the planets go round unless less motion is asked for', (
+    tester,
+  ) async {
     HudFx.still = false;
-    await tester.pumpWidget(logo());
+    await tester.pumpWidget(lessMotion(false, logo()));
     await tester.pump(const Duration(seconds: 1));
     expect(tester.binding.hasScheduledFrame, isTrue);
 
-    // Without the running light they stop.
-    HudFx.ambient.value = false;
+    await tester.pumpWidget(lessMotion(true, logo()));
     await tester.pump();
     expect(tester.binding.hasScheduledFrame, isFalse);
-    await tester.pumpWidget(const SizedBox());
   });
 }

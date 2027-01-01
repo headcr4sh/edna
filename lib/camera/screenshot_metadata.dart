@@ -31,7 +31,7 @@ typedef ScreenshotMetadata = ({
 });
 
 Uint8List _packet(JournalScreenshot shot) {
-  final xml = XmlBuilder();
+  final xml = XmlNodeBuilder();
   // Adobe's fixed XMP packet signature lets readers recognise the payload.
   xml.processing('xpacket', 'begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"');
   xml.element(
