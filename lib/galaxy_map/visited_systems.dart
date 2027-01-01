@@ -568,11 +568,14 @@ class VisitedSystems {
       final offset = row?['offset'] as int? ?? 0;
       final reached = cursor == null ? null : (cursor.toString(), offset);
       if (_players?.position != reached) _players = null;
+      final fresh = _players == null;
       final players = _players ??= await PlayerStateStore.load(
         db,
         current: row?['commander_id'] as String?,
         position: reached,
       );
+      // Logs of older versions wait for their commander to be known.
+      var named = fresh;
       players.since = fullReadStarted;
       // The cursor covers the active commander. Restore anyone else lazily
       // on their first Location, then keep their position across sessions.
@@ -714,6 +717,7 @@ class VisitedSystems {
           break;
         }
         friendEvents.addAll(read.friends);
+        if (read.commanders.isNotEmpty) named = true;
         if (read.more) more = true;
         // Music, chat and the like are no reason to write: the position goes on
         // with the next event which is kept.
@@ -899,6 +903,10 @@ class VisitedSystems {
           changes.saved();
         }
         if (states.isNotEmpty) changed.add(PlayerPart.fleet);
+      }
+      // The worker has closed its connection: the next import does it.
+      if (named && !_startup && await PlayerStateStore.takeKept(db, players)) {
+        changed.addAll(const {PlayerPart.codex, PlayerPart.factions});
       }
       complete = true;
     } on Object catch (error) {

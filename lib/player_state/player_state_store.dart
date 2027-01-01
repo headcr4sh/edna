@@ -42,17 +42,17 @@ abstract final class PlayerStateStore {
 
   /// Takes over the codex logs and the visits of [FactionWatch] which versions
   /// before 28 kept as JSON. A log whose commander the journal has not told of
-  /// yet waits for the next start.
-  static Future<void> takeKept(
+  /// yet waits until it does. Returns whether any was taken over.
+  static Future<bool> takeKept(
     final Database db,
     final PlayerStates players,
   ) async {
-    if (!await KeptStateStore.exists(db)) return;
+    if (!await KeptStateStore.exists(db)) return false;
     final kept = await db.rawQuery(
       'SELECT owner, key, json(json) AS json FROM kept_state '
       "WHERE owner IN ('codex', 'factions')",
     );
-    if (kept.isEmpty) return;
+    if (kept.isEmpty) return false;
     final commanders = await db.query('commander');
     final taken = <String, PlayerState>{};
     final done = <Map<String, Object?>>[];
@@ -105,6 +105,7 @@ abstract final class PlayerStateStore {
       change.saved();
     }
     await KeptStateStore.dropIfEmpty(db);
+    return taken.isNotEmpty;
   }
 
   static final List<(StateTable, List<String>)> tables = [

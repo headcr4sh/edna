@@ -1,5 +1,5 @@
 import 'dart:convert' show jsonEncode;
-import 'dart:io' show Directory, File;
+import 'dart:io' show Directory, File, FileMode;
 
 import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:edna/player_state/player_state.dart';
@@ -130,6 +130,77 @@ void main() {
       ]);
       expect(db.select('SELECT * FROM commander_faction_visit'), hasLength(1));
     });
+  });
+
+  test('a normal start takes them over, too, without showPlayer', () async {
+    final journals = Directory('${dir.path}/journals')..createSync();
+    final log = File('${journals.path}/Journal.2026-03-01T100000.01.log')
+      ..writeAsStringSync(
+        '${jsonEncode({'timestamp': '2026-03-01T10:00:00Z', 'event': 'Commander', 'FID': 'F1', 'Name': 'Jameson'})}\n'
+        '${jsonEncode({
+          'timestamp': '2026-03-01T10:00:01Z',
+          'event': 'Location',
+          'StarSystem': 'Ross 23',
+          'SystemAddress': 5,
+          'StarPos': [1, 2, 3],
+        })}\n',
+      );
+    await store.importJournals(journals);
+    await store.close();
+    Map<String, Object?> codex(final String name) => {
+      'logged': {
+        '7': {
+          'symbol': 's',
+          'name': name,
+          'system': 'Sol',
+          'first': '2026-01-01T11:00:00.000Z',
+          'last': '2026-01-01T11:00:00.000Z',
+          'regions': ['Inner Orion Spur'],
+        },
+      },
+    };
+    raw((db) {
+      db.execute(
+        'CREATE TABLE kept_state (owner TEXT NOT NULL, key TEXT NOT NULL, '
+        'json BLOB NOT NULL, PRIMARY KEY (owner, key)) WITHOUT ROWID',
+      );
+      for (final (owner, key, json) in [
+        ('codex', 'commander:Jameson', codex('Fumarole')),
+        ('codex', 'commander:Later', codex('Geyser')),
+        (
+          'factions',
+          'Ross 23',
+          {
+            'at': '2026-02-01T10:00:00.000Z',
+            'states': {
+              'Ross 23 Free': ['Boom'],
+            },
+          },
+        ),
+      ]) {
+        db.execute('INSERT INTO kept_state VALUES (?, ?, jsonb(?))', [
+          owner,
+          key,
+          jsonEncode(json),
+        ]);
+      }
+    });
+    PlayerState? shown;
+    store = VisitedSystems(file: db)..onPlayer = (state, _) => shown = state;
+    // Nothing new in the journal.
+    await store.importJournals(journals);
+    expect(shown!.codex.log.finds[7]!.name, 'Fumarole');
+    expect((shown!.factions.toJson() as Map)['visits'], hasLength(1));
+    expect(waiting(), ['commander:Later']);
+
+    // Until they are in the game.
+    log.writeAsStringSync(
+      '${jsonEncode({'timestamp': '2026-03-01T11:00:00Z', 'event': 'Commander', 'FID': 'F2', 'Name': 'Later'})}\n',
+      mode: FileMode.append,
+    );
+    await store.importJournals(journals);
+    expect(shown!.codex.log.finds[7]!.name, 'Geyser');
+    expect(waiting(), isNull);
   });
 
   test('a damaged file is no reason to fail', () async {
