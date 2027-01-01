@@ -55,6 +55,9 @@ class GameStateRecorder {
 
   /// The revision of [_status] which is saved, and whose it is.
   (String?, int) _saved = (null, 0);
+
+  /// Whose the status read last is, and when the game wrote it.
+  (String, DateTime)? _sample;
   Timer? _timer;
   Timer? _commitTimer;
   bool _running = false;
@@ -180,11 +183,22 @@ class GameStateRecorder {
   }
 
   Future<void> _save() async {
-    final fid = _session.journalState?.fid;
+    final journal = _session.journalState;
+    final fid = journal?.fid;
     if (_session.isLoading || fid == null) return;
     final status = _readStatus();
     // One which says nothing is no news about the commander.
     if (status == null || !status.isKnown) return;
+    // Written for the commander before: this one has none yet.
+    if (_sample case (final owner, final at)?
+        when owner != fid && at == status.timestamp) {
+      return;
+    }
+    if (journal?.since case final since?
+        when status.timestamp.isBefore(since)) {
+      return;
+    }
+    _sample = (fid, status.timestamp);
     _status.update(status);
     final saving = (fid, _status.revision);
     if (saving == _saved) return;

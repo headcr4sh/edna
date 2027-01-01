@@ -36,12 +36,13 @@ class JournalBacklog {
     _from = position.end;
   }
 
-  /// What is to be saved now of the commander [fid].
-  JournalState state(final String? fid) => JournalState(
+  /// What is to be saved now of the commander [fid], in the game [since].
+  JournalState state(final String? fid, final DateTime? since) => JournalState(
     position: _position,
     records: List.of(_records),
     recordsFrom: _from,
     onRead: _onSaved,
     fid: fid,
+    since: since,
   );
 }

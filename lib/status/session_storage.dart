@@ -262,6 +262,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
     _players = PlayerStates();
     _player = PlayerState();
     _fid = null;
+    _since = null;
     _setCmdr(null);
     _atLastPlace = false;
     _place.clear();
@@ -309,6 +310,9 @@ class SessionStorage with ChangeNotifier implements SessionHost {
   /// The Frontier ID of the commander the journal read now tells of, `null`
   /// until it does.
   String? _fid;
+
+  /// When they came into the game, in place of another one or none.
+  DateTime? _since;
 
   /// Whether the journal read now tells of a commander: until then the one
   /// who played last is shown.
@@ -1083,6 +1087,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
           _store(event);
         }
         _fid = fid;
+        _since = event.timestamp;
         mapChanged = true;
       }
       updated = true;
@@ -1319,7 +1324,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
   /// What is to be saved with the position in the journal; `null` while that
   /// is still caught up on.
   JournalState? get journalState =>
-      _isLoading && !_replayRead ? null : _backlog.state(_fid);
+      _isLoading && !_replayRead ? null : _backlog.state(_fid, _since);
 
   void _clearRecords() {
     commander = null;

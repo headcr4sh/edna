@@ -105,6 +105,43 @@ void main() {
     expect(saved.flags, 16777240);
   });
 
+  test('the status of one commander is not saved for the next', () async {
+    Status at(final int second, final double fuel) => Status.fromJson({
+      'timestamp': '2026-12-31T10:00:${'$second'.padLeft(2, '0')}Z',
+      'event': 'Status',
+      'Flags': 16777240,
+      'Fuel': {'FuelMain': fuel},
+    });
+    Future<double?> fuel(final String fid) async =>
+        (await store.lastStatus(fid))?.fuelMain;
+    await store.saveStatus('F2', at(0, 3));
+    status = at(1, 8);
+    final source = await play(login);
+    await recorder.save();
+    // Not saved before the other one came.
+    status = at(5, 7);
+    for (final event in ['Commander', 'LoadGame']) {
+      source.add(event, {
+        'timestamp': '2026-12-31T10:00:10Z',
+        'FID': 'F2',
+        'Name': 'Other',
+        'Commander': 'Other',
+      });
+    }
+    await pumpEventQueue();
+    expect(session.journalState?.fid, 'F2');
+    await recorder.save();
+    expect((await fuel('F1'), await fuel('F2')), (8, 3));
+    status = at(11, 2);
+    await recorder.save();
+    expect((await fuel('F1'), await fuel('F2')), (8, 2));
+    // Within the same second: it is known whose it was.
+    login(source);
+    await pumpEventQueue();
+    await recorder.save();
+    expect((await fuel('F1'), await fuel('F2')), (8, 2));
+  });
+
   test('every field of the status comes back', () async {
     const json = {
       'Flags': 3,

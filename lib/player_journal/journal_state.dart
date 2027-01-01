@@ -10,6 +10,7 @@ final class JournalState {
     this.recordsFrom,
     this.onRead,
     this.fid,
+    this.since,
   });
 
   /// `null` if the journal does not come from files.
@@ -27,4 +28,7 @@ final class JournalState {
 
   /// The commander who is in the game.
   final String? fid;
+
+  /// When another one than before came into the game as [fid].
+  final DateTime? since;
 }
