@@ -2,15 +2,31 @@ import 'dart:async';
 import 'dart:convert' show jsonEncode;
 import 'dart:io';
 
+import 'package:edna/app_settings.dart';
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxyMap;
 import 'package:edna/galaxy_map/visited_systems.dart';
-import 'package:edna/player_journal/event_record/player_journal_event_record.dart';
-import 'package:edna/player_journal/player_journal_event_record_source.dart';
-import 'package:edna/player_journal/status.dart';
+import 'package:edna/network/websocket_server.dart';
+import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/game_state_recorder.dart';
 import 'package:edna/status/session/game_watch.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../mock_preferences.dart';
+
+class _DelayedStatus extends VisitedSystems {
+  _DelayedStatus(File db) : super(file: () => db);
+
+  final requested = Completer<void>();
+  final response = Completer<Status?>();
+
+  @override
+  Future<Status?> lastStatus(String fid) async {
+    if (fid != 'F1') return null;
+    if (!requested.isCompleted) requested.complete();
+    return response.future;
+  }
+}
 
 class _Source extends PlayerJournalEventRecordSource {
   final events = StreamController<PlayerJournalEventRecord>();
@@ -199,6 +215,7 @@ void main() {
   Future<LocalPlayerJournalEventRecordSource> follow() async {
     final source = LocalPlayerJournalEventRecordSource(
       dir,
+      retryInterval: const Duration(milliseconds: 20),
       pollInterval: const Duration(milliseconds: 10),
       readCompanionFiles: false,
     );
@@ -213,6 +230,119 @@ void main() {
     }
     expect(done(), isTrue);
   }
+
+  test(
+    'shutdown in the latest journal restores the retained telemetry',
+    () async {
+      log(10).writeAsStringSync(commander('F1') + line('Shutdown'));
+      await store.saveStatus('F1', Status.fromJson({'Flags': 0x04000000}));
+      await follow();
+      await until(() => !session.isLoading && restored != null);
+      expect(session.isGameRunning, isFalse);
+      expect(session.hasCommander, isTrue);
+      expect(session.hasActiveCommander, isFalse);
+      expect(restored?.flags, 0x04000000);
+    },
+  );
+
+  test('a late status read cannot cross a commander change', () async {
+    final slow = _DelayedStatus(File('${dir.path}/galaxy.db'));
+    store = slow;
+    recorder = GameStateRecorder(
+      store: slow,
+      onStatus: (value) => restored = value,
+    );
+    final file = log(10)
+      ..writeAsStringSync(
+        commander('F1') + line('Music', {'MusicTrack': 'MainMenu'}),
+      );
+    await follow();
+    await until(() => slow.requested.isCompleted);
+    file.writeAsStringSync(
+      commander('F2') + line('Music', {'MusicTrack': 'MainMenu'}),
+      mode: FileMode.append,
+    );
+    await until(() => session.cmdr?.fid == 'F2' && !session.hasActiveCommander);
+    slow.response.complete(Status.fromJson({'Flags': 1}));
+    await pumpEventQueue();
+    expect(restored, isNull);
+  });
+
+  test('only a playing commander receives mission expiry warnings', () async {
+    final mission = line('MissionAccepted', {
+      'Name': 'Mission_Courier',
+      'MissionID': 2,
+      'Expiry': DateTime.now()
+          .toUtc()
+          .add(const Duration(minutes: 40))
+          .toIso8601String(),
+    });
+    log(10).writeAsStringSync(commander('F1') + mission + line('Shutdown'));
+    await follow();
+    await until(() => !session.isLoading);
+    expect(session.missions, hasLength(1));
+    Iterable<Object> warnings() =>
+        session.feed.where((e) => e.kind == 'missionExpiring');
+    expect(warnings(), isEmpty);
+    final next = log(11)..writeAsStringSync(menu);
+    await until(() => session.isGameRunning);
+    session.feedPart.checkMissions();
+    expect(warnings(), isEmpty);
+    next.writeAsStringSync(commander('F1'), mode: FileMode.append);
+    await until(() => session.hasActiveCommander);
+    session.feedPart.checkMissions();
+    expect(warnings(), hasLength(1));
+  });
+
+  test(
+    'clients keep offline telemetry in the menu and lose it on a switch',
+    () async {
+      mockPreferences();
+      final settings = EdnaAppSettings();
+      await settings.initialize();
+      final journal = PlayerJournal();
+      settings.journalDirOverride = dir.path;
+      addTearDown(() {
+        settings.journalDirOverride = null;
+        journal.refreshLocation();
+      });
+      File('${dir.path}/Status.json').writeAsStringSync(
+        jsonEncode({
+          'event': 'Status',
+          'timestamp': DateTime.now().toUtc().toIso8601String(),
+          'Flags': 0,
+        }),
+      );
+      journal.refreshLocation();
+      recorder = GameStateRecorder(store: store);
+      await store.saveStatus(
+        'F1',
+        Status.fromJson({
+          'Flags': 0x04000000,
+          'Fuel': {'FuelMain': 8},
+        }),
+      );
+      log(10).writeAsStringSync(commander('F1') + line('Shutdown'));
+      final file = log(11)..writeAsStringSync(menu);
+      await follow();
+      await until(
+        () =>
+            !session.isLoading &&
+            journal.lastKnownStatus.isKnown &&
+            journal.status.online,
+      );
+      final server = WebsocketServer();
+      final state = server.currentGameState();
+      expect(state.running, isTrue);
+      expect(state.status.fuelMain, 8);
+      expect(state.status.online, isFalse);
+      file.writeAsStringSync(commander('F2'), mode: FileMode.append);
+      await until(() => session.cmdr?.fid == 'F2');
+      expect(journal.lastKnownStatus.isKnown, isFalse);
+      expect(server.currentGameState().status.isKnown, isFalse);
+      expect(await store.lastStatus('F2'), isNull);
+    },
+  );
 
   test('a game left in its main menu shows its last session, until a commander '
       'is in it', () async {

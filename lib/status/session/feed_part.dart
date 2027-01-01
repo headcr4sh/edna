@@ -122,7 +122,7 @@ class FeedPart extends SessionPart {
   /// Runs [checkMissions] once a minute while there are missions - and only
   /// then, so that no timer runs for nothing.
   void watchMissions() {
-    if (_missions().isEmpty) {
+    if (!host.hasActiveCommander || _missions().isEmpty) {
       dispose();
     } else {
       _missionCheck ??= Timer.periodic(
@@ -133,7 +133,7 @@ class FeedPart extends SessionPart {
   }
 
   void checkMissions() {
-    if (host.isLoading) return;
+    if (!host.hasActiveCommander) return;
     if (_tracker.checkMissions(_missions(), DateTime.now())) {
       _show();
       host.notifyListeners();

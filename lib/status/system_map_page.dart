@@ -359,8 +359,7 @@ class _SelectedSystemState extends State<_SelectedSystem> {
         bodyRequest: widget.bodyRequest,
         survey: session.survey,
         prediction: session.bodyPrediction,
-        catalogueOnly:
-            !session.hasActiveCommander || session.musicTrack == 'MainMenu',
+        catalogueOnly: !session.hasActiveCommander,
         status: PlayerJournal().status,
         onNews: session.localNews.current?.system == map.name
             ? () => showLocalNews(context)

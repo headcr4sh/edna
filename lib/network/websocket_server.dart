@@ -1070,13 +1070,10 @@ class WebsocketServer {
   GameStateMessage currentGameState() {
     final session = SessionStorage();
     final running = gameRunning;
-    final status = running
-        ? PlayerJournal().status
-        : PlayerJournal().lastKnownStatus;
     return GameStateMessage(
       loading: session.isLoading,
       running: running,
-      status: status,
+      status: PlayerJournal().lastKnownStatus,
       system: session.systemMap?.toJson(),
       galaxy: session.galaxyMap?.toJson(),
       cargo: session.cargo?.toJson(),

@@ -7,6 +7,9 @@ abstract interface class SessionHost {
   /// Whether the state is not known yet: the journal is still caught up on.
   bool get isLoading;
 
+  /// Whether a commander is playing, including after the initial replay.
+  bool get hasActiveCommander;
+
   /// Does [set] right away, or once the journal is read up to its end: then
   /// only the last [set] of the same [key] counts.
   void publish(Object key, VoidCallback set);

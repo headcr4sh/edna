@@ -19,8 +19,7 @@ import 'package:edna/status/session_storage.dart' show SessionStorage;
 /// written together, along with how far the journal is read; the session shows
 /// it after that.
 ///
-/// After a start it brings back the last status of the game, for as long as the
-/// journal does not tell of any commander.
+/// While nobody is playing, restore the last status of the displayed commander.
 class GameStateRecorder {
   GameStateRecorder({
     final SessionStorage? session,
@@ -61,13 +60,13 @@ class GameStateRecorder {
   Timer? _timer;
   Timer? _commitTimer;
   bool _running = false;
-  bool _restored = false;
+  (String, DateTime?)? _restoring;
   Future<void>? _writing;
 
   void start() {
     stop();
     _running = true;
-    _restored = false;
+    _restoring = null;
     _session.keptInDatabase = true;
     _store.onPlayer = _session.showPlayer;
     _session.journalChanges.addListener(_onJournal);
@@ -138,27 +137,37 @@ class GameStateRecorder {
     await commit();
   }
 
+  (String, DateTime?)? get _offlineOwner {
+    final fid = _session.cmdr?.fid;
+    if (_session.isLoading || _session.hasActiveCommander || fid == null) {
+      return null;
+    }
+    final journal = _session.journalState;
+    if (journal?.fid != null && journal!.fid != fid) return null;
+    return (fid, journal?.since);
+  }
+
   void _schedule() {
     if (!_running) return;
-    if (_session.isLoading) {
-      // Another journal: looked at anew once it is read.
-      _restored = false;
-    } else if (!_restored) {
-      unawaited(_restore());
+    final owner = _offlineOwner;
+    if (owner != _restoring) {
+      _restoring = owner;
+      if (owner != null) unawaited(_restore(owner));
     }
     _timer ??= Timer(delay, () => unawaited(save()));
   }
 
-  /// Goes back to the last status of the game, once the journal is read.
-  Future<void> _restore() async {
-    _restored = true;
-    if (_session.hasCommander) return;
+  /// A login, reset or switch of journals can happen during the database read.
+  Future<void> _restore((String, DateTime?) owner) async {
     try {
-      if (_session.cmdr?.fid case final fid?) {
-        final status = await _store.lastStatus(fid);
-        if (!_running || _session.hasCommander || status == null) return;
-        _restoreStatus(status);
+      final status = await _store.lastStatus(owner.$1);
+      if (!_running ||
+          _restoring != owner ||
+          _offlineOwner != owner ||
+          status == null) {
+        return;
       }
+      _restoreStatus(status);
     } on Object catch (error, stack) {
       app.log(
         'The last status of the game cannot be read',

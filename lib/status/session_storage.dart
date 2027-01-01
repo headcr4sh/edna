@@ -246,6 +246,9 @@ class SessionStorage with ChangeNotifier implements SessionHost {
           publish(_setCmdr, () {
             final fid = cmdr?.fid;
             _setCmdr(_player.commander.commander);
+            if (_fid == null && cmdr?.fid != fid) {
+              PlayerJournal().selectCommander(cmdr?.fid);
+            }
             // The map of the system shows what this one scanned.
             if (cmdr?.fid != fid && !_isLoading) trackerChanges.value++;
           });
@@ -673,8 +676,12 @@ class SessionStorage with ChangeNotifier implements SessionHost {
 
   // The last commander record remains available between play sessions.
   bool _commanderActive = false;
+  @override
   bool get hasActiveCommander =>
-      _isGameRunning && !_isLoading && _commanderActive;
+      _isGameRunning &&
+      !_isLoading &&
+      _commanderActive &&
+      _musicTrack != 'MainMenu';
 
   bool _isGameRunning = true;
   bool get isGameRunning => _isGameRunning;
@@ -926,6 +933,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
     _hyperspace.clear();
     _commanderActive = false;
     _musicTrack = null;
+    feedPart.watchMissions();
     surveyPart.endPrediction();
     gameVersion.value = null;
     fileheader = null;
@@ -1042,6 +1050,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
 
     // A new session - or the first event of one after E.D.N.A. took the game
     // for gone - is news, whatever the event.
+    final wasActive = hasActiveCommander;
     var updated = !_isGameRunning && !_isLoading;
     _isGameRunning = true;
     if (!_isLoading) _gameWatch.start();
@@ -1096,7 +1105,11 @@ class SessionStorage with ChangeNotifier implements SessionHost {
         id is String &&
         id.isNotEmpty) {
       if (!_playerIsKept) _players.forget(id);
-      if (id == _fid) {
+      if (id == (_fid ?? cmdr?.fid)) {
+        _setCmdr(null);
+        if (event.event == 'ClearSavedGame') {
+          PlayerJournal().selectCommander(null);
+        }
         _leavePlayer();
         _clearRecords();
         loadGame = null;
@@ -1118,6 +1131,12 @@ class SessionStorage with ChangeNotifier implements SessionHost {
         if (_fid != null) _leavePlayer();
         _fid = fid;
         _since = event.timestamp;
+        PlayerJournal().selectCommander(
+          fid,
+          since: _since,
+          newCareer: event.event == 'NewCommander',
+          replayed: event.replayed,
+        );
         mapChanged = true;
       }
       updated = true;
@@ -1206,6 +1225,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
     }
     if (dockingTracker.apply(event.rawJson)) updated = true;
 
+    if (wasActive != hasActiveCommander) feedPart.watchMissions();
     if (updated) {
       notifyListeners();
     }
