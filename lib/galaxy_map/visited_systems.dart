@@ -784,6 +784,9 @@ class VisitedSystems {
                 [fid, visit.address, visit.at, visit.transport, visit.carrier],
               );
             }
+            for (final MapEntry(key: fid, value: at) in read.careers.entries) {
+              StatusStore.startOver(txn.execute, fid, at);
+            }
             for (final fid in read.carriers) {
               FleetCarrierStore.write(txn, fid, carriers[fid]!);
             }
@@ -2337,6 +2340,7 @@ const _resEvents = {
 };
 final _moreEvents = {
   'Commander',
+  'NewCommander',
   ...FleetManifest.events,
   ..._arrivals,
   ...CarrierTracker.events,
@@ -2432,6 +2436,7 @@ Future<
     List<_Scan> scans,
     Set<String> carriers,
     Set<String> colonies,
+    Map<String, DateTime> careers,
     List<(String, ColonyClaimChange)> claims,
     int end,
     String? fid,
@@ -2480,6 +2485,7 @@ _readJournal(
   final scans = <_Scan>[];
   final carrierUpdates = <String>{};
   final colonyUpdates = <String>{};
+  final careers = <String, DateTime>{};
   final claims = <(String, ColonyClaimChange)>[];
   final friends = <Map<String, dynamic>>[];
   // Whether there was something to keep, and more than about the commander.
@@ -2535,6 +2541,19 @@ _readJournal(
           }
         }
         final commander = fid;
+        if (event == 'NewCommander' && commander != null) {
+          if (DateTime.tryParse('${json['timestamp']}') case final at?) {
+            careers[commander] = at;
+          }
+          if (carriers?[commander] case final carrier?) {
+            carrier.startOver();
+            carrierUpdates.add(commander);
+          }
+          if (colonies?[commander] case final sites?) {
+            sites.clear();
+            colonyUpdates.add(commander);
+          }
+        }
         if (commander != null && PlayerState.events.contains(event)) {
           onPlayer?.call(commander, json, companion);
         }
@@ -2755,6 +2774,7 @@ _readJournal(
       scans: scans,
       carriers: carrierUpdates,
       colonies: colonyUpdates,
+      careers: careers,
       claims: claims,
       end: end,
       fid: fid,

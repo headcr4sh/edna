@@ -314,6 +314,10 @@ class PlayerState {
       last = at;
     }
     final changed = <PlayerPart>{};
+    if (event == 'NewCommander') {
+      _startOver();
+      changed.addAll(parts.keys);
+    }
     for (final MapEntry(key: name, value: part) in parts.entries) {
       if (!part.events.contains(event)) continue;
       _pending.add(name);
@@ -360,6 +364,20 @@ class PlayerState {
       _pending.add(name);
     }
     first = last = null;
+  }
+
+  /// The player deleted their save and begins a new career, under the same
+  /// Frontier ID: nothing of the one before is left, but its past sessions and
+  /// codex finds in the database.
+  void _startOver() {
+    _history
+      ..addAll(earnings.takeHistory())
+      ..addAll(codex.takeFinds());
+    for (final MapEntry(key: name, value: part) in parts.entries) {
+      part.clear();
+      _pending.add(name);
+    }
+    first = last;
   }
 
   String? _name;

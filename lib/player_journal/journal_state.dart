@@ -29,6 +29,7 @@ final class JournalState {
   /// The commander who is in the game.
   final String? fid;
 
-  /// When another one than before came into the game as [fid].
+  /// When another one than before came into the game as [fid], or a new career
+  /// began.
   final DateTime? since;
 }

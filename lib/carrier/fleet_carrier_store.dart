@@ -52,6 +52,18 @@ final class FleetCarrierJournal {
     retired.clear();
   }
 
+  /// The player deleted their save: the carrier is gone with it.
+  void startOver() {
+    final market = tracker.state.id;
+    final gone = {...retired, ?market};
+    tracker.clear();
+    clearWritten();
+    retired.addAll(gone);
+    emptyAfter = null;
+    emptyAt = fuelAt = dynamicAt = null;
+    revision++;
+  }
+
   void _record(int market, CarrierHistoryEvent event) {
     history.add((market, event));
     historyRevision++;

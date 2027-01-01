@@ -5,6 +5,7 @@ import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:edna/player_journal/journal_log_file.dart' show journalLines;
 import 'package:edna/player_journal/journal_state.dart' show JournalState;
 import 'package:edna/player_journal/player_journal_event_record_source.dart';
+import 'package:edna/player_journal/status.dart' show Status;
 import 'package:edna/status/game_state_recorder.dart';
 import 'package:edna/status/session/game_watch.dart';
 import 'package:edna/status/session_storage.dart';
@@ -347,6 +348,101 @@ void main() {
     await recorder.commit();
     expect(missions(), [7, 8]);
     expect(session.journalState!.records, isEmpty);
+  });
+
+  test('a new career under the same Frontier ID begins with nothing', () async {
+    String at(final int hour, final String lines) =>
+        lines.replaceAll('T10:00:', 'T$hour:00:');
+    Status status(final int hour) => Status.fromJson({
+      'timestamp': '2026-12-31T$hour:30:00Z',
+      'Flags': 16777216,
+      'Fuel': {'FuelMain': hour},
+    });
+    log(10).writeAsStringSync(
+      _login() +
+          _jump(1) +
+          _line('BuySuit', {
+            'Name': 'UtilitySuit_Class1',
+            'Price': 5,
+            'SuitID': 42,
+          }) +
+          _line('CarrierStats', {
+            'CarrierID': 3700,
+            'Callsign': 'X7Z-B3L',
+            'Name': 'OLD',
+          }) +
+          _line('CodexEntry', {'EntryID': 7, 'Name': 'x', 'SystemAddress': 1}) +
+          _mission(7) +
+          _line('Shutdown'),
+    );
+    await store.importJournals(journal);
+    await store.saveStatus('F1', status(10));
+    await store.close();
+    Map<String, List<Object?>> rows() => committed(
+      (db) => {
+        for (final (table, column) in const [
+          ('commander', 'name'),
+          ('commander_suit', 'suit_id'),
+          ('commander_mission', 'mission_id'),
+          ('commander_codex', 'entry_id'),
+          ('fleet_carrier', 'callsign'),
+          ('commander_status', 'fuel_main'),
+          ('codex_find', 'entry_id'),
+          ('visit', 'system_address'),
+          ('game_session', 'credits'),
+        ])
+          table: [
+            for (final row in db.select('SELECT $column FROM $table'))
+              row[column],
+          ],
+      },
+    );
+    expect(rows(), {
+      'commander': ['Jameson'],
+      'commander_suit': [42],
+      'commander_mission': [7],
+      'commander_codex': [7],
+      'fleet_carrier': ['X7Z-B3L'],
+      'commander_status': [10],
+      'codex_find': [7],
+      'visit': [1],
+      'game_session': [10],
+    });
+
+    log(11).writeAsStringSync(
+      at(
+        11,
+        _line('NewCommander', {'FID': 'F1', 'Name': 'Fresh', 'Package': 'x'}) +
+            _line('LoadGame', {
+              'FID': 'F1',
+              'Commander': 'Fresh',
+              'Credits': 1000,
+            }) +
+            _mission(8),
+      ),
+    );
+    await store.importJournals(journal);
+    final after = {
+      'commander': ['Fresh'],
+      'commander_suit': <Object?>[],
+      'commander_mission': [8],
+      'commander_codex': <Object?>[],
+      'fleet_carrier': [null],
+      'commander_status': <Object?>[],
+      // What was: not what is.
+      'codex_find': [7],
+      'visit': [1],
+      'game_session': [10, 1000],
+    };
+    expect(rows(), after);
+
+    // The same from all journals at once; the status is of the new one.
+    await store.saveStatus('F1', status(11));
+    await store.readJournalsAgain(journal, onBytes: (_) {});
+    expect(rows(), {
+      ...after,
+      'commander_status': [11],
+    });
   });
 
   test('lines tell where they end', () async {

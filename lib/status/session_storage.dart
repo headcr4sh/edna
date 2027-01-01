@@ -176,7 +176,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
     }
   }
 
-  /// Another commander is in the game: where the one before was and what they
+  /// Another commander is in the game, or a new career of the same player: where the one before was and what they
   /// did there is not theirs. Unknown until their first `Location`.
   void _leavePlayer() {
     _hyperspace.clear();
@@ -1093,7 +1093,10 @@ class SessionStorage with ChangeNotifier implements SessionHost {
     if (_store(event)) updated = true;
     if (const {'Commander', 'NewCommander', 'LoadGame'}.contains(event.event)) {
       final fid = event.rawJson['FID'];
-      if (fid is String && fid.isNotEmpty && fid != _fid) {
+      // A new career goes on under the same Frontier ID.
+      if (fid is String &&
+          fid.isNotEmpty &&
+          (fid != _fid || event.event == 'NewCommander')) {
         if (_fid != null) _leavePlayer();
         _fid = fid;
         _since = event.timestamp;
