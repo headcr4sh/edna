@@ -13,11 +13,26 @@ import 'package:edna/galaxy_map/system_address.dart';
 import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:edna/mining/edtools_res.dart' show ResKind;
 import 'package:edna/network/protocol.dart' show DataKind;
+import 'package:edna/system_map/station_store.dart' show StationStore;
 import 'package:edna/system_map/system_station.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'live_journal.dart';
+
+class _CountingReader extends Fake implements DatabaseExecutor {
+  _CountingReader(this.db);
+  final Database db;
+  int queries = 0;
+  @override
+  Future<List<Map<String, Object?>>> rawQuery(
+    String sql, [
+    List<Object?>? arguments,
+  ]) {
+    queries++;
+    return db.rawQuery(sql, arguments);
+  }
+}
 
 const _kuang = 2869708727649;
 const _other = 1000000000;
@@ -441,6 +456,50 @@ void main() {
       }
     },
   );
+
+  test('a station catalogue reads ordered lists in three queries', () async {
+    await visited.openPath();
+    final db = await raw();
+    addTearDown(db.close);
+    final batch = db.batch();
+    for (var i = 1; i <= 30; i++) {
+      batch.execute(
+        'INSERT INTO station (market_id,system_address,name) VALUES (?,?,?)',
+        [i, i == 30 ? _other : _kuang, 'Station $i'],
+      );
+      if (i.isEven) continue;
+      for (final n in [1, 0]) {
+        batch.execute('INSERT INTO station_service VALUES (?,?,?)', [
+          i,
+          n,
+          'service $i.$n',
+        ]);
+        batch.execute('INSERT INTO station_economy VALUES (?,?,?,?,?)', [
+          i,
+          n,
+          'key$n',
+          'economy $i.$n',
+          0.5,
+        ]);
+      }
+    }
+    await batch.commit(noResult: true);
+    final reader = _CountingReader(db);
+    final stations = await StationStore.read(reader, _kuang);
+    expect(reader.queries, 3);
+    expect(stations, hasLength(29));
+    for (final station in stations) {
+      final i = station.marketId;
+      expect(
+        station.services,
+        i.isEven ? isEmpty : ['service $i.0', 'service $i.1'],
+      );
+      expect(
+        station.economies.map((e) => e.name),
+        i.isEven ? isEmpty : ['economy $i.0', 'economy $i.1'],
+      );
+    }
+  });
 
   test('swapping station names and replaying keeps each market', () async {
     String port(String time, String name, int market, [String details = '']) =>

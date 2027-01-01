@@ -347,34 +347,40 @@ abstract final class StationStore {
     await db.execute('ALTER TABLE station DROP COLUMN services');
   }
 
-  /// The economies and services of the station [market], as the journal lists
-  /// them.
-  static Future<Map<String, Object?>> _lists(
+  // One bound argument even for a large system. The child tables use
+  // (market_id, position) as their primary key, in journal order.
+  static const _markets = 'market_id IN (SELECT value FROM json_each(?))';
+
+  static Future<Map<int, Map<String, List<Object?>>>> _lists(
     Future<List<Map<String, Object?>>> Function(String sql, List<Object?> args)
     query,
-    Object? market,
+    Iterable<int> markets,
   ) async {
-    final economies = await query(
-      'SELECT * FROM station_economy WHERE market_id=? ORDER BY position',
-      [market],
-    );
-    final services = await query(
-      'SELECT name FROM station_service WHERE market_id=? ORDER BY position',
-      [market],
-    );
-    return {
-      if (economies.isNotEmpty)
-        'economies': [
-          for (final e in economies)
-            {
-              'Name': e['name'],
-              'Name_Localised': ?e['label'],
-              'Proportion': e['proportion'],
-            },
-        ],
-      if (services.isNotEmpty)
-        'services': [for (final s in services) s['name']],
-    };
+    if (markets.isEmpty) return const {};
+    final args = [jsonEncode(markets.toList())];
+    final result = <int, Map<String, List<Object?>>>{};
+    for (final (table, field) in const [
+      ('station_economy', 'economies'),
+      ('station_service', 'services'),
+    ]) {
+      final rows = await query(
+        'SELECT * FROM $table WHERE $_markets ORDER BY market_id, position',
+        args,
+      );
+      for (final row in rows) {
+        final station = result[row['market_id']! as int] ??= {};
+        (station[field] ??= []).add(
+          field == 'services'
+              ? row['name']
+              : {
+                  'Name': row['name'],
+                  'Name_Localised': ?row['label'],
+                  'Proportion': row['proportion'],
+                },
+        );
+      }
+    }
+    return result;
   }
 
   static void _writeLists(JournalWriter txn, Map<String, Object?> row) {
@@ -478,16 +484,18 @@ abstract final class StationStore {
         [entry.key, entry.value.name, entry.value.at],
       );
     }
+    if (observations._byMarket.isEmpty) return;
+    final existing = {
+      for (final row in await txn.query(
+        'SELECT * FROM station WHERE $_markets',
+        [jsonEncode(observations._byMarket.keys.toList())],
+      ))
+        row['market_id']! as int: row,
+    };
+    final lists = await _lists(txn.query, existing.keys);
     for (final entry in observations._byMarket.entries) {
       final market = entry.key;
-      final existing = await txn.query(
-        'SELECT * FROM station WHERE market_id=?',
-        [market],
-      );
-      final row = <String, Object?>{
-        ...?existing.firstOrNull,
-        if (existing.isNotEmpty) ...await _lists(txn.query, market),
-      };
+      final row = <String, Object?>{...?existing[market], ...?lists[market]};
       final previous = row['system_address'] as int?;
       var dirty = false;
       for (final incoming in entry.value) {
@@ -512,8 +520,7 @@ abstract final class StationStore {
         txn.execute('DELETE FROM station_details WHERE market_id=?', [market]);
         txn.execute('DELETE FROM station WHERE market_id=?', [market]);
         changed.add(previous);
-      } else if (existing.isNotEmpty) {
-        final old = existing.first;
+      } else if (existing[market] case final old?) {
         final type = row['station_type'] as String?;
         if (old['station_type'] != type &&
             facilityLayouts.containsKey(facilityType(type)) &&
@@ -642,6 +649,10 @@ abstract final class StationStore {
       '${catalogue}ORDER BY COALESCE(e.name,s.name) COLLATE NOCASE,s.market_id',
       [address],
     );
+    final lists = await _lists(
+      db.rawQuery,
+      rows.map((row) => row['market_id']! as int),
+    );
     return [
       for (final row in rows)
         SystemStation.fromJson({
@@ -653,7 +664,7 @@ abstract final class StationStore {
                 'name' => row['edited_name'] ?? entry.value,
                 _ => entry.value,
               },
-          ...await _lists(db.rawQuery, row['market_id']),
+          ...?lists[row['market_id']],
         }),
     ];
   }
