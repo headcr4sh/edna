@@ -22,6 +22,7 @@ import 'package:edna/galaxy_map/nav_route.dart';
 import 'package:edna/galaxy_map/nav_route_service.dart';
 import 'package:edna/galaxy_map/service_search_sheet.dart';
 import 'package:edna/galaxy_map/star_buffer.dart';
+import 'package:edna/galaxy_map/procedural_names.dart' show boxelNameAt;
 import 'package:edna/galaxy_map/view/annotations.dart';
 import 'package:edna/galaxy_map/view/bookmark_colors.dart';
 import 'package:edna/galaxy_map/view/camera.dart';
@@ -762,6 +763,24 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
     _redraw();
   }
 
+  /// Tells the page title what the map is centred on, once this frame is done.
+  void _tellCenter(final ViewProjection view) {
+    final (:x, :y, :z) = view.focus;
+    // The focus is a bit below a centred system, see [systemFocus].
+    final point = (x: x, y: y + 0.5, z: z);
+    final center = (
+      // As much of the sector as is in view from top to bottom.
+      boxel: boxelNameAt(point, 2 * view.distance / view.focalLength),
+      x: point.x.round(),
+      y: point.y.round(),
+      z: point.z.round(),
+    );
+    if (center == galaxyMapCenter.value) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) galaxyMapCenter.value = center;
+    });
+  }
+
   void _request(final ViewProjection view) {
     final frustum = view.frustum;
     final low = frustum.low;
@@ -1161,6 +1180,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
           _request(_view!);
         }
         final view = _view!;
+        if (!_isHud) _tellCenter(view);
         if (_grid?.covers(view) != true) _grid = GalaxyGrid(view);
         final regions = _layers.regions;
         if (_frame?.dpr != dpr ||

@@ -23,12 +23,14 @@ import 'package:edna/galaxy_map/view/grid.dart';
 import 'package:edna/galaxy_map/view/map_options.dart';
 import 'package:edna/galaxy_map/view/navigation.dart';
 import 'package:edna/galaxy_map/view/scene.dart';
+import 'package:edna/galaxy_map/view/saved_view.dart' show galaxyMapCenter;
 import 'package:edna/galaxy_map/view/search.dart';
 import 'package:edna/l10n/numbers.dart' show formatLightYears;
 import 'package:edna/navigation.dart'
     show
         EdnaAppBarTitle,
         appBarSubtext,
+        appBarAlias,
         appBarText,
         galaxyMapFocus,
         pageRequest,
@@ -560,7 +562,38 @@ void main() {
     );
     await show(galaxy: false);
     expect(map(), same(here));
+    addTearDown(() => galaxyMapCenter.value = null);
     await show(galaxy: true);
+    final orbit = tester
+        .widget<GalaxyNavigation>(find.byType(GalaxyNavigation))
+        .camera;
+    final boxel = galaxyMapCenter.value!.boxel;
+    expect(boxel.procedural, startsWith('Wregoe '));
+    expect(
+      title('${boxel.name}  (${boxel.procedural})'.toUpperCase()),
+      findsOneWidget,
+    );
+    expect(title('0 / 0 / 0'), findsOneWidget);
+    // The title follows the camera, not the commander.
+    final focus = orbit.focus;
+    orbit.centerOn(
+      systemFocus((x: 25.2, y: -20.9, z: 25899.9)),
+      animate: false,
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(galaxyMapCenter.value!.boxel.name, startsWith('Stuemeae '));
+    expect(title('25 / -21 / 25,900'), findsOneWidget);
+    // Zoomed out, only the sector is left.
+    final pose = orbit.pose;
+    orbit.topView(_annotations(tester).view.size, animate: false);
+    await tester.pump();
+    await tester.pump();
+    expect(title('STUEMEAE'), findsOneWidget);
+    orbit.resetView(animate: false);
+    expect(orbit.pose, pose);
+    orbit.centerOn(focus, animate: false);
+    await tester.pump();
     final point = _annotations(tester).view.project(stop.position!)!;
     await tester.tapAt(
       tester.getTopLeft(find.byType(GalaxyNavigation)) + point,
@@ -1825,9 +1858,36 @@ void _hyperspace() {
 }
 
 void _appBarInfo() {
-  test('both maps have single-line titles', () {
+  test('the galaxy map is titled after the place it shows', () {
+    addTearDown(() => galaxyMapCenter.value = null);
+    galaxyMapCenter.value = null;
     expect(appBarText('galaxy_map'), 'Galaxy Map');
     expect(appBarSubtext('galaxy_map'), isEmpty);
+    galaxyMapCenter.value = (
+      boxel: (name: 'Shudun Sector', procedural: 'Wregoe'),
+      x: 0,
+      y: 0,
+      z: 0,
+    );
+    expect(appBarText('galaxy_map'), 'Shudun Sector');
+    expect(appBarAlias('galaxy_map'), 'Wregoe');
+    expect(appBarSubtext('galaxy_map'), '0 / 0 / 0');
+    galaxyMapCenter.value = (
+      boxel: (name: 'Stuemeae', procedural: null),
+      x: 25,
+      y: -21,
+      z: 25900,
+    );
+    expect(appBarSubtext('galaxy_map'), '25 / -21 / 25,900');
+    galaxyMapCenter.value = (
+      boxel: (name: '', procedural: null),
+      x: 120000,
+      y: 0,
+      z: 0,
+    );
+    expect(appBarText('galaxy_map'), 'Galaxy Map');
+  });
+  test('the system map has a single-line title', () {
     expect(appBarText('system_map', selectedSystem: 'Sol'), 'Sol');
     expect(appBarSubtext('system_map'), isEmpty);
   });

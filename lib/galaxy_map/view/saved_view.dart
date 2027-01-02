@@ -14,6 +14,14 @@ typedef SavedGalaxyView = ({
 /// Counts the selections made by [selectOnGalaxyMap], for the page title.
 final galaxySelections = ValueNotifier<int>(0);
 
+/// What the galaxy map is centred on, for the page title: the sector or a
+/// part of it, see `boxelNameAt`, and whole light years relative to Sol.
+/// `null` until the map was shown.
+final galaxyMapCenter =
+    ValueNotifier<
+      ({({String name, String? procedural}) boxel, int x, int y, int z})?
+    >(null);
+
 const galaxyViewKey = #galaxyCameraPose;
 
 SavedGalaxyView? savedGalaxyView(BuildContext context) {

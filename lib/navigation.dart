@@ -2,7 +2,7 @@ import 'dart:async' show unawaited;
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/galaxy_map/view/saved_view.dart'
-    show galaxySelections, selectedOtherSystem;
+    show galaxyMapCenter, galaxySelections, selectedOtherSystem;
 import 'package:edna/l10n/dates.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
@@ -77,7 +77,15 @@ String appBarText(final String page, {String? selectedSystem}) {
           'merits': formatNumber(session.powerplay.sessionMerits),
         }),
     ],
-    'galaxy_map' => [tr('Galaxy Map')],
+    // Where the map is, not the commander. Nothing has a name far outside of
+    // the galaxy, or before the map has been drawn.
+    'galaxy_map' => [
+      switch (galaxyMapCenter.value) {
+        (:final boxel, x: _, y: _, z: _) when boxel.name.isNotEmpty =>
+          boxel.name,
+        _ => tr('Galaxy Map'),
+      },
+    ],
     'galnet_news' => [ingameDate()],
     _ => <String>[],
   };
@@ -120,8 +128,17 @@ String? pageTitle(final String page) => switch (page) {
   _ => null,
 };
 
+/// Said in small print behind [appBarText]: another name for the same.
+String? appBarAlias(final String page) =>
+    page == 'galaxy_map' ? galaxyMapCenter.value?.boxel.procedural : null;
+
 /// Optional second line below [appBarText].
 String appBarSubtext(final String page) {
+  if (page == 'galaxy_map') {
+    final center = galaxyMapCenter.value;
+    if (center == null) return '';
+    return [center.x, center.y, center.z].map(formatNumber).join(' / ');
+  }
   if (page == 'galnet_news') {
     final days = daysSinceLastArticle.value;
     if (days == null) return '';
@@ -209,6 +226,7 @@ class _EdnaAppBarTitleState extends State<EdnaAppBarTitle> {
         SessionStorage(),
         daysSinceLastArticle,
         galaxySelections,
+        galaxyMapCenter,
       ]),
       builder: (final context, _) {
         final text = appBarText(
@@ -227,8 +245,20 @@ class _EdnaAppBarTitleState extends State<EdnaAppBarTitle> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    text.toUpperCase(),
+                  Text.rich(
+                    TextSpan(
+                      text: text.toUpperCase(),
+                      children: [
+                        if (appBarAlias(widget.page) case final alias?)
+                          TextSpan(
+                            text: '  (${alias.toUpperCase()})',
+                            style: TextStyle(
+                              fontSize: EdnaTheme.fontTiny,
+                              color: EdnaTheme.orange.withValues(alpha: 0.65),
+                            ),
+                          ),
+                      ],
+                    ),
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       letterSpacing: 1.2,

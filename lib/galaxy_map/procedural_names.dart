@@ -1,3 +1,4 @@
+import 'package:edna/galaxy_map/named_sectors.dart' show namedSectorAt;
 import 'package:edna/galaxy_map/sector_names.dart' show sectorName;
 
 // Community SystemAddress and boxel layout documented by EDTS, see doc/edts.md.
@@ -45,13 +46,59 @@ String systemName(final int address, final String? stored) {
   final y = (address >> (17 - code)) & mask;
   final z = (address >> 3) & mask;
   final index = x | y << 7 | z << 14;
-  final n1 = index ~/ _letters;
   final n2 = address >> systemNumberShift(code);
-  final letters =
-      '${_alphabet[index % 26]}${_alphabet[index ~/ 26 % 26]}-'
-      '${_alphabet[index ~/ 676 % 26]}';
-  return '${sectorLabel(systemSector(address))} $letters ${_masses[code]}'
-      '${n1 == 0 ? '' : '$n1-'}$n2';
+  return '${sectorLabel(systemSector(address))} ${_boxel(index, code)}'
+      '${index < _letters ? '' : '-'}$n2';
+}
+
+/// The part of a name all systems of a boxel share, such as `EN-H d11`.
+String _boxel(final int index, final int code) {
+  final n1 = index ~/ _letters;
+  return '${_alphabet[index % 26]}${_alphabet[index ~/ 26 % 26]}-'
+      '${_alphabet[index ~/ 676 % 26]} ${_masses[code]}${n1 == 0 ? '' : n1}';
+}
+
+/// The boxel at a position in light years relative to Sol, named as the
+/// systems in it are, and its `procedural` name where a hand-named sector
+/// takes the place of that.
+///
+/// It is the largest that fits into [extent] light years, from 10 ly (`a`) up
+/// to 640 ly (`g`), or only the sector. Empty outside of the grid.
+({String name, String? procedural}) boxelNameAt(
+  final ({double x, double y, double z}) position,
+  final double extent,
+) {
+  // The corner of the grid, see [sectorName].
+  const cornerX = -49985, cornerY = -40985, cornerZ = -24105;
+  final x = position.x - cornerX;
+  final y = position.y - cornerY;
+  final z = position.z - cornerZ;
+  final sector = sectorName(x ~/ 1280, y ~/ 1280, z ~/ 1280);
+  if (sector.isEmpty || x < 0 || y < 0 || z < 0) {
+    return (name: '', procedural: null);
+  }
+  var code = 0;
+  while (code < 7 && 20 << code <= extent) {
+    code++;
+  }
+  final size = 10 << code;
+  String within(final String sector, double x, double y, double z) => code == 7
+      ? sector
+      : '$sector ${_boxel(x ~/ size | y ~/ size << 7 | z ~/ size << 14, code)}';
+
+  final procedural = within(sector, x % 1280, y % 1280, z % 1280);
+  final named = namedSectorAt(position);
+  if (named == null) return (name: procedural, procedural: null);
+  // Counted from the boxel of the grid its own corner is in.
+  return (
+    name: within(
+      named.name,
+      position.x - named.x + (named.x - cornerX) % size,
+      position.y - named.y + (named.y - cornerY) % size,
+      position.z - named.z + (named.z - cornerZ) % size,
+    ),
+    procedural: procedural,
+  );
 }
 
 /// Three boxel letters, optionally followed by a mass code and number.
