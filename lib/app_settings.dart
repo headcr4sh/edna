@@ -703,8 +703,8 @@ class EdnaAppSettings with ChangeNotifier {
 
   /// The time of the newest event of the journal Inara was handed - or, until
   /// anything was, of the moment [inaraSendData] was switched on. Nothing of
-  /// the journal at or before it is sent: the journal is replayed from the
-  /// start of the session whenever E.D.N.A. starts, and Inara would otherwise
+  /// the journal at or before it is sent: the journal may be read
+  /// again from the start of the session, and Inara would otherwise
   /// get the same jumps and dockings again, see `Inara`.
   DateTime? get inaraSentUntil => _isInitialized
       ? DateTime.tryParse(_preferences.getString(_inaraSentUntilKey) ?? '')

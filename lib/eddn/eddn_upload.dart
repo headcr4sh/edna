@@ -1,3 +1,4 @@
+import 'package:edna/player_journal/journal_consumer.dart';
 import 'package:edna/commander_match.dart' show commanderKey;
 import 'package:edna/debug/logging_client.dart' show LoggingClient;
 import 'dart:async' show StreamSubscription, Timer, unawaited;
@@ -106,7 +107,7 @@ final ValueNotifier<EddnUploadStatus?> serverEddnUploadStatus =
 ///   asks of software under development, see [isTestBuild].
 ///
 /// Runs where the journal is read only.
-class EddnUpload with ChangeNotifier {
+class EddnUpload with ChangeNotifier implements JournalConsumer {
   EddnUpload({
     final http.Client Function()? client,
     this.url = 'https://eddn.edcd.io:4430/upload/',
@@ -192,6 +193,20 @@ class EddnUpload with ChangeNotifier {
   /// The messages waiting, for tests.
   List<Map<String, dynamic>> get queue => List.unmodifiable(_queue);
 
+  @override
+  String get checkpointName => 'eddn';
+
+  /// The queue has a place of its own, see [_persist].
+  @override
+  Object? toCheckpoint() => _builder.toJson();
+
+  @override
+  void resume(final Object? json) {
+    _builder.restore(json);
+    _replayedSignals = _builder.hasSignals;
+  }
+
+  @override
   void listenTo(final PlayerJournalEventRecordSource source) {
     stop();
     _queue.addAll([for (final s in _settings.eddnQueue) ?_decode(s)]);

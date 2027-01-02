@@ -133,6 +133,52 @@ class EddnMessageBuilder {
   /// galaxy, nothing of it goes to EDDN (as in EDDI).
   bool get isIsolated => gameMode != null && gameMode != 'MainGame';
 
+  Map<String, Object?> toJson() => {
+    'system': ?_system,
+    'address': ?_address,
+    'position': ?_position,
+    'known': [
+      for (final k in _known.values) [k.address, k.name, ...k.position],
+    ],
+    'route': [..._route],
+    'horizons': ?_horizons,
+    'odyssey': ?_odyssey,
+    'version': ?gameVersion,
+    'build': ?gameBuild,
+    'commander': ?commander,
+    'mode': ?gameMode,
+    'signals': _signals,
+  };
+
+  void restore(final Object? json) {
+    clear();
+    final saved = json! as Map;
+    _system = saved['system'] as String?;
+    _address = saved['address'] as int?;
+    _position = (saved['position'] as List?)?.cast();
+    for (final k in (saved['known'] as List).cast<List<Object?>>()) {
+      final address = k[0]! as int;
+      _known[address] = (
+        address: address,
+        name: k[1]! as String,
+        position: k.sublist(2).cast(),
+      );
+    }
+    _route = {...(saved['route'] as List).cast<int>()};
+    _horizons = saved['horizons'] as bool?;
+    _odyssey = saved['odyssey'] as bool?;
+    gameVersion = saved['version'] as String?;
+    gameBuild = saved['build'] as String?;
+    commander = saved['commander'] as String?;
+    gameMode = saved['mode'] as String?;
+    _signals
+      ..clear()
+      ..addAll((saved['signals'] as List).cast());
+  }
+
+  /// Whether a run of signals waits for its end.
+  bool get hasSignals => _signals.isNotEmpty;
+
   void clear() {
     gameMode = null;
     _system = _address = _position = null;

@@ -1,6 +1,7 @@
 import 'dart:async' show StreamSubscription, TimeoutException, Timer, unawaited;
 import 'dart:convert' show jsonDecode, jsonEncode;
 
+import 'package:edna/player_journal/journal_consumer.dart';
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/debug/logging_client.dart' show LoggingClient;
 import 'package:edna/edastro/edastro.dart' show edastroHost, edastroLimiter;
@@ -92,7 +93,7 @@ const Map<String, List<String>> edastroEventFields = {
 /// * Debug builds send to EDAstro's test address, `/api/journal.test`.
 ///
 /// Runs where the journal is read only. See `doc/edastro.md`.
-class EdastroUpload with ChangeNotifier {
+class EdastroUpload with ChangeNotifier implements JournalConsumer {
   EdastroUpload({
     final http.Client Function()? client,
     final EdnaAppSettings? settings,
@@ -148,6 +149,33 @@ class EdastroUpload with ChangeNotifier {
   @visibleForTesting
   List<Map<String, Object?>> get queue => List.unmodifiable(_queue);
 
+  @override
+  String get checkpointName => 'edastro';
+
+  @override
+  Object? toCheckpoint() => {
+    'game': _game.toJson(),
+    'odyssey': ?_odyssey,
+    'queue': _queue,
+  };
+
+  @override
+  void resume(final Object? json) {
+    final saved = json! as Map;
+    _game.restore(saved['game']);
+    _odyssey = saved['odyssey'] as bool?;
+    final until = _settings.edastroSentUntil;
+    for (final e in (saved['queue'] as List).cast<Map<String, Object?>>()) {
+      final at = DateTime.tryParse('${e['timestamp']}');
+      if (until != null && (at == null || !at.isAfter(until))) continue;
+      _queue.add(e);
+    }
+    if (_queue.isNotEmpty) {
+      _timer ??= Timer(interval, () => unawaited(flush()));
+    }
+  }
+
+  @override
   void listenTo(final PlayerJournalEventRecordSource source) {
     stop();
     _subscription = source.commanderEvents().listen(
