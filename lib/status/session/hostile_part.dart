@@ -37,6 +37,15 @@ class HostilePart extends SessionPart {
     _block.update(_tracker.report);
   }
 
+  @override
+  Object? toCheckpoint() => _tracker.toJson();
+
+  @override
+  void resume(final Object? json) {
+    _tracker.restore(json);
+    _block.update(_tracker.report);
+  }
+
   bool apply(final Map<String, dynamic> json) {
     if (!_tracker.apply(json)) return false;
     host.publish(this, () => _block.update(_tracker.report));

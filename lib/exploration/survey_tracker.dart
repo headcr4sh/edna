@@ -742,6 +742,12 @@ class SurveyTracker {
   var _systemSignals = SurveySignalTracker();
   final _pendingSignals = <int, SurveySignalTracker>{};
 
+  /// The events which made up the survey, and the signals of systems the
+  /// player has not arrived in, for [toJson]: they say more than the survey,
+  /// e.g. which scans came from this session.
+  final _visit = <Map<String, dynamic>>[];
+  final _ahead = <Map<String, dynamic>>[];
+
   Future<bool> resolveCarrierNames(
     Future<Map<String, String>> Function(List<String>) lookup,
   ) async {
@@ -761,6 +767,15 @@ class SurveyTracker {
     _clusters.clear();
     _systemSignals = SurveySignalTracker();
     _pendingSignals.clear();
+    _visit.clear();
+    _ahead.clear();
+  }
+
+  List<Object?> toJson() => [..._visit, ..._ahead];
+
+  void resume(final Object? json) {
+    clear();
+    (json! as List).cast<Map<String, dynamic>>().forEach(apply);
   }
 
   static String? _s(final Object? v) => v is String && v.isNotEmpty ? v : null;
@@ -1025,7 +1040,31 @@ class SurveyTracker {
 
   /// Takes the journal event [j] into account; returns whether the survey
   /// changed.
-  bool apply(final Map<String, dynamic> j) => _apply(j, restoring: false);
+  bool apply(final Map<String, dynamic> j) {
+    final changed = _apply(j, restoring: false);
+    switch (j['event']) {
+      case 'Location' || 'FSDJump' || 'CarrierJump':
+        if (!changed) break;
+        final address = _i(j['SystemAddress']);
+        _visit
+          ..clear()
+          ..addAll(_ahead.where((s) => _i(s['SystemAddress']) == address))
+          ..add(j);
+        _ahead.clear();
+      case 'LoadGame':
+        _ahead.clear();
+        _visit.add(j);
+      case 'FSSSignalDiscovered' when !changed:
+        final address = _i(j['SystemAddress']);
+        if (address != null && address != _survey.address) _ahead.add(j);
+      // A scan can add a detail which the survey does not show yet.
+      case 'Scan' when _here(j):
+        _visit.add(j);
+      case _ when changed:
+        _visit.add(j);
+    }
+    return changed;
+  }
 
   bool _apply(final Map<String, dynamic> j, {required bool restoring}) {
     final before = _survey;

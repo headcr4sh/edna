@@ -266,6 +266,34 @@ class DockingTracker {
         : (layout: layout, pad: pad, deadline: grantedAt?.add(dockingWindow));
   }
 
+  Map<String, Object?> toJson() => {
+    'request': ?_fleetCarrierRequest,
+    if (_granted case final granted?) ...{
+      'market': ?_market,
+      'station': ?granted.station,
+      'type': ?granted.stationType,
+      'pad': granted.pad,
+      'at': ?granted.grantedAt?.toIso8601String(),
+      'autodocking': _autodocking,
+    },
+  };
+
+  void restore(final Object? json) {
+    clear();
+    final saved = json! as Map;
+    _fleetCarrierRequest = saved['request'] as int?;
+    final pad = saved['pad'] as int?;
+    if (pad == null) return;
+    _market = saved['market'] as int?;
+    _autodocking = saved['autodocking'] == true;
+    _assign(
+      saved['station'] as String?,
+      saved['type'] as String?,
+      pad,
+      DateTime.tryParse('${saved['at']}'),
+    );
+  }
+
   void clear() {
     _market = null;
     _granted = null;

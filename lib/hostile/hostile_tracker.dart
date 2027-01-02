@@ -75,6 +75,34 @@ class HostileTracker {
     return _update();
   }
 
+  /// Who is around and online now. Those met before are in the database.
+  Map<String, Object?> toJson() => {
+    'own': ?_own,
+    'system': ?_system,
+    'wing': [..._wing],
+    'nearby': [for (final n in _nearby.values) n.toJson()],
+    'friends': [for (final f in _friends.values) f.toJson()],
+  };
+
+  void restore(final Object? json) {
+    final saved = json! as Map;
+    _own = saved['own'] as String?;
+    _system = saved['system'] as String?;
+    _wing
+      ..clear()
+      ..addAll((saved['wing'] as List).cast());
+    _nearby.clear();
+    for (final n in saved['nearby'] as List) {
+      final commander = NearbyCommander.tryFromJson(n)!;
+      _nearby[commanderKey(commander.name)] = commander;
+    }
+    for (final f in saved['friends'] as List) {
+      final friend = Friend.tryFromJson(f)!;
+      _friends[commanderKey(friend.name)] = friend;
+    }
+    _update();
+  }
+
   static (int, EncounterKind) _id(final Encounter e) =>
       (e.at.millisecondsSinceEpoch, e.kind);
 

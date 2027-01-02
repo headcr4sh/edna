@@ -189,6 +189,26 @@ class WingTracker {
     return true;
   }
 
+  Map<String, Object?> toJson() => {
+    'wing': ?wing?.toJson(),
+    'lastEvent': ?_lastWingEvent?.toIso8601String(),
+  };
+
+  void restore(final Object? json) {
+    clear();
+    final saved = json! as Map;
+    _lastWingEvent = DateTime.tryParse('${saved['lastEvent']}');
+    final wing = Wing.tryFromJson(saved['wing']);
+    if (wing == null) return;
+    _inWing = true;
+    _membersKnown = wing.membersKnown;
+    _since = wing.since;
+    _ownPlace = wing.ownPlace;
+    _members.addAll(wing.members);
+    _invited.addAll(wing.invited);
+    _activity.addAll(wing.activity);
+  }
+
   void clear() {
     _inWing = false;
     _membersKnown = true;

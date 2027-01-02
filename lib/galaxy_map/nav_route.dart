@@ -187,6 +187,8 @@ class NavRouteTracker {
 
   void clear() => _route = const NavRoute();
 
+  void restore(final Object? json) => _route = NavRoute.tryFromJson(json)!;
+
   /// Replace the plot from the companion file and locate the current system.
   void setStops(
     final List<RouteStop> stops, {

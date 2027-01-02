@@ -11,6 +11,27 @@ final class HonkTracker {
   // which automatic planet scans already contributed to the honk fraction.
   final _before = <int>{};
 
+  Map<String, Object?> toJson() => {
+    'address': ?_address,
+    'scans': [..._scans.values],
+    'honk': ?_honk,
+    'before': [..._before],
+  };
+
+  void restore(final Object? json) {
+    clear();
+    final saved = json! as Map;
+    _address = saved['address'] as int?;
+    for (final scan in (saved['scans'] as List).cast<Map<String, dynamic>>()) {
+      _scans[scan['BodyID'] as int] = scan;
+    }
+    _honk = saved['honk'] as Map<String, dynamic>?;
+    if (_honk case final honk?) {
+      _cutoff = DateTime.parse('${honk['timestamp']}').add(honkScanDelay);
+    }
+    _before.addAll((saved['before'] as List).cast());
+  }
+
   /// Planets and belt clusters can arrive before the first star.
   bool get ready => _honk != null && _scans.values.any(isHonkStar);
 

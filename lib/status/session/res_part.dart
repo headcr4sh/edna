@@ -33,6 +33,12 @@ class ResPart extends SessionPart {
   @override
   late final sections = [_block.section];
 
+  @override
+  Object? toCheckpoint() => _tracker.toJson();
+
+  @override
+  void resume(final Object? json) => _tracker.restore(json);
+
   bool apply(final Map<String, dynamic> json) {
     if (_tracker.apply(json).isEmpty) return false;
     host.publish(this, () => _block.update(_tracker.sightings));

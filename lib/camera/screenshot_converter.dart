@@ -77,6 +77,9 @@ final class ScreenshotConverter {
 
   void clearContext() => _names.clear();
 
+  Object? contextToJson() => _names.toJson();
+  void restoreContext(final Object? json) => _names.restore(json);
+
   /// Replay establishes who is flying and where. Returns the completion of a
   /// live conversion when one starts.
   Future<void>? onJournalEvent(

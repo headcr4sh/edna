@@ -126,6 +126,22 @@ class ResSightingTracker {
     }
   }
 
+  /// What the sightings of the database do not tell.
+  Map<String, Object?> toJson() => {
+    'dropped': ?dropped?.name,
+    'systems': [for (final s in _systems.values) s.toJson()],
+  };
+
+  void restore(final Object? json) {
+    final saved = json! as Map;
+    dropped = ResKind.values.asNameMap()[saved['dropped']];
+    _systems.clear();
+    for (final s in saved['systems'] as List) {
+      final system = GalaxySystem.tryFromJson(s)!;
+      _systems[system.address!] = system;
+    }
+  }
+
   void clear() {
     _known.clear();
     _systems.clear();

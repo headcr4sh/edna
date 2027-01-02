@@ -495,6 +495,34 @@ class CarrierTracker {
     'modulePacks': ?_modulePacks.toJson(),
   };
 
+  /// As [toJournalState], with what only the running session needs.
+  Map<String, Object?> toCheckpoint() => {
+    ...toJournalState(),
+    'tritium': _knownTritium,
+    if (_carrierOrbit case final orbit?)
+      'orbit': {
+        'carrier': orbit.carrier,
+        'address': orbit.location.address,
+        'body': orbit.location.body,
+      },
+  };
+
+  factory CarrierTracker.fromCheckpoint(final Object? json) {
+    final saved = (json! as Map).cast<String, Object?>();
+    final tracker = CarrierTracker.fromJournalState(saved)
+      .._knownTritium = saved['tritium']! as int;
+    if (saved['orbit'] case final Map<Object?, Object?> orbit) {
+      tracker._carrierOrbit = (
+        carrier: orbit['carrier']! as int,
+        location: (
+          address: orbit['address']! as String,
+          body: orbit['body']! as int,
+        ),
+      );
+    }
+    return tracker;
+  }
+
   /// The movements emitted by the most recent event, including several entries
   /// in one cargo transfer. The journal writer stores them without the UI cap.
   final List<CarrierCargoMove> lastMoves = [];

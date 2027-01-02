@@ -8,8 +8,7 @@ import 'package:edna/system_map/system_body.dart';
 /// `ScanBaryCentre` describe a body. The honk and `FSSAllBodiesFound` report
 /// the system's body count and whether all bodies are known. Mapping updates rings.
 ///
-/// The journal is replayed from its start, so a jump to another system
-/// forgets the previous system's bodies. Ring mappings survive a revisit.
+/// A jump to another system forgets the previous system's bodies. Ring mappings survive a revisit.
 class SystemTracker {
   String? _name;
   int? _address;
@@ -178,6 +177,49 @@ class SystemTracker {
       allBodiesFound: _allBodiesFound || stored?.allBodiesFound == true,
       bodies: journal.map(withObservations).toList(),
     ).withEdsm(edsmBodies.map(withObservations).toList(), edsmBodyCount, edsm);
+  }
+
+  Map<String, Object?> toJson() => {
+    'name': ?_name,
+    'address': ?_address,
+    if (_approachedBody case final body?)
+      'approached': {'id': ?body.id, 'name': ?body.name},
+    'bodyCount': ?_bodyCount,
+    'allFound': _allBodiesFound,
+    'bodies': {for (final e in _bodies.entries) e.key: e.value.toJson()},
+    'rings': [
+      for (final MapEntry(key: (system, owner), value: rings)
+          in _observedRings.entries)
+        {
+          'system': system,
+          'owner': owner,
+          'rings': [for (final r in rings.values) r.toJson()],
+        },
+    ],
+    'belts': _belts.toJson(),
+  };
+
+  void restore(final Object? json) {
+    clear();
+    final saved = json! as Map;
+    _name = saved['name'] as String?;
+    _address = saved['address'] as int?;
+    if (saved['approached'] case final Map<Object?, Object?> body) {
+      _approachedBody = (id: body['id'] as int?, name: body['name'] as String?);
+    }
+    _bodyCount = saved['bodyCount'] as int?;
+    _allBodiesFound = saved['allFound'] == true;
+    for (final e in (saved['bodies'] as Map).entries) {
+      _bodies['${e.key}'] = SystemBody.tryFromJson(e.value)!;
+    }
+    for (final o in (saved['rings'] as List).cast<Map<Object?, Object?>>()) {
+      _observedRings[(o['system']!, o['owner']! as String)] = {
+        for (final ring
+            in (o['rings']! as List).map(BodyRing.tryFromJson).nonNulls)
+          ring.name.toLowerCase(): ring,
+      };
+    }
+    _belts.restore(saved['belts']);
   }
 
   void clear() {

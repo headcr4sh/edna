@@ -195,6 +195,27 @@ final class BodyRing {
 final class BeltScans {
   final _byHost = <(BodyKind, int), Map<String, BodyRing>>{};
 
+  List<Object?> toJson() => [
+    for (final MapEntry(key: (kind, id), value: belts) in _byHost.entries)
+      {
+        'kind': kind.name,
+        'id': id,
+        'belts': [for (final b in belts.values) b.toJson()],
+      },
+  ];
+
+  void restore(final Object? json) {
+    clear();
+    for (final host in (json! as List).cast<Map<Object?, Object?>>()) {
+      final kind = BodyKind.values.byName(host['kind']! as String);
+      _byHost[(kind, host['id']! as int)] = {
+        for (final belt
+            in (host['belts']! as List).map(BodyRing.tryFromJson).nonNulls)
+          belt.name.toLowerCase(): belt,
+      };
+    }
+  }
+
   void clear() => _byHost.clear();
 
   bool observe(BodyParent? host, int? id, String? name, Object? distanceLs) {
