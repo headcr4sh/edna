@@ -63,7 +63,7 @@ import 'package:edna/system_map/system_body.dart'
     show SystemBody, SystemScanRows, resourceReserveLevels;
 import 'package:edna/system_map/system_station.dart';
 import 'package:flutter/foundation.dart'
-    show ValueNotifier, debugPrint, visibleForTesting;
+    show ValueNotifier, debugPrint, mapEquals, visibleForTesting;
 import 'package:sqlite3/sqlite3.dart' show jsonb, sqlite3;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show Database, OpenDatabaseOptions, SqfliteDatabaseExecutorExt, Transaction;
@@ -147,7 +147,7 @@ class VisitedSystems {
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
   @visibleForTesting
-  static const schemaVersion = 36;
+  static const schemaVersion = 37;
 
   final File Function() _file;
   final bool _startup;
@@ -165,6 +165,9 @@ class VisitedSystems {
   int importerVersion = 0;
   final _stationTypes = <(int, String), String?>{};
   (String, int)? _stationCursor;
+
+  /// Which of them `station_hint` has, `null` if that is not known.
+  Map<(int, String), String?>? _stationTypesSaved;
 
   /// The states of the commanders, as far as the journal is read.
   PlayerStates? _players;
@@ -349,6 +352,7 @@ class VisitedSystems {
         return _replay(file, directory, port, importerVersion, fromStart);
       });
       _stationCursor = stations.cursor;
+      _stationTypesSaved = null;
       _stationTypes
         ..clear()
         ..addAll(stations.types);
@@ -489,8 +493,8 @@ class VisitedSystems {
     return added;
   }
 
-  // The type hints are saved with the cursor. A cursor of before schema 35
-  // has none: recover just those of the visit, up to that exact cursor.
+  // The type hints are saved with the cursor. A cursor of before schema 37
+  // has none: recover just those of the visit, up to that exact cursor, once.
   // Never apply old transactions or borrow hints from later events.
   Future<void> _restoreStationTypes(
     List<JournalLogFileName> journals,
@@ -520,6 +524,19 @@ class VisitedSystems {
       remote = read?.telepresence ?? false;
     }
     if (!_continuesSession(previous, cursor)) _stationTypes.clear();
+  }
+
+  /// What later events are understood with; `null` if it cannot be used.
+  static Object? _encounterContext(final Object? saved) {
+    if (saved is! String) return null;
+    try {
+      final json = jsonDecode(saved) as Object?;
+      JournalEncounters(const {}).restoreContext(json);
+      return json;
+    } on Object catch (error) {
+      debugPrint('E.D.N.A. galaxy: no context of the encounters: $error');
+      return null;
+    }
   }
 
   Future<int> _queued(final Future<int> Function() run) async {
@@ -630,9 +647,10 @@ class VisitedSystems {
           : JournalLogFileName.of(File(position.path));
       final restoreTypes =
           cursor != null && _stationCursor != (cursor.toString(), offset);
+      final typesSaved = row?['station_hints'] == 1;
       final journals =
           cursor != null &&
-              (!restoreTypes || cursor.part == 1) &&
+              (!restoreTypes || typesSaved || cursor.part == 1) &&
               active != null &&
               active.file.parent.path == directory.path &&
               active.compareTo(cursor) == 0
@@ -673,10 +691,7 @@ class VisitedSystems {
       var scanAddress = row?['scan_system_address'] as int?;
       var telepresence = row?['telepresence'] == 1;
       var resDrop = ResKind.values.asNameMap()[row?['res_drop']];
-      var encounterContext = switch (row?['encounter_context']) {
-        final String saved => jsonDecode(saved) as Object?,
-        _ => null,
-      };
+      var encounterContext = _encounterContext(row?['encounter_context']);
       final met = _metCommanders ??= {
         for (final c in await db.query('met_commander', columns: ['key']))
           c['key']! as String,
@@ -744,16 +759,20 @@ class VisitedSystems {
         if (!sameSession) {
           _stationTypes.clear();
         } else if (index == 0 && restoreTypes) {
-          if (row?['station_types'] case final String saved) {
+          if (typesSaved) {
+            _stationTypesSaved = await StationStore.readHints(db);
             _stationTypes
               ..clear()
-              ..addAll({
-                for (final t
-                    in (jsonDecode(saved) as List).cast<List<Object?>>())
-                  (t[0]! as int, t[1]! as String): t[2] as String?,
-              });
+              ..addAll(_stationTypesSaved!);
           } else {
             await _restoreStationTypes(journals, cursor, offset);
+            // At once: the cursor may not move for long.
+            await writeFile((txn) async {
+              StationStore.writeHints(txn.execute, _stationTypes);
+              txn.execute('UPDATE journal_read SET station_hints = 1', []);
+              await txn.flush();
+            });
+            _stationTypesSaved = Map.of(_stationTypes);
           }
         }
         final read = await _readJournal(
@@ -870,6 +889,9 @@ class VisitedSystems {
               FleetCarrierStore.write(txn, fid, carriers[fid]!);
             }
             if (commit) {
+              if (!mapEquals(_stationTypes, _stationTypesSaved)) {
+                StationStore.writeHints(txn.execute, _stationTypes);
+              }
               for (final fid in pendingPlayers) {
                 final state = players.commanders[fid];
                 if (state == null) continue;
@@ -881,8 +903,8 @@ class VisitedSystems {
               txn.execute(
                 'INSERT OR REPLACE INTO journal_read '
                 '(id, file, offset, commander_id, last_system_address, scan_system_address, telepresence, res_drop, station_drop, importer_version, '
-                'full_read_started, full_read_at, station_types, encounter_context) '
-                'VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                'full_read_started, full_read_at, station_hints, encounter_context) '
+                'VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)',
                 [
                   file.toString(),
                   read.end,
@@ -895,11 +917,6 @@ class VisitedSystems {
                   version,
                   fullReadStarted,
                   fullReadAt,
-                  jsonEncode([
-                    for (final MapEntry(key: (address, name), :value)
-                        in _stationTypes.entries)
-                      [address, name, value],
-                  ]),
                   jsonEncode(read.encounters.contextToJson()),
                 ],
               );
@@ -932,6 +949,7 @@ class VisitedSystems {
               changes.saved();
             }
             players.position = (file.toString(), read.end);
+            _stationTypesSaved = Map.of(_stationTypes);
             added += pendingVisits;
             pendingPlayers.clear();
             batchBytes = batchFiles = pendingVisits = 0;
@@ -2165,20 +2183,25 @@ class VisitedSystems {
               await _takeFrontierRequest(db);
               await KeptStateStore.dropIfEmpty(db);
             }
-            if (from < 35) {
+            // 35 and 36 were never released.
+            if (from < 37) {
               await CheckpointStore.create(db);
-              await StateTableStore.addColumn(
-                db,
-                'journal_read',
-                'station_types TEXT',
-              );
-            }
-            if (from < 36) {
-              await StateTableStore.addColumn(
-                db,
-                'journal_read',
+              await StationStore.createHints(db);
+              for (final column in [
+                'station_hints INTEGER NOT NULL DEFAULT 0',
                 'encounter_context TEXT',
-              );
+              ]) {
+                await StateTableStore.addColumn(db, 'journal_read', column);
+              }
+              if (await StateTableStore.has(
+                db,
+                'journal_read',
+                'station_types',
+              )) {
+                await db.execute(
+                  'ALTER TABLE journal_read DROP COLUMN station_types',
+                );
+              }
             }
           },
           onOpen: (db) async {
@@ -2246,6 +2269,7 @@ class VisitedSystems {
       'carrier_name',
       'res',
       'station_edit',
+      'station_hint',
       'station_economy',
       'station_service',
       'station',
@@ -2305,12 +2329,13 @@ class VisitedSystems {
       'telepresence INTEGER NOT NULL DEFAULT 0, res_drop TEXT, '
       'importer_version INTEGER NOT NULL DEFAULT 0, '
       'full_read_started INTEGER, full_read_at INTEGER, station_drop TEXT, '
-      'station_types TEXT, encounter_context TEXT)',
+      'station_hints INTEGER NOT NULL DEFAULT 0, encounter_context TEXT)',
     );
     await BodyStore.create(db);
     await StationStore.create(db);
     await StationStore.createEdits(db);
     await StationStore.createCarrierNames(db);
+    await StationStore.createHints(db);
     await ConstructionStore.create(db);
     await PlanStore.create(db);
     await StateTableStore.create(db, StatusStore.table);
