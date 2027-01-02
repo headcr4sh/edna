@@ -4,7 +4,6 @@ import 'package:edna/galaxy_map/galaxy_service.dart' show GalaxyService;
 import 'package:edna/galaxy_map/visited_systems.dart' show VisitedSystems;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/startup_screen.dart' show showJournalImport;
-import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter/widgets.dart' show BuildContext;
 
@@ -33,13 +32,8 @@ Future<void> readJournalsAgain(final BuildContext context) async {
   if (directory == null) return;
   await showJournalImport(
     context,
-    (onBytes) => VisitedSystems.instance.readJournalsAgain(
-      directory,
-      onBytes: onBytes,
-      // The friends list is kept apart from galaxy.db: the journals tell
-      // it, too.
-      onFriends: SessionStorage().hostilePart.takeOldFriends,
-    ),
+    (onBytes) =>
+        VisitedSystems.instance.readJournalsAgain(directory, onBytes: onBytes),
   );
   // What the map shows, with what was appended meanwhile.
   GalaxyService.instance.importNow();

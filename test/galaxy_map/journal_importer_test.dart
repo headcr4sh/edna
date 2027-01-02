@@ -2647,6 +2647,9 @@ void main() {
           expect((await db.query('journal_read')).single['file'], second);
           await db.execute('DROP TABLE station');
           await db.execute(
+            'ALTER TABLE journal_read DROP COLUMN encounter_context',
+          );
+          await db.execute(
             'ALTER TABLE journal_read DROP COLUMN station_types',
           );
           await db.execute('ALTER TABLE journal_read DROP COLUMN station_drop');
@@ -2723,6 +2726,9 @@ void main() {
           await old.insert('journal_read', cursor);
           await old.execute('DROP TABLE station');
           await old.execute(
+            'ALTER TABLE journal_read DROP COLUMN encounter_context',
+          );
+          await old.execute(
             'ALTER TABLE journal_read DROP COLUMN station_types',
           );
           await old.execute(
@@ -2786,6 +2792,9 @@ void main() {
       ]) {
         await fresh.execute('DROP TABLE $table');
       }
+      await fresh.execute(
+        'ALTER TABLE journal_read DROP COLUMN encounter_context',
+      );
       await fresh.execute('ALTER TABLE journal_read DROP COLUMN station_types');
       await fresh.execute('ALTER TABLE journal_read DROP COLUMN station_drop');
       await fresh.execute('ALTER TABLE journal_read DROP COLUMN res_drop');

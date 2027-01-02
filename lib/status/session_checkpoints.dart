@@ -33,7 +33,7 @@ class SessionCheckpoints {
   static final SessionCheckpoints instance = SessionCheckpoints();
 
   /// Counts up whenever a [JournalConsumer] says something else than before.
-  static const int format = 1;
+  static const int format = 2;
 
   /// Under which the position is saved, next to the names of the consumers.
   static const String _head = 'position';

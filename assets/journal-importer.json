@@ -1,6 +1,11 @@
 {
-  "version": 8,
+  "version": 9,
   "history": [
+    {
+      "version": 9,
+      "date": "2027-01-02",
+      "reason": "Other commanders met, encounters with them and friends, also from journals written while E.D.N.A. did not run"
+    },
     {
       "version": 8,
       "date": "2026-12-31",

@@ -39,6 +39,10 @@ Version 11 adds the station catalogue and `journal_read.station_drop`. The upgra
 
 Schema 35 adds `session_checkpoint`: what the running session and the uploads hold in memory (wing, chat, docking, the system entered, unsent events), as JSON, with the journal position it belongs to. At the next start E.D.N.A. goes on from there and reads only what was appended since. What outlasts a session has tables of its own and is not in it. The checkpoint is dropped, and the newest log read from its start, if it is from another version of E.D.N.A. or format, if there is a newer log, or if a part of it cannot be used. See `lib/status/session_checkpoints.dart`.
 
+## Other commanders
+
+Who the player met, encounters with them and friends are in `met_commander`, `encounter` and `friend`. The journal import fills them, from old journals and the running game alike, in the same transaction as the journal position. `EncounterTracker` holds the rules. The running session applies the same rules to show who is around at once, but saves nothing. Schema 36 keeps what later events are understood with (the own name, the system, the wing) in `journal_read.encounter_context`. Importer version 9 reads all journals once, as those written while E.D.N.A. did not run had been left out. Clearing a commander is kept: what happened before does not count again.
+
 ## Stations
 
 Version 13 adds `station_edit` for local station corrections without resetting the journal cursor. A rename overrides the displayed name and a null name hides the station. Both survive journal replay until a newer observation of the same market arrives. Clients share the server's catalogue.

@@ -148,8 +148,9 @@ Future<Widget> _start(
     registerBundledLicenses();
   });
   // What the session keeps in `galaxy.db`, used where the journal is read.
-  SessionStorage().hostilePart.openCommanders =
-      VisitedSystems.instance.commanders;
+  SessionStorage().hostilePart
+    ..openCommanders = VisitedSystems.instance.commanders
+    ..commanderChanges = VisitedSystems.instance.commanderChanges;
   // Populate the local survey and visit store before any page asks for it.
   // GalaxyService will pick up new lines written during this import.
   if (local) {
@@ -168,8 +169,6 @@ Future<Widget> _start(
           directory,
           onBytes: progress.journalProgress,
           importerVersion: importer,
-          onFriends: (events) =>
-              unawaited(SessionStorage().hostilePart.takeOldFriends(events)),
         ),
       );
       await SessionCheckpoints.instance.load(directory);
