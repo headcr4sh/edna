@@ -910,6 +910,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
 
     // No journal to read at all: then no game is running either.
     Timer(const Duration(seconds: 2), () {
+      if (_journalSource != source) return;
       if (_isLoading && !_anyEvent && !_replayRead) {
         if (_playerIsKept) {
           _isGameRunning = false;
