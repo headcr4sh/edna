@@ -836,10 +836,15 @@ class EdnaAppSettings with ChangeNotifier {
       ? _preferences.getStringList(_edsmQueueKey) ?? const []
       : const [];
 
-  set edsmJournalQueue(final List<String> events) {
+  /// Done once they are kept; throws if they cannot be.
+  Future<void> saveEdsmJournalQueue(final List<String> events) =>
+      _saveQueue(_edsmQueueKey, events);
+
+  // No listeners: nothing shown depends on it, and it changes often.
+  Future<void> _saveQueue(final String key, final List<String> queue) async {
     if (!_isInitialized) return;
-    // No listeners: nothing shown depends on it, and it changes often.
-    unawaited(_preferences.setStringList(_edsmQueueKey, events));
+    await _preferences.setStringList(key, queue);
+    if (!_preferences.isKept) throw StateError('$key cannot be saved');
   }
 
   /// Whether the player lets E.D.N.A. send what they find to EDDN, off until
@@ -1146,10 +1151,9 @@ class EdnaAppSettings with ChangeNotifier {
       ? _preferences.getStringList(_eddnQueueKey) ?? const []
       : const [];
 
-  set eddnQueue(final List<String> messages) {
-    if (!_isInitialized) return;
-    unawaited(_preferences.setStringList(_eddnQueueKey, messages));
-  }
+  /// Done once they are kept; throws if they cannot be.
+  Future<void> saveEddnQueue(final List<String> messages) =>
+      _saveQueue(_eddnQueueKey, messages);
 
   /// The queries of the debug page in [database], the latest first, see
   /// `SqlHistory`.

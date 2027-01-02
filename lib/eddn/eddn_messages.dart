@@ -176,9 +176,6 @@ class EddnMessageBuilder {
       ..addAll((saved['signals'] as List).cast());
   }
 
-  /// Whether a run of signals waits for its end.
-  bool get hasSignals => _signals.isNotEmpty;
-
   void clear() {
     gameMode = null;
     _system = _address = _position = null;

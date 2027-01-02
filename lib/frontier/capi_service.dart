@@ -62,8 +62,10 @@ class CapiService implements JournalConsumer {
   @override
   void resume(final Object? json) {
     final saved = json! as Map;
+    final host = saved['host'];
+    if (!capiHosts.contains(host)) throw FormatException('No CAPI host: $host');
     _dockedMarket = saved['market'] as int?;
-    _api.host = saved['host'] as String;
+    _api.host = host as String;
   }
 
   @override

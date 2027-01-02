@@ -106,7 +106,7 @@ final ValueNotifier<EdsmUploadStatus?> serverEdsmUploadStatus =
 ///   growing pause, and is kept over a restart.
 ///
 /// Runs where the journal is read only.
-class EdsmJournalUpload with ChangeNotifier implements JournalConsumer {
+class EdsmJournalUpload with ChangeNotifier implements JournalQueue {
   EdsmJournalUpload({
     final http.Client Function()? client,
     this.host = 'www.edsm.net',
@@ -704,11 +704,11 @@ class EdsmJournalUpload with ChangeNotifier implements JournalConsumer {
   }
 
   /// Saves the queue - every event with its commander - and [sentUntil].
-  void _persist() {
+  Future<void> _persist() {
     _persistTimer?.cancel();
     _persistTimer = null;
     if (_sentUntil case final until?) _settings.edsmSentUntil = until;
-    _settings.edsmJournalQueue = [
+    return _persisted = _settings.saveEdsmJournalQueue([
       for (final e in _queue)
         jsonEncode({
           'commander': e.commander,
@@ -716,8 +716,23 @@ class EdsmJournalUpload with ChangeNotifier implements JournalConsumer {
           'build': ?e.build,
           'event': e.event,
         }),
-    ];
+    ])..ignore();
   }
+
+  @override
+  Future<void> saveQueue() async {
+    if (_persistTimer == null) {
+      try {
+        return await _persisted;
+      } on Object {
+        // Once more.
+      }
+    }
+    await _persist();
+  }
+
+  /// The last [_persist].
+  Future<void> _persisted = Future.value();
 
   /// Takes up what [_persist] saved. Events saved without their commander
   /// (before E.D.N.A. kept it) are dropped: whose they are is not known.

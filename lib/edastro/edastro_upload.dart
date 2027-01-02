@@ -164,6 +164,8 @@ class EdastroUpload with ChangeNotifier implements JournalConsumer {
     final saved = json! as Map;
     _game.restore(saved['game']);
     _odyssey = saved['odyssey'] as bool?;
+    // Switched off since: what waited is not sent any more.
+    if (!_settings.edastroSendData) return;
     final until = _settings.edastroSentUntil;
     for (final e in (saved['queue'] as List).cast<Map<String, Object?>>()) {
       final at = DateTime.tryParse('${e['timestamp']}');

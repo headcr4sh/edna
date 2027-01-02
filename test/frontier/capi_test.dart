@@ -334,6 +334,19 @@ void main() {
       CapiService.dockDelay = const Duration(milliseconds: 10);
     });
 
+    test('the tokens go to no host but those of Frontier', () {
+      final api = CompanionApi(token: () async => 't', cache: MemoryCache());
+      final s = CapiService(session: session, api: api);
+      for (final host in ['example.com', '', null]) {
+        expect(() => s.resume({'host': host}), throwsFormatException);
+        expect(api.host, capiLiveHost);
+      }
+      for (final version in [null, '3.8', '4.1', '4.2 beta']) {
+        s.resume({'host': capiHostFor(version)});
+        expect(api.host, capiHostFor(version));
+      }
+    });
+
     CapiService service(final Map<String, Object?> answers) => CapiService(
       session: session,
       api: CompanionApi(

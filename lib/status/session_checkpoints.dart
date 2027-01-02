@@ -1,7 +1,9 @@
 import 'dart:async' show StreamSubscription, Timer, unawaited;
 import 'dart:convert' show jsonDecode, jsonEncode;
-import 'dart:io' show Directory, FileSystemException;
+import 'dart:io' show Directory, File, FileSystemException;
+import 'dart:math' as math;
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:edna/debug/app_log.dart' as app;
 import 'package:edna/galaxy_map/visited_systems.dart' show VisitedSystems;
 import 'package:edna/player_journal/journal_consumer.dart';
@@ -33,7 +35,7 @@ class SessionCheckpoints {
   static final SessionCheckpoints instance = SessionCheckpoints();
 
   /// Counts up whenever a [JournalConsumer] says something else than before.
-  static const int format = 2;
+  static const int format = 3;
 
   /// Under which the position is saved, next to the names of the consumers.
   static const String _head = 'position';
@@ -70,7 +72,9 @@ class SessionCheckpoints {
       final end = json['end'] as int;
       if (newest == null ||
           newest.path != json['file'] ||
-          await newest.length() < end) {
+          end <= 0 ||
+          await newest.length() < end ||
+          await _fingerprint(newest, end) != json['fingerprint']) {
         return;
       }
       _found = (
@@ -80,6 +84,21 @@ class SessionCheckpoints {
       );
     } on Object catch (error, stack) {
       _tell('No checkpoint of the session can be read', error, stack);
+    }
+  }
+
+  /// Tells whether [file] still begins with the [end] bytes which were read,
+  /// by the first and the last of them: one which was replaced has others.
+  static Future<String> _fingerprint(final File file, final int end) async {
+    const size = 1024;
+    final handle = await file.open();
+    try {
+      final first = await handle.read(math.min(size, end));
+      await handle.setPosition(math.max(0, end - size));
+      final last = await handle.read(math.min(size, end));
+      return sha256.convert([...first, ...last]).toString();
+    } finally {
+      await handle.close();
     }
   }
 
@@ -155,16 +174,28 @@ class SessionCheckpoints {
     final before = _saved;
     try {
       // All of them without a pause: of the same event.
+      final states = {
+        for (final consumer in _consumers)
+          consumer.checkpointName: jsonEncode(consumer.toCheckpoint()),
+      };
+      final remote = _crew.active;
+      final queues = [
+        for (final consumer in _consumers)
+          if (consumer is JournalQueue) consumer.saveQueue(),
+      ];
+      // First what waits to be sent, then how far the journal is read: the
+      // other way round, a crash in between would lose it.
+      await Future.wait(queues);
       final now = {
         _head: jsonEncode({
           'format': format,
           'edna': ednaVersion,
           'file': position.path,
           'end': position.end,
-          'remote': _crew.active,
+          'fingerprint': await _fingerprint(File(position.path), position.end),
+          'remote': remote,
         }),
-        for (final consumer in _consumers)
-          consumer.checkpointName: jsonEncode(consumer.toCheckpoint()),
+        ...states,
       };
       _saved = null;
       await _store.writeCheckpoint({

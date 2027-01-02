@@ -68,8 +68,9 @@ class Inara with ChangeNotifier implements JournalConsumer {
   /// What was collected from the journal but not sent yet.
   final List<InaraEvent> _pending = <InaraEvent>[];
 
-  /// Being sent: as good as not sent until Inara answered.
-  List<InaraEvent> _underWay = const [];
+  /// Being sent for the commander named with it: as good as not sent until
+  /// Inara answered.
+  ({String? name, String? fid, List<InaraEvent> events})? _underWay;
 
   /// What the journal becomes at Inara; follows every event, sent or not.
   InaraJournal _journal = InaraJournal();
@@ -134,7 +135,11 @@ class Inara with ChangeNotifier implements JournalConsumer {
     'name': ?_commanderName,
     'fid': ?_commanderFrontierId,
     'pending': [
-      for (final e in [..._underWay, ..._pending]) e.toJson(),
+      if (_underWay case final batch?
+          when batch.name == _commanderName &&
+              batch.fid == _commanderFrontierId)
+        for (final e in batch.events) e.toJson(),
+      for (final e in _pending) e.toJson(),
     ],
   };
 
@@ -152,7 +157,10 @@ class Inara with ChangeNotifier implements JournalConsumer {
         e['eventData'],
         timestamp: DateTime.parse(e['eventTimestamp']! as String),
       );
-      if (until == null || event.timestamp.isAfter(until)) _pending.add(event);
+      if (_mayBeSent(event) &&
+          (until == null || event.timestamp.isAfter(until))) {
+        _pending.add(event);
+      }
     }
     if (_pending.isNotEmpty) {
       _timer ??= Timer(inaraUploadInterval, () => unawaited(_flush()));
@@ -302,7 +310,9 @@ class Inara with ChangeNotifier implements JournalConsumer {
 
   void _onEvent(final PlayerJournalEventRecord record) {
     if (record is PlayerJournalCommanderEventRecord) {
-      if (record.name != _commanderName) {
+      final other =
+          record.name != _commanderName || record.fid != _commanderFrontierId;
+      if (other) {
         // Another commander: what was collected and checked was the other's.
         _pending.clear();
         _checked = null;
@@ -310,7 +320,7 @@ class Inara with ChangeNotifier implements JournalConsumer {
           _setMatch(CommanderMatch.checking);
         }
       }
-      final changed = record.name != _commanderName || _checked == null;
+      final changed = other || _checked == null;
       _commanderName = record.name;
       // Frontier ids come as `F123456`, Inara takes that or the digits alone.
       _commanderFrontierId = record.fid;
@@ -337,11 +347,8 @@ class Inara with ChangeNotifier implements JournalConsumer {
     if (sentUntil != null && !record.timestamp.isAfter(sentUntil)) {
       return;
     }
-    final off = EdnaAppSettings().inaraTopicsOff;
     for (final event in events) {
-      // Only what the player lets go, see `InaraTopic`.
-      final topic = InaraTopic.of(event.name);
-      if (topic == null || off.contains(topic)) continue;
+      if (!_mayBeSent(event)) continue;
       // Of what replaces all Inara knows of a kind, the newest is enough.
       if (_replaces(event) case final kind?) {
         _pending.removeWhere((final e) => _replaces(e) == kind);
@@ -356,6 +363,15 @@ class Inara with ChangeNotifier implements JournalConsumer {
       return;
     }
     _timer ??= Timer(inaraUploadInterval, () => unawaited(_flush()));
+  }
+
+  /// Whether the player lets [event] go, see `InaraTopic`. Asked again before
+  /// it is sent: they may have changed their mind while it waited.
+  bool _mayBeSent(final InaraEvent event) {
+    final topic = InaraTopic.of(event.name);
+    return uploadsEnabled &&
+        topic != null &&
+        !EdnaAppSettings().inaraTopicsOff.contains(topic);
   }
 
   /// The kind of state [event] sets as a whole, so that a newer one makes it
@@ -440,12 +456,19 @@ class Inara with ChangeNotifier implements JournalConsumer {
       ..commanderName = _commanderName
       ..commanderFrontierId = _commanderFrontierId;
     final oldest = inaraNow().subtract(inaraMaxEventAge);
-    _pending.removeWhere((final e) => e.timestamp.isBefore(oldest));
+    _pending.removeWhere(
+      (final e) => e.timestamp.isBefore(oldest) || !_mayBeSent(e),
+    );
     if (_pending.isEmpty) return;
     final take = _pending.length < inaraBatchSize
         ? _pending.length
         : inaraBatchSize;
-    final batch = _underWay = _pending.sublist(0, take);
+    final batch = _pending.sublist(0, take);
+    _underWay = (
+      name: _commanderName,
+      fid: _commanderFrontierId,
+      events: batch,
+    );
     _pending.removeRange(0, take);
     _lastSent = DateTime.now();
     // `InaraApi.send` reports what went wrong itself: events which Inara did
@@ -454,7 +477,7 @@ class Inara with ChangeNotifier implements JournalConsumer {
     try {
       replies = await api.send(batch);
     } finally {
-      _underWay = const [];
+      _underWay = null;
     }
     if (replies.isNotEmpty) {
       // Inara has them: never again, not even after a restart.

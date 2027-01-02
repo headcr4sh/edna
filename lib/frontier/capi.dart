@@ -70,6 +70,13 @@ String capiHostFor(final String? gameVersion) {
 
 const String capiLiveHost = 'companion.orerve.net';
 
+/// All that [capiHostFor] names: the tokens of the player go nowhere else.
+const Set<String> capiHosts = {
+  capiLiveHost,
+  'legacy-companion.orerve.net',
+  'pts-companion.orerve.net',
+};
+
 /// [at] is when an answer was fetched, from Frontier or into the cache.
 typedef CapiAnswer = ({CapiOutcome outcome, Object? json, DateTime? at});
 

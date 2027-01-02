@@ -107,7 +107,7 @@ final ValueNotifier<EddnUploadStatus?> serverEddnUploadStatus =
 ///   asks of software under development, see [isTestBuild].
 ///
 /// Runs where the journal is read only.
-class EddnUpload with ChangeNotifier implements JournalConsumer {
+class EddnUpload with ChangeNotifier implements JournalQueue {
   EddnUpload({
     final http.Client Function()? client,
     this.url = 'https://eddn.edcd.io:4430/upload/',
@@ -198,12 +198,16 @@ class EddnUpload with ChangeNotifier implements JournalConsumer {
 
   /// The queue has a place of its own, see [_persist].
   @override
-  Object? toCheckpoint() => _builder.toJson();
+  Object? toCheckpoint() => {
+    'builder': _builder.toJson(),
+    'replayedSignals': _replayedSignals,
+  };
 
   @override
   void resume(final Object? json) {
-    _builder.restore(json);
-    _replayedSignals = _builder.hasSignals;
+    final saved = json! as Map;
+    _builder.restore(saved['builder']);
+    _replayedSignals = saved['replayedSignals'] as bool;
   }
 
   @override
@@ -231,6 +235,7 @@ class EddnUpload with ChangeNotifier implements JournalConsumer {
     _timer = null;
     _queue.clear();
     _builder.clear();
+    _replayedSignals = false;
   }
 
   void _onSettings() {
@@ -444,11 +449,28 @@ class EddnUpload with ChangeNotifier implements JournalConsumer {
     }
   }
 
-  void _persist() {
+  Future<void> _persist() {
     _persistTimer?.cancel();
     _persistTimer = null;
-    _settings.eddnQueue = [for (final m in _queue) jsonEncode(m)];
+    return _persisted = _settings.saveEddnQueue([
+      for (final m in _queue) jsonEncode(m),
+    ])..ignore();
   }
+
+  @override
+  Future<void> saveQueue() async {
+    if (_persistTimer == null) {
+      try {
+        return await _persisted;
+      } on Object {
+        // Once more.
+      }
+    }
+    await _persist();
+  }
+
+  /// The last [_persist].
+  Future<void> _persisted = Future.value();
 
   Timer? _persistTimer;
   void _persistSoon() => _persistTimer ??= Timer(persistDelay, _persist);

@@ -1,4 +1,4 @@
-import 'dart:async' show Stream, StreamController;
+import 'dart:async' show Completer, Stream, StreamController;
 import 'dart:convert' show jsonDecode, jsonEncode;
 import 'dart:io' show Directory, File;
 
@@ -1644,6 +1644,113 @@ void main() {
         ..emit(_shutdown);
       await until(() => uploaded().isNotEmpty);
       expect(uploaded(), ['addCommanderCombatKill']);
+    });
+
+    test('what waited over a restart goes only if it still may', () async {
+      EdnaAppSettings()
+        ..inaraSendData = true
+        ..inaraSentUntil = DateTime.utc(2026, 1, 1, 9)
+        ..inaraTopicsOff = {};
+      await settle();
+      final journal = _FakeJournal();
+      Inara().listenTo(journal);
+      journal
+        ..emit(_commander)
+        ..emit(_jump)
+        ..emit({
+          'event': 'PVPKill',
+          'timestamp': '2026-01-01T10:01:00Z',
+          'Victim': 'Kayahr',
+        });
+      await settle();
+      List<Object?> waiting() => [
+        for (final e in (Inara().toCheckpoint()! as Map)['pending'] as List)
+          (e as Map)['eventName'],
+      ];
+      expect(waiting(), [
+        'addCommanderTravelFSDJump',
+        'addCommanderCombatKill',
+      ]);
+      final saved = jsonEncode(Inara().toCheckpoint());
+
+      EdnaAppSettings().inaraTopicsOff = {InaraTopic.travel};
+      await settle();
+      // Nor does it go if the choice was made while it waited here.
+      answers = <Map<String, Object?>>[
+        <String, Object?>{
+          'eventStatus': 200,
+          'eventData': <String, Object?>{'commanderName': 'telemund ac'},
+        },
+      ];
+      List<Object?> uploaded() => [
+        for (final batch in sent)
+          for (final event in batch['events']! as List)
+            if ((event as Map)['eventName'] != 'getCommanderProfile')
+              event['eventName'],
+      ];
+      inaraLimiter.reset();
+      await Inara().refreshProfile();
+      inaraLimiter.reset();
+      journal.emit(_shutdown);
+      await until(() => uploaded().isNotEmpty);
+      expect(uploaded(), ['addCommanderCombatKill']);
+
+      EdnaAppSettings().inaraSentUntil = DateTime.utc(2026, 1, 1, 9);
+      Inara()
+        ..listenTo(_FakeJournal())
+        ..resume(jsonDecode(saved));
+      expect(waiting(), ['addCommanderCombatKill']);
+      EdnaAppSettings().inaraSendData = false;
+      await settle();
+      Inara()
+        ..listenTo(_FakeJournal())
+        ..resume(jsonDecode(saved));
+      expect(waiting(), isEmpty);
+    });
+
+    test('a batch under way stays with its commander', () async {
+      EdnaAppSettings()
+        ..inaraSendData = true
+        ..inaraSentUntil = DateTime.utc(2026, 1, 1, 9);
+      inaraLimiter.reset();
+      final answer = Completer<void>();
+      addTearDown(() => answer.isCompleted ? null : answer.complete());
+      final client = inaraHttpClient;
+      var sending = false;
+      answers = <Map<String, Object?>>[
+        <String, Object?>{
+          'eventStatus': 200,
+          'eventData': <String, Object?>{'commanderName': 'telemund ac'},
+        },
+      ];
+      inaraHttpClient = () => MockClient((final request) async {
+        if (request.body.contains('FSDJump')) {
+          sending = true;
+          await answer.future;
+        }
+        final copy = Request(request.method, request.url)..body = request.body;
+        return Response.fromStream(await client().send(copy));
+      });
+      List<Object?> waiting() =>
+          (Inara().toCheckpoint()! as Map)['pending'] as List;
+      final journal = _FakeJournal();
+      Inara().listenTo(journal);
+      journal
+        ..emit(_commander)
+        ..emit(_jump)
+        ..emit(_shutdown);
+      await until(() => sending);
+      expect(sending, isTrue);
+      expect(waiting(), hasLength(1), reason: 'not sent yet');
+      // The same name, but a new career.
+      journal.emit({..._commander, 'FID': 'F43'});
+      await settle();
+      expect(waiting(), isEmpty);
+      journal.emit({..._commander, 'Name': 'Jameson', 'FID': 'F1'});
+      await settle();
+      expect(waiting(), isEmpty);
+      answer.complete();
+      await settle();
     });
 
     test('while Inara is given a rest, the events wait for it', () async {

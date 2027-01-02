@@ -624,6 +624,30 @@ void main() {
       u.stop();
     });
 
+    test('a restart keeps apart which signals were replayed', () async {
+      await enable();
+      final signal = e('FSSSignalDiscovered', {
+        'SystemAddress': sol['SystemAddress'],
+        'SignalName': 'Alpha',
+      });
+      for (final replayed in [true, false]) {
+        final before = upload();
+        play(before, replayed: true);
+        before.onEvent(
+          PlayerJournalEventRecord.fromJson(signal)..replayed = replayed,
+        );
+        final after = upload()
+          ..resume(jsonDecode(jsonEncode(before.toCheckpoint())))
+          ..onEvent(PlayerJournalEventRecord.fromJson(e('FSDJump', {...sol})));
+        expect(after.queue.map((m) => m[r'$schemaRef']), [
+          if (!replayed) EddnSchema.fssSignalDiscovered,
+          EddnSchema.journal,
+        ]);
+        before.stop();
+        after.stop();
+      }
+    });
+
     test('no signals of the replay with the first live event', () async {
       await enable();
       final u = upload();

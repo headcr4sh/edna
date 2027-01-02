@@ -476,12 +476,12 @@ void main() {
           'BodyName': body,
         },
       });
-      settings.edsmJournalQueue = [
+      await settings.saveEdsmJournalQueue([
         saved('Someone Else', 'theirs'),
         saved('Telemund Ac', 'mine'),
         // Saved before the commander was kept: whose is not known.
         jsonEncode({'timestamp': '2030-01-01T09:00:00Z', 'event': 'Scan'}),
-      ];
+      ]);
       upload.listenTo(PlayerJournalEventRecordSource.empty());
       expect(upload.queue, hasLength(2));
       // The end of the (empty) journal sends what waits: first the events of

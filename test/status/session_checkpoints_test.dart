@@ -10,6 +10,8 @@ import 'package:edna/frontier/capi_service.dart' show CapiService;
 import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:edna/inara/inara.dart' show Inara;
 import 'package:edna/player_journal/journal_consumer.dart';
+import 'package:edna/preferences.dart'
+    show MemoryPreferences, debugPreferences, forgetPreferences;
 import 'package:edna/player_journal/player_journal_event_record_source.dart';
 import 'package:edna/status/game_state_recorder.dart';
 import 'package:edna/status/session/game_watch.dart';
@@ -155,6 +157,14 @@ List<String> _log() => [
   _line('SendText', {'To': 'local', 'Message': 'Hello', 'Sent': true}),
 ];
 
+/// Loses what it is given, as on a full disk.
+class _LostPreferences extends MemoryPreferences {
+  _LostPreferences(super.values);
+
+  @override
+  bool get isKept => false;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final session = SessionStorage();
@@ -170,12 +180,20 @@ void main() {
   /// The events which were read since [start].
   var read = <String>[];
 
+  /// Goes on with a database of its own.
+  var databases = 0;
+  Future<void> openStore({final bool first = false}) async {
+    if (!first) await store.close();
+    final file = File('${dir.path}/galaxy${databases++}.db');
+    store = VisitedSystems(file: () => file);
+  }
+
   setUp(() async {
     mockPreferences();
     await EdnaAppSettings().initialize();
     dir = Directory.systemTemp.createTempSync('edna_checkpoints');
     journal = Directory('${dir.path}/journal')..createSync();
-    store = VisitedSystems(file: () => File('${dir.path}/galaxy.db'));
+    await openStore(first: true);
     GameWatch.processCheck = () async => null;
     consumers = [
       Inara(),
@@ -275,6 +293,8 @@ void main() {
     expect(read, hasLength(lines.length));
     await stop();
     for (final cut in cuts) {
+      // Nothing of a run before may help.
+      await openStore();
       write(lines.sublist(0, cut));
       await start();
       await checkpoints!.save();
@@ -291,9 +311,6 @@ void main() {
       expect(read, hasLength(lines.length - cut), reason: 'after $cut events');
       expect(state(), expected, reason: 'went on after $cut events');
       await stop();
-      final db = sqlite3.open('${dir.path}/galaxy.db')
-        ..execute('DELETE FROM session_checkpoint');
-      db.close();
     }
   }
 
@@ -339,6 +356,48 @@ void main() {
     expect(read, isEmpty);
     expect(waiting('inara', 'pending'), 0);
     expect(waiting('edastro', 'queue'), 0);
+  });
+
+  group('what waits for EDSM', () {
+    const allowed = {
+      'edsm.sendData': true,
+      'edsm.sendDataSince': '2026-01-01T00:00:00Z',
+    };
+    setUp(() async {
+      mockPreferences(allowed);
+      await EdnaAppSettings().initialize();
+      EdnaAppSettings().edsmApiKey = 'key';
+      addTearDown(() => EdnaAppSettings().edsmApiKey = null);
+    });
+    List<Object?> waiting() => EdsmJournalUpload.instance.queue;
+
+    test('is saved before the position in the journal', () async {
+      write(_log());
+      await start();
+      final expected = waiting();
+      expect(expected, isNotEmpty);
+      await checkpoints!.save();
+      final saved = EdnaAppSettings().edsmJournalQueue;
+      expect(saved, hasLength(expected.length));
+      // Killed right then: nothing which is saved later counts.
+      await stop();
+      await EdnaAppSettings().saveEdsmJournalQueue(saved);
+      await start();
+      expect(read, isEmpty);
+      expect(waiting(), expected);
+    });
+
+    test('is read again if it could not be saved', () async {
+      debugPreferences = _LostPreferences(allowed);
+      forgetPreferences();
+      await EdnaAppSettings().initialize();
+      final lines = _log();
+      write(lines);
+      await start();
+      expect(waiting(), isNotEmpty);
+      await checkpoints!.save();
+      expect(await store.readCheckpoint(), isEmpty);
+    });
   });
 
   final real = Platform.environment['EDNA_TEST_JOURNAL'];
@@ -389,7 +448,7 @@ void main() {
     }
 
     Future<void> sql(final String statement) async {
-      final db = sqlite3.open('${dir.path}/galaxy.db')..execute(statement);
+      final db = sqlite3.open(store.databaseFile.path)..execute(statement);
       db.close();
     }
 
@@ -416,6 +475,38 @@ void main() {
           "UPDATE session_checkpoint SET state = '{}' WHERE name = 'capi'",
         ),
       );
+    });
+    test('if a part says nothing', () {
+      return fromStart(
+        () => sql(
+          'UPDATE session_checkpoint SET state = '
+          "json_remove(state, '\$.part7') WHERE name = 'session'",
+        ),
+      );
+    });
+    test('if a part which has to says null', () {
+      return fromStart(
+        () => sql(
+          'UPDATE session_checkpoint SET state = '
+          "json_replace(state, '\$.part7', NULL) WHERE name = 'session'",
+        ),
+      );
+    });
+    for (final end in [0, -1]) {
+      test('if it ends at $end', () {
+        return fromStart(
+          () => sql(
+            'UPDATE session_checkpoint SET state = '
+            "json_replace(state, '\$.end', $end) WHERE name = 'position'",
+          ),
+        );
+      });
+    }
+    test('if it is another one of the same name and length', () async {
+      final other = [...lines];
+      other[6] = other[6].replaceFirst('o7', 'o9');
+      await fromStart(() async => write(other), events: lines.length);
+      expect(jsonEncode(state()), isNot(contains('o7')));
     });
     test('if it is shorter than it was', () {
       return fromStart(() async => write(lines.sublist(0, 5)), events: 5);
