@@ -4,6 +4,8 @@ const Map<String, String> deStatus = {
   'Open in {shipyard}': 'In {shipyard} öffnen',
   // Ship & loadout
   'Ship & Loadout': 'Schiff & Ausstattung',
+  'Loadout not known yet: the journal tells it once you board this ship.':
+      'Ausstattung noch nicht bekannt: Das Journal nennt sie, sobald du dieses Schiff betrittst.',
   'NO SHIP DATA RECEIVED YET.': 'NOCH KEINE SCHIFFSDATEN EMPFANGEN.',
   'Hull': 'Rumpf',
   'Estimated from the last hull reading, repaired points and fitted armour and reinforcements using Coriolis data.':

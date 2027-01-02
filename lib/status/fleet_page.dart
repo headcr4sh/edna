@@ -171,17 +171,29 @@ class _Ships extends StatelessWidget {
               children: [
                 if (ship.value.shown case final value?)
                   Text(formatCredits(value)),
-                // That of the current ship has a page of its own.
-                if (ship.fitted && !ship.current)
-                  IconButton(
+                const SizedBox(width: 12),
+                // A tap on the disabled button must not reach the row, which
+                // would leave for the map.
+                GestureDetector(
+                  onTap: ship.fitted ? null : () {},
+                  excludeFromSemantics: true,
+                  child: IconButton(
                     key: ValueKey('ship-loadout-${ship.id}'),
                     icon: const Icon(Icons.settings_input_component, size: 18),
-                    tooltip: tr('Ship & Loadout'),
-                    onPressed: () => showDialog<void>(
-                      context: context,
-                      builder: (_) => _LoadoutDialog(ship.id),
-                    ),
+                    tooltip: ship.fitted
+                        ? tr('Ship & Loadout')
+                        : tr(
+                            'Loadout not known yet: the journal tells it once '
+                            'you board this ship.',
+                          ),
+                    onPressed: ship.fitted
+                        ? () => showDialog<void>(
+                            context: context,
+                            builder: (_) => _LoadoutDialog(ship.id),
+                          )
+                        : null,
                   ),
+                ),
               ],
             ),
             onTap: ship.system == null || onShowSystem == null || ship.current
@@ -193,7 +205,7 @@ class _Ships extends StatelessWidget {
   }
 }
 
-/// How a stored ship was fitted when the commander flew it last.
+/// How a ship is fitted, or was when the commander flew it last.
 class _LoadoutDialog extends StatefulWidget {
   const _LoadoutDialog(this.id);
 

@@ -4,6 +4,8 @@ const Map<String, String> frStatus = {
   'Open in {shipyard}': 'Ouvrir dans {shipyard}',
   // Ship & loadout
   'Ship & Loadout': 'Vaisseau et configuration',
+  'Loadout not known yet: the journal tells it once you board this ship.':
+      'Configuration encore inconnue : le journal l’indique dès que vous montez à bord de ce vaisseau.',
   'NO SHIP DATA RECEIVED YET.': 'AUCUNE DONNÉE DE VAISSEAU REÇUE.',
   'Hull': 'Coque',
   'Estimated from the last hull reading, repaired points and fitted armour and reinforcements using Coriolis data.':

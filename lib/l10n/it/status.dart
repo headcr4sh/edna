@@ -3,6 +3,8 @@ const Map<String, String> itStatus = {
   'Copy as SLEF': 'Copia come SLEF',
   'Open in {shipyard}': 'Apri in {shipyard}',
   'Ship & Loadout': 'Nave e loadout',
+  'Loadout not known yet: the journal tells it once you board this ship.':
+      'Loadout non ancora noto: il journal lo indica appena sali a bordo di questa nave.',
   'NO SHIP DATA RECEIVED YET.': 'ANCORA NESSUN DATO SULLA NAVE RICEVUTO.',
   'Hull': 'Scafo',
   'Estimated from the last hull reading, repaired points and fitted armour and reinforcements using Coriolis data.':

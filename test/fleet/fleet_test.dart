@@ -389,11 +389,40 @@ void main() {
       tester,
       Fleet.combine(journal: journal(), fitted: session.player.ship.fitted),
     );
-    expect(find.byKey(const ValueKey('ship-loadout-1')), findsNothing);
+    // Not known for the current one: the button is there, but does nothing.
+    final unknown = find.byKey(const ValueKey('ship-loadout-1'));
+    expect(tester.widget<IconButton>(unknown).onPressed, isNull);
+    expect(
+      tester.widget<IconButton>(unknown).tooltip,
+      startsWith('Loadout not known yet'),
+    );
     await tester.tap(find.byKey(const ValueKey('ship-loadout-5')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('ship-loadout-at')), findsOneWidget);
     expect(find.byKey(const ValueKey('copy-slef')), findsOneWidget);
+  });
+
+  testWidgets('the disabled loadout button does not open the map', (
+    tester,
+  ) async {
+    final shown = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: FleetView(
+            state: const CapiState(),
+            fleet: Fleet.combine(journal: journal()),
+            onShowSystem: shown.add,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('ship-loadout-5')));
+    await tester.pumpAndSettle();
+    expect(shown, isEmpty);
+    expect(find.byType(Dialog), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('ship-5')));
+    expect(shown, ['Sol']);
   });
 
   testWidgets('a contradiction is told below what is shown', (tester) async {

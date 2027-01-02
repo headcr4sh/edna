@@ -4,6 +4,8 @@ const Map<String, String> esStatus = {
   'Open in {shipyard}': 'Abrir en {shipyard}',
   // Ship & loadout
   'Ship & Loadout': 'Nave y configuración',
+  'Loadout not known yet: the journal tells it once you board this ship.':
+      'Configuración aún desconocida: el diario la indica en cuanto subes a bordo de esta nave.',
   'NO SHIP DATA RECEIVED YET.': 'AÚN NO SE HAN RECIBIDO DATOS DE LA NAVE.',
   'Hull': 'Casco',
   'Estimated from the last hull reading, repaired points and fitted armour and reinforcements using Coriolis data.':
