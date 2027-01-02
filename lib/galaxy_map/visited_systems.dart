@@ -14,6 +14,7 @@ import 'package:edna/colonisation/construction_materials.dart';
 import 'package:edna/codex/codex_find_store.dart' show CodexFindStore;
 import 'package:edna/colonisation/construction_store.dart';
 import 'package:edna/colonisation/plan_store.dart';
+import 'package:edna/data/checkpoint_store.dart' show CheckpointStore;
 import 'package:edna/data/edna_database.dart' show EdnaDatabase;
 import 'package:edna/data/edna_database_native.dart' show EdnaDatabaseNative;
 import 'package:edna/player_journal/journal_reader.dart';
@@ -144,7 +145,7 @@ class VisitedSystems {
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
   @visibleForTesting
-  static const schemaVersion = 34;
+  static const schemaVersion = 35;
 
   final File Function() _file;
   final bool _startup;
@@ -341,7 +342,6 @@ class VisitedSystems {
         ConstructionMaterials.current = materials;
         return _replay(file, directory, port, importerVersion, fromStart);
       });
-      // Else the first live import reads the session again for them.
       _stationCursor = stations.cursor;
       _stationTypes
         ..clear()
@@ -493,9 +493,8 @@ class VisitedSystems {
     return added;
   }
 
-  // The startup worker hands its type hints over with the cursor. Without
-  // them, e.g. after a failed import, recover just those of the visit, up to
-  // that exact cursor.
+  // The type hints are saved with the cursor. A cursor of before schema 35
+  // has none: recover just those of the visit, up to that exact cursor.
   // Never apply old transactions or borrow hints from later events.
   Future<void> _restoreStationTypes(
     List<JournalLogFileName> journals,
@@ -742,7 +741,17 @@ class VisitedSystems {
         if (!sameSession) {
           _stationTypes.clear();
         } else if (index == 0 && restoreTypes) {
-          await _restoreStationTypes(journals, cursor, offset);
+          if (row?['station_types'] case final String saved) {
+            _stationTypes
+              ..clear()
+              ..addAll({
+                for (final t
+                    in (jsonDecode(saved) as List).cast<List<Object?>>())
+                  (t[0]! as int, t[1]! as String): t[2] as String?,
+              });
+          } else {
+            await _restoreStationTypes(journals, cursor, offset);
+          }
         }
         final read = await _readJournal(
           file.file,
@@ -871,8 +880,8 @@ class VisitedSystems {
               txn.execute(
                 'INSERT OR REPLACE INTO journal_read '
                 '(id, file, offset, commander_id, last_system_address, scan_system_address, telepresence, res_drop, station_drop, importer_version, '
-                'full_read_started, full_read_at) '
-                'VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                'full_read_started, full_read_at, station_types) '
+                'VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                 [
                   file.toString(),
                   read.end,
@@ -885,6 +894,11 @@ class VisitedSystems {
                   version,
                   fullReadStarted,
                   fullReadAt,
+                  jsonEncode([
+                    for (final MapEntry(key: (address, name), :value)
+                        in _stationTypes.entries)
+                      [address, name, value],
+                  ]),
                 ],
               );
             }
@@ -1270,6 +1284,23 @@ class VisitedSystems {
       return 0;
     });
     return changed;
+  }
+
+  /// The checkpoint of the session, see `SessionCheckpoints`.
+  Future<Map<String, String>> readCheckpoint() async {
+    final db = await _database();
+    return db == null ? {} : CheckpointStore.read(db);
+  }
+
+  Future<void> writeCheckpoint(
+    final Map<String, String> states, {
+    required final bool anew,
+  }) async {
+    final db = await _database();
+    if (db == null) return;
+    await db.transaction(
+      (txn) => CheckpointStore.write(txn, states, anew: anew),
+    );
   }
 
   /// Keeps [status] as the latest of the commander [fid].
@@ -2120,6 +2151,14 @@ class VisitedSystems {
               await _takeFrontierRequest(db);
               await KeptStateStore.dropIfEmpty(db);
             }
+            if (from < 35) {
+              await CheckpointStore.create(db);
+              await StateTableStore.addColumn(
+                db,
+                'journal_read',
+                'station_types TEXT',
+              );
+            }
           },
           onOpen: (db) async {
             await db.execute('PRAGMA foreign_keys = ON');
@@ -2244,7 +2283,8 @@ class VisitedSystems {
       'last_system_address INTEGER, scan_system_address INTEGER, '
       'telepresence INTEGER NOT NULL DEFAULT 0, res_drop TEXT, '
       'importer_version INTEGER NOT NULL DEFAULT 0, '
-      'full_read_started INTEGER, full_read_at INTEGER, station_drop TEXT)',
+      'full_read_started INTEGER, full_read_at INTEGER, station_drop TEXT, '
+      'station_types TEXT)',
     );
     await BodyStore.create(db);
     await StationStore.create(db);
@@ -2253,6 +2293,7 @@ class VisitedSystems {
     await ConstructionStore.create(db);
     await PlanStore.create(db);
     await StateTableStore.create(db, StatusStore.table);
+    await CheckpointStore.create(db);
     await PlayerStateStore.create(db);
     await SessionHistoryStore.create(db);
     await CodexFindStore.create(db);

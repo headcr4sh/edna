@@ -35,6 +35,10 @@ The importer keeps RES observations even in remote multicrew. `FSSSignalDiscover
 
 Version 11 adds the station catalogue and `journal_read.station_drop`. The upgrade clears the saved journal position in the same transaction. Importer version 3 reads all available journals from the beginning to collect stations and installations. Subsequent starts resume at the new position.
 
+## Session checkpoint
+
+Schema 35 adds `session_checkpoint`: what the running session and the uploads hold in memory (wing, chat, docking, the system entered, unsent events), as JSON, with the journal position it belongs to. At the next start E.D.N.A. goes on from there and reads only what was appended since. What outlasts a session has tables of its own and is not in it. The checkpoint is dropped, and the newest log read from its start, if it is from another version of E.D.N.A. or format, if there is a newer log, or if a part of it cannot be used. See `lib/status/session_checkpoints.dart`.
+
 ## Stations
 
 Version 13 adds `station_edit` for local station corrections without resetting the journal cursor. A rename overrides the displayed name and a null name hides the station. Both survive journal replay until a newer observation of the same market arrives. Clients share the server's catalogue.
@@ -67,7 +71,7 @@ Outside the databases stay the bookmarks (`bookmarks.json`, read and written by 
 
 Docking events, docked locations and settlement approaches can identify a market directly. A `SupercruiseDestinationDrop` with a MarketID followed by a matching `SupercruiseExit` at a star or planet can also identify an orbital installation. An exit at a station body alone could be a mobile megaship. It can supply a body ID to a confirmed market. Construction depots are temporary.
 
-A rename updates the same market even if two facilities exchange names. When a market changes systems, the latest location wins. Body IDs and coordinates belong to the previous system and cannot follow the market. Exploration shows FSS station and installation contacts for the current visit only. An FSS signal cannot create or rename a station. During a visit, a signal with the same system address and name can supply the type of a confirmed market when the journal omits it or reports `SurfaceStation`. These signals are held only in memory and discarded on departure. When resuming with a cold cache, the importer reads the matching session up to the saved byte offset to restore type hints without applying transactions again. Importer version 6 replays the journals once to repair missing types.
+A rename updates the same market even if two facilities exchange names. When a market changes systems, the latest location wins. Body IDs and coordinates belong to the previous system and cannot follow the market. Exploration shows FSS station and installation contacts for the current visit only. An FSS signal cannot create or rename a station. During a visit, a signal with the same system address and name can supply the type of a confirmed market when the journal omits it or reports `SurfaceStation`. These signals are discarded on departure. Schema 35 saves them with the journal position (`journal_read.station_types`). For a position saved before, the importer reads the matching session up to the saved byte offset once to restore type hints without applying transactions again. Importer version 6 replays the journals once to repair missing types.
 
 ## Reading every journal again
 
