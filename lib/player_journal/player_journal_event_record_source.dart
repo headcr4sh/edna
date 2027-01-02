@@ -303,9 +303,7 @@ class LocalPlayerJournalEventRecordSource
     }
     final tailer = FileTailer(
       journalFile,
-      follow: true,
-      bytes: '+$from',
-      bufferSize: 8192,
+      from: from,
       readTimeout: pollInterval,
     );
     // A crashed or killed game writes no `Shutdown`: the next session just
