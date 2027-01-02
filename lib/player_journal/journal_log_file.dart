@@ -1,5 +1,4 @@
-import 'dart:async' show StreamTransformer;
-import 'dart:convert' show LineSplitter, Utf8Decoder;
+import 'dart:convert' show Utf8Decoder;
 import 'dart:io';
 import 'dart:typed_data' show BytesBuilder, Uint8List;
 import 'package:path/path.dart' as path;
@@ -137,29 +136,63 @@ Future<int> endOfLastLine(final File file) async {
   }
 }
 
-/// The lines of a file read from the byte offset [from], each with the offset
-/// after its newline: where the importer goes on, see `JournalState`. A last
-/// line without a newline is not complete, and does not count as read.
-StreamTransformer<List<int>, (String, int)> journalLines([final int from = 0]) {
-  const decoder = Utf8Decoder(allowMalformed: true);
-  final partial = BytesBuilder(copy: false);
-  var end = from;
-  return StreamTransformer.fromHandlers(
-    handleData: (final block, final sink) {
-      var start = 0;
-      while (true) {
-        final next = block.indexOf(0x0A, start) + 1;
-        if (next == 0) break;
-        partial.add(block.sublist(start, next));
-        start = next;
-        end += partial.length;
-        for (final line in LineSplitter.split(
-          decoder.convert(partial.takeBytes()),
-        )) {
-          sink.add((line, end));
-        }
+/// A complete line of a journal: the bytes of [data] from [start] to [stop].
+class JournalLine {
+  const JournalLine._(this.data, this.start, this.stop, this.end);
+
+  final Uint8List data;
+  final int start;
+  final int stop;
+
+  /// The offset in the file after the line and its newline: where the importer
+  /// goes on, see `JournalState`.
+  final int end;
+
+  /// Decoded only when asked for: the importer skips most lines by their bytes.
+  String get text =>
+      const Utf8Decoder(allowMalformed: true).convert(data, start, stop);
+}
+
+/// Splits the blocks read from a journal into lines, for the session and the
+/// importer alike. A last line without a newline is not complete: it waits for
+/// the next block, and does not count as read.
+class JournalLineSplitter {
+  /// For blocks read from the byte offset [from] on.
+  JournalLineSplitter([final int from = 0]) : _end = from;
+
+  final _partial = BytesBuilder(copy: false);
+  int _end;
+
+  /// The offset after the last complete line.
+  int get end => _end;
+
+  /// The offset after the last block, with the line which is not complete.
+  int get position => _end + _partial.length;
+
+  /// The lines, but for empty ones, which [block] completes.
+  List<JournalLine> add(final List<int> block) {
+    final split = block.lastIndexOf(0x0a) + 1;
+    if (split == 0) {
+      _partial.add(block);
+      return const [];
+    }
+    // A line can span blocks, and so can a UTF-8 character or a CRLF.
+    _partial.add(split == block.length ? block : block.sublist(0, split));
+    final data = _partial.takeBytes();
+    if (split < block.length) _partial.add(block.sublist(split));
+    final lines = <JournalLine>[];
+    var start = 0;
+    for (var i = 0; i < data.length; i++) {
+      if (data[i] != 0x0a && data[i] != 0x0d) continue;
+      final stop = i;
+      // The data ends with a newline: there is a byte after a CR.
+      if (data[i] == 0x0d && data[i + 1] == 0x0a) i++;
+      if (stop > start) {
+        lines.add(JournalLine._(data, start, stop, _end + i + 1));
       }
-      if (start < block.length) partial.add(block.sublist(start));
-    },
-  );
+      start = i + 1;
+    }
+    _end += data.length;
+    return lines;
+  }
 }

@@ -1,8 +1,8 @@
-import 'dart:convert' show Utf8Decoder, jsonDecode, jsonEncode;
+import 'dart:convert' show jsonDecode, jsonEncode;
 import 'dart:io' show Directory, File, FileSystemException;
 import 'dart:isolate' show Isolate, ReceivePort, SendPort;
 import 'dart:math' as math;
-import 'dart:typed_data' show BytesBuilder, Uint8List, Uint32List;
+import 'dart:typed_data' show Uint8List, Uint32List;
 
 import 'package:edna/carrier/carrier_orders.dart';
 import 'package:edna/carrier/carrier_tracker.dart' show CarrierTracker;
@@ -315,7 +315,7 @@ class VisitedSystems {
     required void Function(JournalByteProgress) onBytes,
     final int importerVersion = 0,
     final void Function(List<Map<String, dynamic>>)? onFriends,
-  }) => _importInWorker(
+  }) => instance._importInWorker(
     visitedSystemsFile(),
     directory,
     onBytes: onBytes,
@@ -323,7 +323,7 @@ class VisitedSystems {
     onFriends: onFriends,
   );
 
-  static Future<int> _importInWorker(
+  Future<int> _importInWorker(
     final File file,
     final Directory directory, {
     required final void Function(JournalByteProgress) onBytes,
@@ -336,10 +336,15 @@ class VisitedSystems {
     updates.cast<JournalByteProgress>().listen(onBytes);
     try {
       final materials = ConstructionMaterials.current;
-      final (added, friends) = await Isolate.run(() {
+      final (added, friends, stations) = await Isolate.run(() {
         ConstructionMaterials.current = materials;
         return _replay(file, directory, port, importerVersion, fromStart);
       });
+      // Else the first live import reads the session again for them.
+      _stationCursor = stations.cursor;
+      _stationTypes
+        ..clear()
+        ..addAll(stations.types);
       if (friends.isNotEmpty) onFriends?.call(friends);
       return added;
     } finally {
@@ -347,7 +352,14 @@ class VisitedSystems {
     }
   }
 
-  static Future<(int, List<Map<String, dynamic>>)> _replay(
+  static Future<
+    (
+      int,
+      List<Map<String, dynamic>>,
+      ({(String, int)? cursor, Map<(int, String), String?> types}) stations,
+    )
+  >
+  _replay(
     File file,
     Directory directory,
     SendPort port,
@@ -373,7 +385,11 @@ class VisitedSystems {
           port.send(p);
         }, fromStart: fromStart),
       );
-      return (added, store.friendEvents);
+      return (
+        added,
+        store.friendEvents,
+        (cursor: store._stationCursor, types: store._stationTypes),
+      );
     } finally {
       await store.close();
     }
@@ -476,8 +492,9 @@ class VisitedSystems {
     return added;
   }
 
-  // The startup worker and live importer share a database cursor but no
-  // memory. Recover just the visit's type hints up to that exact cursor.
+  // The startup worker hands its type hints over with the cursor. Without
+  // them, e.g. after a failed import, recover just those of the visit, up to
+  // that exact cursor.
   // Never apply old transactions or borrow hints from later events.
   Future<void> _restoreStationTypes(
     List<JournalLogFileName> journals,
@@ -2960,54 +2977,36 @@ _readJournal(
         end = limit;
       }
 
-      // Only decode up to a newline. A trailing fragment can span blocks,
-      // including a split UTF-8 character or the CR of a CRLF terminator.
-      final partial = BytesBuilder(copy: false);
-      const decoder = Utf8Decoder(allowMalformed: true);
+      final splitter = JournalLineSplitter(end);
       await for (final block
           in records != null
               ? const Stream<List<int>>.empty()
               : file.openRead(from, limit)) {
         // The last block is reported by the caller only after commit.
-        final bytes = end - from + partial.length;
+        final bytes = splitter.position - from;
         if (bytes > 0) onBytes?.call(bytes);
-        final split = block.lastIndexOf(0x0a) + 1;
-        if (split > 0) {
-          partial.add(split == block.length ? block : block.sublist(0, split));
-          final data = partial.takeBytes();
-          final through = cutoff - end;
-          end += data.length;
-          var start = 0;
-          for (var i = 0; i < data.length; i++) {
-            if (data[i] != 10 && data[i] != 13) continue;
-            final first = start;
-            final stop = i;
-            // Keep the entire CRLF on the same side of the migration cursor.
-            if (data[i] == 13 && data[i + 1] == 10) i++;
-            start = i + 1;
-            if (stop == first) continue;
-            final event = _eventName(data, first, stop);
-            final known = names.contains(event);
-            if (!known && event != null && event != 'FSSSignalDiscovered') {
-              continue;
-            }
-            final line = decoder.convert(data, first, stop);
-            if (!known) {
-              final filter = event == null ? relevant : _signalLine;
-              if (!filter.hasMatch(line)) continue;
-            }
-            historical = start <= through;
-            readLine(line, event);
-            if (pendingMarket case final Future<void> read) {
-              pendingMarket = null;
-              await read;
-            }
+        for (final line in splitter.add(block)) {
+          final event = _eventName(line.data, line.start, line.stop);
+          final known = names.contains(event);
+          if (!known && event != null && event != 'FSSSignalDiscovered') {
+            continue;
+          }
+          final text = line.text;
+          if (!known) {
+            final filter = event == null ? relevant : _signalLine;
+            if (!filter.hasMatch(text)) continue;
+          }
+          historical = line.end <= cutoff;
+          readLine(text, event);
+          if (pendingMarket case final Future<void> read) {
+            pendingMarket = null;
+            await read;
           }
         }
-        if (split < block.length) partial.add(block.sublist(split));
       }
+      end = splitter.end;
       // A file truncated after the snapshot must not advance the cursor.
-      if (end + partial.length != limit) return null;
+      if (splitter.position != limit) return null;
     }
     return (
       commanders: commanders,

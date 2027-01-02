@@ -857,6 +857,30 @@ void main() {
     );
   });
 
+  test('a live import takes the FSS types over from the worker', () async {
+    final signal = _line(
+      '10:00:02Z',
+      'FSSSignalDiscovered',
+      ',"SystemAddress":$_kuang,"SignalName":"Blake Beacon","SignalType":"Installation"',
+    );
+    final before = _commander('10:00:00Z') + _jump('10:00:01Z');
+    final drop = _line(
+      '10:00:03Z',
+      'SupercruiseDestinationDrop',
+      ',"Type":"Blake Beacon","MarketID":41',
+    );
+    final file = log(first)..writeAsStringSync(before + signal + drop);
+    await visited.readJournalsAgain(journal, onBytes: (_) {});
+    // What is imported is not read again: nobody misses the signal.
+    file.writeAsStringSync(
+      '$before${' ' * (signal.length - 1)}\n$drop'
+      '${_line('10:00:04Z', 'SupercruiseExit', ',"SystemAddress":$_kuang,"BodyID":2,"BodyType":"Planet"')}',
+    );
+    await visited.importJournals(journal, live: () => readTo(file));
+    final station = (await visited.scans(_kuang, null)).stations.single;
+    expect((station.stationType, station.parentId), ('Installation', 2));
+  });
+
   test('a marketless observation cannot update even a unique name', () async {
     log(first).writeAsStringSync(
       _commander('10:00:00Z') +
@@ -2663,9 +2687,7 @@ void main() {
           for (final table in created.where((row) => row['type'] == 'table')) {
             await old.execute('DROP TABLE ${table['name']}');
           }
-          await old.execute('INSERT INTO commander (fid) VALUES (?)', [
-            'F1',
-          ]);
+          await old.execute('INSERT INTO commander (fid) VALUES (?)', ['F1']);
           await old.insert('journal_read', cursor);
           await old.execute('DROP TABLE station');
           await old.execute(

@@ -2,7 +2,8 @@ import 'dart:convert' show jsonEncode, utf8;
 import 'dart:io' show Directory, File, FileMode;
 
 import 'package:edna/galaxy_map/visited_systems.dart';
-import 'package:edna/player_journal/journal_log_file.dart' show journalLines;
+import 'package:edna/player_journal/journal_log_file.dart'
+    show JournalLineSplitter;
 import 'package:edna/player_journal/journal_state.dart' show JournalState;
 import 'package:edna/player_journal/player_journal_event_record_source.dart';
 import 'package:edna/player_journal/status.dart' show Status;
@@ -877,17 +878,23 @@ void main() {
     expect(await kept(), before);
   });
 
-  test('lines tell where they end', () async {
+  test('lines tell where they end', () {
     final bytes = utf8.encode('{"a":"é"}\r\n\n{"b":"ü"}\n{"c":42}');
     for (final size in [1, 3, 100]) {
-      final lines = await Stream<List<int>>.fromIterable([
+      final splitter = JournalLineSplitter(100);
+      final lines = [
         for (var i = 0; i < bytes.length; i += size)
-          bytes.sublist(i, (i + size).clamp(0, bytes.length)),
-      ]).transform(journalLines(100)).toList();
-      expect(lines.where((l) => l.$1.isNotEmpty), [
+          for (final line in splitter.add(
+            bytes.sublist(i, (i + size).clamp(0, bytes.length)),
+          ))
+            (line.text, line.end),
+      ];
+      expect(lines, [
         ('{"a":"é"}', 112),
         ('{"b":"ü"}', 124),
       ], reason: 'blocks of $size');
+      // The last line is not complete.
+      expect((splitter.end, splitter.position), (124, 100 + bytes.length));
     }
   });
 }
