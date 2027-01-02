@@ -527,7 +527,7 @@ void main() {
     }
 
     const address = '18446744073709551615';
-    expect(find.text('Show on the galaxy map'), findsNothing);
+    expect(find.byTooltip('Show on the galaxy map'), findsNothing);
     await follow(find.text('Sol'));
     expect(pageRequest.value, 'system_map');
     expect(systemMapFocus.value, (
@@ -547,7 +547,7 @@ void main() {
       marketId: null,
       position: null,
     ));
-    await follow(find.text('Show on the galaxy map'));
+    await follow(find.byTooltip('Show on the galaxy map'));
     expect(pageRequest.value, 'galaxy_map');
     expect(galaxyMapFocus.value, (name: 'Sol', address: address));
   });
@@ -615,7 +615,7 @@ void main() {
     expect(find.text('System address'), findsNothing);
     expect(find.text('Body'), findsNothing);
     expect(find.text('Sol 1'), findsNothing);
-    expect(find.text('Show on the galaxy map'), findsNothing);
+    expect(find.byTooltip('Show on the galaxy map'), findsNothing);
   });
 
   testWidgets('drag files and open their folder from either view', (

@@ -229,7 +229,7 @@ void main() {
     expect(photos.listSync(), isEmpty);
   });
 
-  testWidgets('the open photo shows a description as soon as it is saved', (
+  testWidgets('the description of the open photo is edited in a popup', (
     tester,
   ) async {
     final session = SessionStorage();
@@ -247,9 +247,13 @@ void main() {
         ),
       ),
     );
-    Future<void> save(String button, String text) async {
-      await tester.tap(find.text(button));
+    Future<void> save(String button, String before, String text) async {
+      await tester.tap(find.byTooltip(button));
       await tester.pump(const Duration(seconds: 1));
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        before,
+      );
       await tester.enterText(find.byType(TextField), text);
       await tester.tap(find.text('Save'));
       await tester.runAsync(() async {
@@ -263,14 +267,13 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     }
 
-    await save('Add description', 'First light');
-    expect(find.text('First light'), findsOneWidget);
+    await save('Add description', '', 'First light');
+    // Only in the popup, not below the photo.
+    expect(find.text('First light'), findsNothing);
     // Written into the file the first one left, not the one opened.
-    await save('Edit description', 'Second light');
-    expect(find.text('Second light'), findsOneWidget);
-    await save('Edit description', '');
-    expect(find.text('Second light'), findsNothing);
-    expect(find.text('Add description'), findsOneWidget);
+    await save('Edit description', 'First light', 'Second light');
+    await save('Edit description', 'Second light', '');
+    expect(find.byTooltip('Add description'), findsOneWidget);
   });
 
   test('a photo stays as it is if its description cannot be written', () async {

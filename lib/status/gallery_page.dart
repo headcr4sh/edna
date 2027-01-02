@@ -482,7 +482,8 @@ class _PhotoTooltipState extends State<_PhotoTooltip> {
 /// How long a description may be: a few sentences.
 const _maxDescription = 1000;
 
-/// Asks for the description of [entry] and writes it into the photo.
+/// Shows the description of [entry] to edit it in place and writes it into the
+/// photo; only to read where the photo cannot be changed.
 Future<void> _editDescription(
   final BuildContext context,
   final GalleryEntry entry,
@@ -490,7 +491,10 @@ Future<void> _editDescription(
 ) async {
   final text = await showDialog<String>(
     context: context,
-    builder: (_) => _DescriptionDialog(entry.description ?? ''),
+    builder: (_) => _DescriptionDialog(
+      entry.description ?? '',
+      readOnly: !actions.canChange || !entry.describable,
+    ),
   );
   if (text == null || text.trim() == (entry.description ?? '')) return;
   try {
@@ -507,9 +511,10 @@ String _descriptionAction(final GalleryEntry entry) =>
     entry.description == null ? tr('Add description') : tr('Edit description');
 
 class _DescriptionDialog extends StatefulWidget {
-  const _DescriptionDialog(this.text);
+  const _DescriptionDialog(this.text, {required this.readOnly});
 
   final String text;
+  final bool readOnly;
 
   @override
   State<_DescriptionDialog> createState() => _DescriptionDialogState();
@@ -532,14 +537,15 @@ class _DescriptionDialogState extends State<_DescriptionDialog> {
       child: TextField(
         key: const ValueKey('photo-description'),
         controller: _text,
-        autofocus: true,
+        readOnly: widget.readOnly,
+        autofocus: !widget.readOnly,
         minLines: 3,
         maxLines: 8,
-        maxLength: _maxDescription,
+        maxLength: widget.readOnly ? null : _maxDescription,
         decoration: InputDecoration(
-          helperText: tr(
-            'Saved in the photo: whoever gets the file can read it.',
-          ),
+          helperText: widget.readOnly
+              ? null
+              : tr('Saved in the photo: whoever gets the file can read it.'),
           helperMaxLines: 2,
         ),
       ),
@@ -547,12 +553,13 @@ class _DescriptionDialogState extends State<_DescriptionDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: Text(tr('Cancel')),
+        child: Text(widget.readOnly ? tr('Close') : tr('Cancel')),
       ),
-      TextButton(
-        onPressed: () => Navigator.pop(context, _text.text),
-        child: Text(tr('Save')),
-      ),
+      if (!widget.readOnly)
+        TextButton(
+          onPressed: () => Navigator.pop(context, _text.text),
+          child: Text(tr('Save')),
+        ),
     ],
   );
 }
@@ -888,6 +895,20 @@ class _PhotoViewerState extends State<PhotoViewer> {
             if (details.isNotEmpty) Text(details, style: theme.labelMedium),
           ],
         ),
+        actions: [
+          ?_descriptionButton(context, entry),
+          if (entry.system case final system?)
+            IconButton(
+              tooltip: tr('Show on the galaxy map'),
+              visualDensity: VisualDensity.compact,
+              iconSize: 20,
+              icon: const Icon(Icons.blur_circular),
+              onPressed: () => _jump(
+                () =>
+                    showSystemOnGalaxyMap(system, address: entry.systemAddress),
+              ),
+            ),
+        ],
       ),
       body: Column(
         children: [
@@ -929,22 +950,34 @@ class _PhotoViewerState extends State<PhotoViewer> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: SingleChildScrollView(
               primary: false,
-              child: Column(
-                spacing: 8,
-                children: [
-                  if (entry.description case final text?)
-                    SelectableText(
-                      text,
-                      style: theme.bodyLarge,
-                      textAlign: TextAlign.center,
-                    ),
-                  _details(entry, local, theme),
-                ],
-              ),
+              child: _details(entry, local, theme),
             ),
           ),
         ],
       ),
+    );
+  }
+
+  /// Opens the description; `null` if there is none and none can be added.
+  Widget? _descriptionButton(
+    final BuildContext context,
+    final GalleryEntry entry,
+  ) {
+    final described = entry.description != null;
+    final canChange = widget.actions.canChange;
+    if (!described && !canChange) return null;
+    return IconButton(
+      tooltip: !canChange
+          ? tr('Description')
+          : entry.describable
+          ? _descriptionAction(entry)
+          : tr('Convert the bitmap to add a description'),
+      visualDensity: VisualDensity.compact,
+      iconSize: 20,
+      icon: Icon(described ? Icons.description : Icons.description_outlined),
+      onPressed: described || entry.describable
+          ? () => _editDescription(context, entry, widget.actions)
+          : null,
     );
   }
 
@@ -979,20 +1012,6 @@ class _PhotoViewerState extends State<PhotoViewer> {
                 ),
               ),
           ],
-        ),
-      if (entry.system case final system?)
-        OutlinedButton.icon(
-          onPressed: () => _jump(
-            () => showSystemOnGalaxyMap(system, address: entry.systemAddress),
-          ),
-          icon: const Icon(Icons.blur_circular, size: 18),
-          label: Text(tr('Show on the galaxy map')),
-        ),
-      if (widget.actions.canChange && entry.describable)
-        OutlinedButton.icon(
-          onPressed: () => _editDescription(context, entry, widget.actions),
-          icon: const Icon(Icons.edit_note, size: 18),
-          label: Text(_descriptionAction(entry)),
         ),
       if (!local)
         Text(
