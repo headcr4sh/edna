@@ -79,6 +79,24 @@ final class ScreenshotNames {
     _system = _systemAddress = null;
   }
 
+  Map<String, Object?> toJson() => {
+    'names': _names,
+    'commander': ?_commander,
+    'system': ?_system,
+    'address': ?_systemAddress,
+  };
+
+  void restore(final Object? json) {
+    clear();
+    final saved = json! as Map;
+    for (final e in (saved['names'] as Map).entries) {
+      _names['${e.key}'] = (e.value as Map).cast<String, int>();
+    }
+    _commander = saved['commander'] as String?;
+    _system = saved['system'] as String?;
+    _systemAddress = saved['address'] as String?;
+  }
+
   /// Discard the previous source when switching journal directories.
   void clear() {
     _names.clear();

@@ -1,6 +1,7 @@
 import 'dart:async' show StreamSubscription, Timer, unawaited;
 import 'dart:convert' show jsonDecode, jsonEncode;
 
+import 'package:edna/player_journal/journal_consumer.dart';
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/edsm/edsm_account.dart' show EdsmAccount;
 import 'package:edna/commander_match.dart' show CommanderMatch, sameCommander;
@@ -86,9 +87,9 @@ final ValueNotifier<EdsmUploadStatus?> serverEdsmUploadStatus =
 /// (`api-journal-v1`), if they opted in (`EdnaAppSettings.edsmSendData`).
 ///
 /// * Only events from after the opt-in, none of a beta or of the legacy game
-///   (before 4.0), none of an Operation or of CQC (game 4.5), and none EDSM got - or refused - before: the journal is
-///   replayed from the start of the session whenever E.D.N.A. starts, what
-///   is not newer than [sentUntil] (or than what waited when it started) is
+///   (before 4.0), none of an Operation or of CQC (game 4.5), and none EDSM got
+///   - or refused - before: the journal may be read again from the start of
+///   the session, what is not newer than [sentUntil] (or than what waited when it started) is
 ///   not taken again.
 /// * Every event is kept with its commander and sent only with the key EDSM
 ///   confirmed is theirs, see `EdsmAccount`; events of a commander without
@@ -105,7 +106,7 @@ final ValueNotifier<EdsmUploadStatus?> serverEdsmUploadStatus =
 ///   growing pause, and is kept over a restart.
 ///
 /// Runs where the journal is read only.
-class EdsmJournalUpload with ChangeNotifier {
+class EdsmJournalUpload with ChangeNotifier implements JournalQueue {
   EdsmJournalUpload({
     final http.Client Function()? client,
     this.host = 'www.edsm.net',
@@ -220,7 +221,39 @@ class EdsmJournalUpload with ChangeNotifier {
   /// The events waiting, for tests.
   List<Map<String, dynamic>> get queue => [for (final e in _queue) e.event];
 
+  @override
+  String get checkpointName => 'edsm';
+
+  /// The queue has a place of its own, see [_persist].
+  @override
+  Object? toCheckpoint() => {
+    'address': ?_systemAddress,
+    'system': ?_systemName,
+    'coordinates': ?_systemCoordinates,
+    'market': ?_marketId,
+    'station': ?_stationName,
+    'ship': ?_shipId,
+    'game': _game.toJson(),
+    'build': ?_gameBuild,
+    'commander': ?_commander,
+  };
+
+  @override
+  void resume(final Object? json) {
+    final saved = json! as Map;
+    _systemAddress = saved['address'] as int?;
+    _systemName = saved['system'] as String?;
+    _systemCoordinates = (saved['coordinates'] as List?)?.cast();
+    _marketId = saved['market'] as int?;
+    _stationName = saved['station'] as String?;
+    _shipId = saved['ship'] as int?;
+    _game.restore(saved['game']);
+    _gameBuild = saved['build'] as String?;
+    _commander = saved['commander'] as String?;
+  }
+
   /// Follows the journal of [source].
+  @override
   void listenTo(final PlayerJournalEventRecordSource source) {
     stop();
     _restore();
@@ -671,11 +704,11 @@ class EdsmJournalUpload with ChangeNotifier {
   }
 
   /// Saves the queue - every event with its commander - and [sentUntil].
-  void _persist() {
+  Future<void> _persist() {
     _persistTimer?.cancel();
     _persistTimer = null;
     if (_sentUntil case final until?) _settings.edsmSentUntil = until;
-    _settings.edsmJournalQueue = [
+    return _persisted = _settings.saveEdsmJournalQueue([
       for (final e in _queue)
         jsonEncode({
           'commander': e.commander,
@@ -683,8 +716,23 @@ class EdsmJournalUpload with ChangeNotifier {
           'build': ?e.build,
           'event': e.event,
         }),
-    ];
+    ])..ignore();
   }
+
+  @override
+  Future<void> saveQueue() async {
+    if (_persistTimer == null) {
+      try {
+        return await _persisted;
+      } on Object {
+        // Once more.
+      }
+    }
+    await _persist();
+  }
+
+  /// The last [_persist].
+  Future<void> _persisted = Future.value();
 
   /// Takes up what [_persist] saved. Events saved without their commander
   /// (before E.D.N.A. kept it) are dropped: whose they are is not known.

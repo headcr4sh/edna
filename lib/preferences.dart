@@ -23,6 +23,10 @@ abstract interface class Preferences {
   Future<void> setInt(String key, int value);
   Future<void> setStringList(String key, List<String> value);
   Future<void> remove(String key);
+
+  /// Whether the last change which was written is kept. Nobody but those who
+  /// rely on it has to look: a failure is logged.
+  bool get isKept;
 }
 
 /// The preferences of this instance, one store shared by everything which
@@ -170,6 +174,9 @@ class MemoryPreferences implements Preferences {
 
   @override
   Future<void> remove(final String key) => _set(key, null);
+
+  @override
+  bool get isKept => true;
 }
 
 /// Preferences kept in a JSON file, written anew after every change: first
@@ -183,6 +190,10 @@ class FilePreferences extends MemoryPreferences {
   /// The writes, one after the other: an older state never overwrites a
   /// newer one.
   Future<void> _writes = Future.value();
+
+  @override
+  bool get isKept => _isKept;
+  bool _isKept = true;
 
   /// Reads [file]; one which cannot be read is moved aside (next to it, with
   /// `.broken` appended) and E.D.N.A. starts with no settings.
@@ -214,7 +225,9 @@ class FilePreferences extends MemoryPreferences {
         final next = File('${file.path}.new');
         await next.writeAsString(json, flush: true);
         await next.rename(file.path);
+        _isKept = true;
       } on Object catch (error) {
+        _isKept = false;
         app.log(
           'The preferences cannot be written to ${file.path}: $error',
           name: 'Preferences',
@@ -264,4 +277,8 @@ class _PlatformPreferences implements Preferences {
 
   @override
   Future<void> remove(final String key) => _store.remove(key);
+
+  /// A failure is thrown by what failed.
+  @override
+  bool get isKept => true;
 }

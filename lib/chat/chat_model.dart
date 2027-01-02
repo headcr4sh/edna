@@ -252,6 +252,10 @@ class ChatLog {
 
   List<Object?> toJson() => [for (final m in _messages) m.toJson()];
 
+  void restore(final Object? json) => _messages
+    ..clear()
+    ..addAll(messagesFromJson(json));
+
   static List<ChatMessage> messagesFromJson(final Object? json) => [
     if (json is List)
       for (final m in json) ?ChatMessage.tryFromJson(m),

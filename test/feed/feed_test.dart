@@ -404,6 +404,19 @@ void main() {
         'Interdiction attempt',
         'Low fuel',
       ]);
+
+      // A restart in the middle of it is no new danger.
+      final next = FeedTracker()..restore(jsonDecode(jsonEncode(t.toJson())));
+      bool status({required final bool inDanger}) => next.applyStatus(
+        inDanger: inDanger,
+        beingInterdicted: true,
+        lowFuel: true,
+        now: now.add(const Duration(hours: 1)),
+      );
+      expect(status(inDanger: true), isFalse);
+      expect(next.entries, hasLength(3));
+      status(inDanger: false);
+      expect(status(inDanger: true), isTrue);
     });
   });
 

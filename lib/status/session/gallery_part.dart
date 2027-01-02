@@ -51,6 +51,12 @@ class GalleryPart extends SessionPart {
   ];
 
   @override
+  Object? toCheckpoint() => screenshots.contextToJson();
+
+  @override
+  void resume(final Object? json) => screenshots.restoreContext(json);
+
+  @override
   void clear() {
     screenshots.clearContext();
     _stop();

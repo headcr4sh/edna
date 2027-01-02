@@ -1,3 +1,4 @@
+import 'package:edna/player_journal/journal_consumer.dart';
 import 'package:edna/colonisation/market_cache.dart';
 import 'package:edna/network/service_health.dart' show ServiceHealth;
 import 'dart:async';
@@ -94,7 +95,9 @@ import 'package:edna/system_map/system_tracker.dart';
 /// Where the instance runs the game - or reads its journal - the state is
 /// folded from the journal events, see [listenTo]. Client instances do not read
 /// events: they take over the state of their server, see [applyServerState].
-class SessionStorage with ChangeNotifier implements SessionHost {
+class SessionStorage
+    with ChangeNotifier
+    implements SessionHost, JournalConsumer {
   static final SessionStorage _instance = SessionStorage._internal();
 
   factory SessionStorage() => _instance;
@@ -833,6 +836,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
       ].whereType<PlayerJournalEventRecord>();
 
   /// Folds the events of [source] into the state of the session.
+  @override
   void listenTo(PlayerJournalEventRecordSource source) {
     _subscription?.cancel();
     _journalSource = source;
@@ -910,6 +914,7 @@ class SessionStorage with ChangeNotifier implements SessionHost {
 
     // No journal to read at all: then no game is running either.
     Timer(const Duration(seconds: 2), () {
+      if (_journalSource != source) return;
       if (_isLoading && !_anyEvent && !_replayRead) {
         if (_playerIsKept) {
           _isGameRunning = false;
@@ -923,6 +928,91 @@ class SessionStorage with ChangeNotifier implements SessionHost {
         notifyListeners();
       }
     });
+  }
+
+  @override
+  String get checkpointName => 'session';
+
+  @override
+  Object? toCheckpoint() => {
+    'position': ?switch (_backlog.position) {
+      final position? => {'path': position.path, 'end': position.end},
+      _ => null,
+    },
+    'records': [for (final record in stateRecords) record.rawJson],
+    'fileheader': ?fileheader?.rawJson,
+    'loadGame': ?loadGame?.rawJson,
+    'fid': ?_fid,
+    'since': ?_since?.toIso8601String(),
+    'active': _commanderActive,
+    'music': ?_musicTrack,
+    'running': _isGameRunning,
+    'reportedAt': ?_reportedAt?.toIso8601String(),
+    // A ride on a carrier is only shown as it happens.
+    if (hyperspaceJump case final jump? when jump.carrier == null)
+      'jump': jump.toJson(),
+    'tracker': tracker.toJson(),
+    'jumps': jumpLog.toJson(),
+    'wing': wingTracker.toJson(),
+    'docking': dockingTracker.toJson(),
+    'chat': chatLog.toJson(),
+    for (final (i, part) in _parts.indexed) 'part$i': part.toCheckpoint(),
+  };
+
+  @override
+  void resume(final Object? json) {
+    final saved = json! as Map;
+    PlayerJournalEventRecord record(final Object? json) =>
+        PlayerJournalEventRecord.fromJson(json! as Map<String, dynamic>);
+    for (final json in saved['records'] as List) {
+      _store(record(json));
+    }
+    if (saved['fileheader'] case final json?) {
+      fileheader = record(json) as PlayerJournalFileheaderEventRecord;
+      gameVersion.value = fileheader!.gameVersion;
+    }
+    if (saved['loadGame'] case final json?) {
+      loadGame = record(json) as PlayerJournalLoadGameEventRecord;
+    }
+    DateTime? time(final Object? at) =>
+        at == null ? null : DateTime.parse(at as String);
+    _fid = saved['fid'] as String?;
+    _since = time(saved['since']);
+    _commanderActive = saved['active'] as bool;
+    _musicTrack = saved['music'] as String?;
+    _isGameRunning = saved['running'] as bool;
+    _reportedAt = time(saved['reportedAt']);
+    _hyperspace.jump = HyperspaceLeg.tryFromJson(saved['jump']);
+    tracker.restore(saved['tracker']);
+    jumpLog.restore(saved['jumps']);
+    wingTracker.restore(saved['wing']);
+    dockingTracker.restore(saved['docking']);
+    chatLog.restore(saved['chat']);
+    for (final (i, part) in _parts.indexed) {
+      if (!saved.containsKey('part$i')) throw FormatException('No part $i');
+      part.resume(saved['part$i']);
+    }
+    _setWing(wingTracker.wing);
+    _setChat(chatLog.messages);
+    if (saved['position'] case {
+      'path': final String path,
+      'end': final int end,
+    }) {
+      _backlog.resume((path: path, end: end));
+    }
+    if (_fid case final fid?) {
+      PlayerJournal().selectCommander(fid, since: _since, replayed: true);
+    }
+    _anyEvent = true;
+    // Nothing was written since: no event ends the replay.
+    final source = _journalSource;
+    if (source is LocalPlayerJournalEventRecordSource) {
+      unawaited(
+        source.caughtUp.then((_) {
+          if (_journalSource == source && _isLoading) _finishLoading();
+        }),
+      );
+    }
   }
 
   /// The session of the game is over: by `Shutdown`, or because the game is
@@ -1194,7 +1284,6 @@ class SessionStorage with ChangeNotifier implements SessionHost {
     if (routePart.apply(event.rawJson, companion: event.companion)) {
       updated = true;
     }
-    if (resPart.apply(event.rawJson)) updated = true;
     if (feedPart.apply(
       event.rawJson,
       replayed: _isLoading || event.replayed || event.endsReplay,

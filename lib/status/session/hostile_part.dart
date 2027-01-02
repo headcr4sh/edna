@@ -1,9 +1,12 @@
+import 'dart:async' show unawaited;
+
 import 'package:edna/hostile/commander_db.dart' show CommanderDb;
 import 'package:edna/hostile/hostile_model.dart';
 import 'package:edna/hostile/hostile_tracker.dart' show HostileTracker;
 import 'package:edna/network/protocol.dart' show HostileRequestMessage;
 import 'package:edna/network/shared_block.dart' show SharedBlock;
 import 'package:edna/status/session/session_part.dart';
+import 'package:flutter/foundation.dart' show Listenable;
 
 /// Other commanders the player met, and which of them are hostile, see
 /// [HostileTracker]: from the journal and `galaxy.db`, and from the server on
@@ -17,6 +20,9 @@ class HostilePart extends SessionPart {
   /// Opens what `galaxy.db` keeps of them, see `VisitedSystems.commanders`;
   /// `null` remembers nothing between runs.
   Future<CommanderDb?> Function()? openCommanders;
+
+  /// Tells that the journal import kept more of them.
+  Listenable? commanderChanges;
 
   HostileReport get report => _block.value;
   final _block = SharedBlock<HostileReport>(
@@ -37,6 +43,15 @@ class HostilePart extends SessionPart {
     _block.update(_tracker.report);
   }
 
+  @override
+  Object? toCheckpoint() => _tracker.toJson();
+
+  @override
+  void resume(final Object? json) {
+    _tracker.restore(json);
+    _block.update(_tracker.report);
+  }
+
   bool apply(final Map<String, dynamic> json) {
     if (!_tracker.apply(json)) return false;
     host.publish(this, () => _block.update(_tracker.report));
@@ -48,19 +63,17 @@ class HostilePart extends SessionPart {
     host.notifyListeners();
   }
 
-  /// Takes the `Friends` events of journals the import read anew, see
-  /// `VisitedSystems.importAtStartup` and [HostileTracker.takeOldFriends]:
-  /// once the commander database is open, so that it does not bring back
-  /// a friend these events say was lost.
-  Future<void> takeOldFriends(final List<Map<String, dynamic>> events) async {
-    await open();
-    if (_tracker.takeOldFriends(events)) _show();
-  }
-
-  /// Reads the commanders once, for the instance reading the journal.
+  /// Reads those `galaxy.db` keeps, for the instance reading the journal:
+  /// now, and whenever the journal import kept more.
   Future<void> open() => _opening ??= () async {
     final db = await openCommanders?.call();
-    if (db != null && await _tracker.attach(db)) _show();
+    if (db == null) return;
+    Future<void> reload() async {
+      if (await _tracker.load(db)) _show();
+    }
+
+    commanderChanges?.addListener(() => unawaited(reload()));
+    await reload();
   }();
 
   /// Clears hostile commanders, as the player (or a client) asks.

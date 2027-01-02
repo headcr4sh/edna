@@ -1,5 +1,6 @@
 import 'dart:async' show StreamSubscription, Timer, unawaited;
 
+import 'package:edna/player_journal/journal_consumer.dart';
 import 'package:edna/carrier/fleet_carrier_service.dart';
 import 'package:edna/commander_match.dart' show sameCommander;
 import 'package:edna/frontier/capi.dart';
@@ -23,7 +24,7 @@ import 'package:edna/status/session_storage.dart' show SessionStorage;
 /// asked rarely: no endpoint is asked anew within [CompanionApi.minGap].
 ///
 /// Runs where the journal is read only; clients see the `capi` section.
-class CapiService {
+class CapiService implements JournalConsumer {
   CapiService({final CompanionApi? api, final SessionStorage? session})
     : _api = api ?? CompanionApi(),
       _sessionOverride = session;
@@ -52,6 +53,22 @@ class CapiService {
 
   CapiState get _state => _session.capi ?? const CapiState();
 
+  @override
+  String get checkpointName => 'capi';
+
+  @override
+  Object? toCheckpoint() => {'market': ?_dockedMarket, 'host': _api.host};
+
+  @override
+  void resume(final Object? json) {
+    final saved = json! as Map;
+    final host = saved['host'];
+    if (!capiHosts.contains(host)) throw FormatException('No CAPI host: $host');
+    _dockedMarket = saved['market'] as int?;
+    _api.host = host as String;
+  }
+
+  @override
   void listenTo(final PlayerJournalEventRecordSource source) {
     stop();
     _replaying = true;

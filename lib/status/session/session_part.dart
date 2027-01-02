@@ -31,6 +31,11 @@ abstract class SessionPart {
   /// Forgets what the journal told, before another one is read.
   void clear() {}
 
+  /// What the journal made of it, if it is not in `galaxy.db`: to go on from
+  /// after a restart with [resume], see `SessionCheckpoints`.
+  Object? toCheckpoint() => null;
+  void resume(final Object? json) {}
+
   /// Lets go of timers and files.
   void dispose() {}
 }

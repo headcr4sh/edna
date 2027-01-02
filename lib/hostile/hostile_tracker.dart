@@ -1,28 +1,28 @@
 import 'dart:async' show unawaited;
 
-import 'package:edna/chat/chat_model.dart' show cleanCommanderName;
 import 'package:edna/commander_match.dart' show commanderKey;
 import 'package:edna/data/state_block.dart' show StateBlock;
 import 'package:edna/hostile/commander_db.dart';
+import 'package:edna/hostile/encounter_tracker.dart';
 import 'package:edna/hostile/hostile_model.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 
-/// Watches the journal for other commanders: who the player met, where, and
-/// what they did, see [HostileRules]. Kept in memory and, once [attach]ed, in
-/// a [CommanderDb], so that a hostile commander is still known next time.
-///
-/// Commanders of the player's wing are never counted as hostile. The friends
-/// of the player are kept as the journal's `Friends` events tell, see
-/// [Friend].
+/// Who is around, which of them are hostile, see [HostileRules], and which
+/// friends are online. What [EncounterTracker] makes of the events of this
+/// session is shown at once; what it made of all journals comes from
+/// `galaxy.db`, see [load].
 class HostileTracker {
   CommanderDb? _db;
   final Map<String, CommanderRecord> _commanders = {};
   final Map<String, Map<(int, EncounterKind), Encounter>> _encounters = {};
   final Map<String, NearbyCommander> _nearby = {};
   final Map<String, Friend> _friends = {};
-  final Set<String> _wing = {};
-  String? _own;
-  String? _system;
+
+  /// The friends only `galaxy.db` told of.
+  final Set<String> _kept = {};
+
+  late final _journal = _SessionEncounters(this);
+  bool _changed = false;
 
   final _report = StateBlock<HostileReport>(
     const HostileReport(),
@@ -36,207 +36,91 @@ class HostileTracker {
   CommanderRecord? commander(final String name) =>
       _commanders[commanderKey(name)];
 
-  /// Keeps what is learned in [db] from now on, and adds what [db] remembers.
-  Future<bool> attach(final CommanderDb db) async {
+  /// Adds what [db] keeps of the journals. What this session told and is not
+  /// saved yet stays. Clearing a commander is kept there from now on.
+  Future<bool> load(final CommanderDb db) async {
     final commanders = await db.commanders();
     final encounters = await db.encounters();
+    final friends = await db.friends();
     for (final c in commanders) {
       final mine = _commanders[c.key];
-      _commanders[c.key] = mine == null
-          ? c
-          : c.seen(
-              at: mine.lastSeen,
-              system: mine.lastSystem,
-              ship: mine.ship,
-              rank: mine.rank,
-            );
-    }
-    // What was learned before the database was open goes into it.
-    final known = {for (final e in encounters) (e.key, _id(e))};
-    for (final list in _encounters.values) {
-      for (final e in list.values) {
-        if (!known.contains((e.key, _id(e)))) _write(db.add(e));
+      if (mine == null) {
+        _commanders[c.key] = c;
+        continue;
       }
-    }
-    for (final c in _commanders.values) {
-      _write(db.put(c));
+      final both = c.seen(
+        at: mine.lastSeen,
+        system: mine.lastSystem,
+        ship: mine.ship,
+        rank: mine.rank,
+      );
+      final cleared = mine.clearedAt;
+      _commanders[c.key] =
+          cleared != null && (c.clearedAt?.isBefore(cleared) ?? true)
+          ? both.cleared(cleared)
+          : both;
     }
     for (final e in encounters) {
       (_encounters[e.key] ??= {})[_id(e)] = e;
     }
-    // Who was online then says nothing about now.
-    for (final f in await db.friends()) {
-      _friends.putIfAbsent(commanderKey(f.name), () => _unknown(f));
-    }
-    for (final f in _friends.values) {
-      _write(db.putFriend(f));
+    _kept
+      ..forEach(_friends.remove)
+      ..clear();
+    for (final f in friends) {
+      final key = commanderKey(f.name);
+      if (_friends.containsKey(key)) continue;
+      // Who was online then says nothing about now.
+      _friends[key] = _unknown(f);
+      _kept.add(key);
     }
     _db = db;
     return _update();
   }
 
+  /// Who is around and online now. Those met before are in the database.
+  Map<String, Object?> toJson() => {
+    'context': _journal.contextToJson(),
+    'nearby': [for (final n in _nearby.values) n.toJson()],
+    'friends': [
+      for (final MapEntry(:key, :value) in _friends.entries)
+        if (!_kept.contains(key)) value.toJson(),
+    ],
+  };
+
+  void restore(final Object? json) {
+    final saved = json! as Map;
+    _journal.restoreContext(saved['context']);
+    _nearby.clear();
+    for (final n in saved['nearby'] as List) {
+      final commander = NearbyCommander.tryFromJson(n)!;
+      _nearby[commanderKey(commander.name)] = commander;
+    }
+    for (final f in saved['friends'] as List) {
+      final friend = Friend.tryFromJson(f)!;
+      _friends[commanderKey(friend.name)] = friend;
+      _kept.remove(commanderKey(friend.name));
+    }
+    _update();
+  }
+
   static (int, EncounterKind) _id(final Encounter e) =>
       (e.at.millisecondsSinceEpoch, e.kind);
 
-  void _write(final Future<void> f) => unawaited(
-    f.catchError(
-      (final Object error) =>
-          debugPrint('E.D.N.A.: commander database write failed: $error'),
-    ),
-  );
-
-  /// Whether [raw] names a commander rather than an NPC: the game decorates
-  /// their names, or writes `Cmdr` before them.
-  static bool _isCommander(final String raw) =>
-      raw.startsWith(r'$cmdr_decorate') ||
-      RegExp(r'^cmdr\s', caseSensitive: false).hasMatch(raw);
-
-  static String? _string(final Object? v) =>
-      v is String && v.trim().isNotEmpty ? v.trim() : null;
-
   /// Takes [json], a journal event; returns whether [report] changed.
   bool apply(final Map<String, dynamic> json) {
-    final at =
-        DateTime.tryParse('${json['timestamp']}')?.toUtc() ??
-        DateTime.now().toUtc();
-    switch (json['event']) {
-      case 'Commander':
-        _own = commanderKey(_string(json['Name']) ?? '');
-        return false;
-      case 'LoadGame':
-        _own = commanderKey(_string(json['Commander']) ?? '');
-        // Logged in anew - perhaps in another mode or group: nobody of
-        // before is known to be around.
-        return _leave();
-      case 'Shutdown':
-        return _leave();
-      case 'Friends':
-        final name = _string(json['Name']);
-        if (name == null) return false;
-        final status = switch (json['Status']) {
-          'Online' => FriendStatus.online,
-          'Offline' => FriendStatus.offline,
-          'Requested' => FriendStatus.requested,
-          'Added' => FriendStatus.unknown,
-          _ => null,
-        };
-        // Declined or Lost: no friend (any more).
-        if (status == null) return _forgetFriend(name);
-        final friend = Friend(name: name, status: status, at: at);
-        _friends[commanderKey(name)] = friend;
-        if (_db case final db?) _write(db.putFriend(friend));
-        return _update();
-      case 'Location' || 'FSDJump' || 'CarrierJump':
-        final system = _string(json['StarSystem']);
-        if (system == null || system == _system) return false;
-        _system = system;
-        _nearby.clear();
-        return _update();
-      case 'WingJoin':
-        _wing
-          ..clear()
-          ..addAll([
-            for (final o
-                in json['Others'] is List ? json['Others'] as List : [])
-              if (_string(o is Map ? o['Name'] : o) case final n?)
-                commanderKey(cleanCommanderName(n)),
-          ]);
-        return false;
-      case 'WingAdd':
-        if (_string(json['Name']) case final n?) {
-          _wing.add(commanderKey(cleanCommanderName(n)));
-        }
-        return false;
-      case 'WingLeave':
-        _wing.clear();
-        return false;
-      case 'Died':
-        final killers = [
-          if (_string(json['KillerName']) case final n?)
-            (n, _string(json['KillerShip']), _string(json['KillerRank'])),
-          if (json['Killers'] is List)
-            for (final k in json['Killers'] as List)
-              if (k is Map && _string(k['Name']) != null)
-                (_string(k['Name'])!, _string(k['Ship']), _string(k['Rank'])),
-        ];
-        var changed = false;
-        for (final (raw, ship, rank) in killers) {
-          if (!_isCommander(raw)) continue;
-          final name = cleanCommanderName(raw);
-          _see(name, at, ship: ship, rank: rank);
-          _add(name, at, EncounterKind.killedYou, detail: ship);
-          changed = true;
-        }
-        return changed && _update();
-      case 'Interdicted':
-        final raw = _string(json['Interdictor']);
-        if (json['IsPlayer'] != true || raw == null) return false;
-        final name = cleanCommanderName(raw);
-        _see(name, at, rank: _string(json['CombatRank']));
-        _add(name, at, EncounterKind.interdictedYou);
-        return _update();
-      case 'CrimeVictim':
-        final raw = _string(json['Offender']);
-        if (raw == null || raw.startsWith(r'$') && !_isCommander(raw)) {
-          return false;
-        }
-        final name = cleanCommanderName(raw);
-        _see(name, at);
-        _add(
-          name,
-          at,
-          EncounterKind.crimeAgainstYou,
-          detail: _string(json['CrimeType']),
-        );
-        return _update();
-      case 'PVPKill':
-        if (_string(json['Victim']) case final raw?) {
-          _add(cleanCommanderName(raw), at, EncounterKind.youProvoked);
-          return _update();
-        }
-        return false;
-      case 'CommitCrime':
-        // NPCs are victims far more often than commanders: only those met
-        // before count, e.g. by targeting them.
-        final raw = _string(json['Victim']);
-        if (raw == null) return false;
-        final name = cleanCommanderName(raw);
-        if (!_commanders.containsKey(commanderKey(name))) return false;
-        _add(
-          name,
-          at,
-          EncounterKind.youProvoked,
-          detail: _string(json['CrimeType']),
-        );
-        return _update();
-      case 'ShipTargeted':
-        final raw = _string(json['PilotName']);
-        if (json['TargetLocked'] != true || raw == null || !_isCommander(raw)) {
-          return false;
-        }
-        _see(
-          cleanCommanderName(raw),
-          at,
-          ship: _string(json['Ship_Localised']) ?? _string(json['Ship']),
-          rank: _string(json['PilotRank']),
-        );
-        return _update();
-      case 'ReceiveText':
-        final raw = _string(json['From']);
-        if (json['Channel'] != 'local' || raw == null || !_isCommander(raw)) {
-          return false;
-        }
-        _see(cleanCommanderName(raw), at);
-        return _update();
+    _changed = false;
+    final before = _journal.system;
+    _journal.apply(json);
+    if (json['event'] == 'LoadGame' || json['event'] == 'Shutdown') {
+      // Logged in anew - perhaps in another mode or group: nobody of before
+      // is known to be around.
+      _forgetPresence();
+      _changed = true;
+    } else if (_journal.system != before) {
+      _nearby.clear();
+      _changed = true;
     }
-    return false;
-  }
-
-  /// Forgets who is around and where: the game was left or loaded anew.
-  bool _leave() {
-    _system = null;
-    _forgetPresence();
-    return _update();
+    return _changed && _update();
   }
 
   /// Forgets who is around and which friends are online: no longer known.
@@ -251,113 +135,6 @@ class HostileTracker {
       ? Friend(name: f.name, status: FriendStatus.unknown, at: f.at)
       : f;
 
-  /// No longer lists [name] as a friend: removed in the game, or by the
-  /// player. Returns whether [report] changed.
-  /// Takes the `Friends` events of journals read anew - all of them, or
-  /// those written while E.D.N.A. did not run - for who became or stopped
-  /// being a friend. Who was online then says nothing about now: friends
-  /// found are of unknown status, or still asked if a request was the last
-  /// word. What is known from a later event stays. Returns whether [report]
-  /// changed.
-  bool takeOldFriends(final Iterable<Map<String, dynamic>> events) {
-    final last = <String, (String, String, DateTime)>{};
-    for (final e in events) {
-      final name = _string(e['Name']);
-      final at = DateTime.tryParse('${e['timestamp']}')?.toUtc();
-      final status = e['Status'];
-      if (name == null || at == null || status is! String) continue;
-      final key = commanderKey(name);
-      final before = last[key];
-      if (before == null || !at.isBefore(before.$3)) {
-        last[key] = (name, status, at);
-      }
-    }
-    var changed = false;
-    for (final MapEntry(:key, value: (name, status, at)) in last.entries) {
-      final known = _friends[key];
-      if (known != null && !known.at.isBefore(at)) continue;
-      switch (status) {
-        case 'Declined' || 'Lost':
-          if (known == null) continue;
-          _friends.remove(key);
-          if (_db case final db?) _write(db.deleteFriend(name));
-        case 'Online' || 'Offline' || 'Added' || 'Requested':
-          // A friend already: as the newer events say.
-          if (known != null) continue;
-          final friend = Friend(
-            name: name,
-            status: status == 'Requested'
-                ? FriendStatus.requested
-                : FriendStatus.unknown,
-            at: at,
-          );
-          _friends[key] = friend;
-          if (_db case final db?) _write(db.putFriend(friend));
-        default:
-          continue;
-      }
-      changed = true;
-    }
-    return changed && _update();
-  }
-
-  /// Removed in the game, or a request declined.
-  bool _forgetFriend(final String name) {
-    if (_friends.remove(commanderKey(name)) == null) return false;
-    if (_db case final db?) _write(db.deleteFriend(name));
-    return _update();
-  }
-
-  /// [name] was noticed at [at], in the current system.
-  void _see(
-    final String name,
-    final DateTime at, {
-    final String? ship,
-    final String? rank,
-  }) {
-    final key = commanderKey(name);
-    if (key.isEmpty || key == _own) return;
-    final before = _commanders[key];
-    final record = (before ?? CommanderRecord(name: name, lastSeen: at)).seen(
-      at: at,
-      system: _system,
-      ship: ship,
-      rank: rank,
-    );
-    _commanders[key] = record;
-    if (_db case final db?) _write(db.put(record));
-    final last = _nearby[key];
-    if (last == null || at.isAfter(last.seen)) {
-      _nearby[key] = NearbyCommander(
-        name: record.name,
-        seen: at,
-        ship: ship ?? last?.ship,
-        rank: rank ?? last?.rank,
-      );
-    }
-  }
-
-  void _add(
-    final String name,
-    final DateTime at,
-    final EncounterKind kind, {
-    final String? detail,
-  }) {
-    final key = commanderKey(name);
-    if (key.isEmpty || key == _own || _wing.contains(key)) return;
-    final e = Encounter(
-      name: name,
-      at: at,
-      kind: kind,
-      system: _system,
-      detail: detail,
-    );
-    final list = _encounters[key] ??= {};
-    if (list.containsKey(_id(e))) return;
-    list[_id(e)] = e;
-    if (_db case final db?) _write(db.add(e));
-  }
-
   /// Forgets that [name] is hostile: what happened until [at] no longer
   /// counts. Returns whether [report] changed.
   bool clear(final String name, final DateTime at) {
@@ -366,7 +143,17 @@ class HostileTracker {
     if (before == null) return false;
     final after = before.cleared(at);
     _commanders[key] = after;
-    if (_db case final db?) _write(db.put(after));
+    if (_db case final db?) {
+      unawaited(
+        db
+            .put(after)
+            .catchError(
+              (final Object error) => debugPrint(
+                'E.D.N.A.: commander database write failed: $error',
+              ),
+            ),
+      );
+    }
     return _update();
   }
 
@@ -421,9 +208,66 @@ class HostileTracker {
   /// the journal is read again. The commanders and encounters stay.
   bool resetSession() {
     _forgetPresence();
-    _wing.clear();
-    _system = null;
-    _own = null;
+    _journal.clearContext();
     return _update();
+  }
+}
+
+/// Shows what the running session tells right away; the journal import keeps
+/// the same in `galaxy.db`.
+final class _SessionEncounters extends EncounterTracker {
+  _SessionEncounters(this._shown);
+
+  final HostileTracker _shown;
+
+  @override
+  bool isKnown(final String key) => _shown._commanders.containsKey(key);
+
+  @override
+  void onSeen(
+    final String name,
+    final DateTime at, {
+    final String? ship,
+    final String? rank,
+  }) {
+    final key = commanderKey(name);
+    final record =
+        (_shown._commanders[key] ?? CommanderRecord(name: name, lastSeen: at))
+            .seen(at: at, system: system, ship: ship, rank: rank);
+    _shown._commanders[key] = record;
+    final last = _shown._nearby[key];
+    if (last == null || at.isAfter(last.seen)) {
+      _shown._nearby[key] = NearbyCommander(
+        name: record.name,
+        seen: at,
+        ship: ship ?? last?.ship,
+        rank: rank ?? last?.rank,
+      );
+    }
+    _shown._changed = true;
+  }
+
+  @override
+  void onEncounter(final Encounter encounter) {
+    (_shown._encounters[encounter.key] ??= {}).putIfAbsent(
+      HostileTracker._id(encounter),
+      () => encounter,
+    );
+    _shown._changed = true;
+  }
+
+  @override
+  void onFriend(final Friend friend) {
+    final key = commanderKey(friend.name);
+    _shown._friends[key] = friend;
+    _shown._kept.remove(key);
+    _shown._changed = true;
+  }
+
+  @override
+  void onFriendLost(final String name, final DateTime at) {
+    final key = commanderKey(name);
+    if (_shown._friends.remove(key) != null) _shown._changed = true;
+    _shown._kept.remove(key);
   }
 }

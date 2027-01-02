@@ -418,13 +418,14 @@ class CarrierState {
 class CarrierTracker {
   CarrierTracker() : _keepRecentMoves = true;
 
-  CarrierTracker.fromJournalState(final Map<String, Object?> json)
-    : _keepRecentMoves = false,
-      _state = CarrierState.tryFromJson(json['state']) ?? const CarrierState(),
-      _dockedCarrier = _int(json['docked']),
-      _cargoTons = _int(json['cargoTons']),
-      _statsAt = _time(json['statsAt']),
-      _knownFuel = _int(json['knownFuel']) {
+  CarrierTracker.fromJournalState(
+    final Map<String, Object?> json, {
+    this._keepRecentMoves = false,
+  }) : _state = CarrierState.tryFromJson(json['state']) ?? const CarrierState(),
+       _dockedCarrier = _int(json['docked']),
+       _cargoTons = _int(json['cargoTons']),
+       _statsAt = _time(json['statsAt']),
+       _knownFuel = _int(json['knownFuel']) {
     final orders = json['purchaseQuantities'];
     if (orders is Map<Object?, Object?>) {
       for (final MapEntry(:key, :value) in orders.entries) {
@@ -494,6 +495,37 @@ class CarrierTracker {
     'shipPacks': ?_shipPacks.toJson(),
     'modulePacks': ?_modulePacks.toJson(),
   };
+
+  /// As [toJournalState], with what only the running session needs.
+  Map<String, Object?> toCheckpoint() => {
+    ...toJournalState(),
+    'state': _state.toJson(),
+    'tritium': _knownTritium,
+    if (_carrierOrbit case final orbit?)
+      'orbit': {
+        'carrier': orbit.carrier,
+        'address': orbit.location.address,
+        'body': orbit.location.body,
+      },
+  };
+
+  factory CarrierTracker.fromCheckpoint(final Object? json) {
+    final saved = (json! as Map).cast<String, Object?>();
+    final tracker = CarrierTracker.fromJournalState(
+      saved,
+      keepRecentMoves: true,
+    ).._knownTritium = saved['tritium']! as int;
+    if (saved['orbit'] case final Map<Object?, Object?> orbit) {
+      tracker._carrierOrbit = (
+        carrier: orbit['carrier']! as int,
+        location: (
+          address: orbit['address']! as String,
+          body: orbit['body']! as int,
+        ),
+      );
+    }
+    return tracker;
+  }
 
   /// The movements emitted by the most recent event, including several entries
   /// in one cargo transfer. The journal writer stores them without the UI cap.

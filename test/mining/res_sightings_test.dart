@@ -21,11 +21,25 @@ Map<String, dynamic> signal(final String at, final int scenario) =>
       'SignalName_Localised': 'Resource Extraction Site',
     });
 
-final jump = ev('FSDJump', '10:01', {
-  'StarSystem': 'Kuang',
-  'SystemAddress': _kuang,
-  'StarPos': [55.0625, -93.625, 90.5],
-});
+/// [s] as `galaxy.db` tells it once the player jumped into the system.
+ResSighting placed(final ResSighting s) => ResSighting(
+  address: s.address,
+  kind: s.kind,
+  ring: s.ring,
+  seen: s.seen,
+  name: 'Kuang',
+  x: 55.0625,
+  y: -93.625,
+  z: 90.5,
+);
+
+List<ResSighting> sightings(final List<Map<String, dynamic>> events) {
+  final tracker = ResSightingTracker();
+  return [
+    for (final e in events)
+      if (tracker.apply(e) case final s?) placed(s),
+  ];
+}
 
 final drop = ev('SupercruiseDestinationDrop', '10:05', {
   'Type': r'$MULTIPLAYER_SCENARIO79_TITLE;',
@@ -84,31 +98,26 @@ void main() {
     expect(t.session.site, isNull);
   });
 
-  test('signals before the jump get their system when it comes', () {
+  test('only the signals of a RES count', () {
     final t = ResSightingTracker();
-    // The game writes the signals of a system before the jump into it.
-    expect(t.apply(signal('10:00', 78)).single.system, isNull);
-    final named = t.apply(jump);
-    expect(named.single.system?.name, 'Kuang');
-    expect(t.apply(signal('10:02', 77)).single.name, 'Kuang');
-    // Other signals are no RES.
-    expect(t.apply(signal('10:02', 80)), isEmpty);
-    expect(t.sightings, hasLength(2));
+    expect(t.apply(signal('10:00', 78))!.kind, ResKind.high);
+    expect(t.apply(signal('10:02', 80)), isNull);
   });
 
   test('a drop into a RES tells its ring', () {
-    final t = ResSightingTracker()..apply(jump);
-    expect(t.apply(drop), isEmpty);
-    final ring = t.apply(exit).single;
+    final t = ResSightingTracker();
+    expect(t.apply(drop), isNull);
+    final ring = placed(t.apply(exit)!);
     expect(ring.kind, ResKind.hazardous);
     expect(ring.ring, 'Kuang 4 A Ring');
     expect(ring.shortRing, '4 A Ring');
     expect(ring.system?.x, 55.0625);
     // Leaving at a station after supercruise is no RES.
-    t
-      ..apply(ev('SupercruiseEntry', '10:40'))
-      ..apply(ev('SupercruiseExit', '10:41', {...exit, 'BodyType': 'Station'}));
-    expect(t.sightings, hasLength(1));
+    t.apply(ev('SupercruiseEntry', '10:40'));
+    expect(
+      t.apply(ev('SupercruiseExit', '10:41', {...exit, 'BodyType': 'Station'})),
+      isNull,
+    );
     expect(
       ResSighting.tryFromJson(ring.toJson())!.toJson(),
       ring.toJson(),
@@ -117,13 +126,10 @@ void main() {
   });
 
   test('the journal goes before the list, whose notes stay', () {
-    final t = ResSightingTracker()
-      ..apply(jump)
-      ..apply(signal('10:02', 79))
-      ..apply(drop)
-      ..apply(exit)
-      ..apply(signal('10:03', 77));
-    final merged = withSightings(_list, t.sightings);
+    final merged = withSightings(
+      _list,
+      sightings([signal('10:02', 79), drop, exit, signal('10:03', 77)]),
+    );
     final kuang = merged.systems.firstWhere((s) => s.name == 'Kuang');
     expect(kuang.fromJournal, isTrue);
     expect(kuang.sites, {
@@ -162,10 +168,6 @@ void main() {
     tester,
   ) async {
     final miner = MiningTracker()..apply(drop);
-    final t = ResSightingTracker()
-      ..apply(jump)
-      ..apply(drop)
-      ..apply(exit);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -181,7 +183,7 @@ void main() {
                     z: 90.5,
                   ),
                   ask: () => Future.error(StateError('offline')),
-                  sightings: t.sightings,
+                  sightings: sightings([drop, exit]),
                 ),
               ),
             ],

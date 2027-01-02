@@ -505,32 +505,28 @@ void main() {
     expect(await visited.all(), hasLength(2));
   });
 
-  test('reading every journal again hands over the friends events', () async {
+  test('the friends of old journals are kept, until the game removes '
+      'them', () async {
     final original = visitedSystemsFile;
     addTearDown(() => visitedSystemsFile = original);
     visitedSystemsFile = () => visited.databaseFile;
+    String friend(final String time, final String name, final String status) =>
+        '{"timestamp":"2026-12-01T$time","event":"Friends",'
+        '"Status":"$status","Name":"$name"}\n';
     log('Journal.2026-12-01T100000.01.log').writeAsStringSync(
-      '${_commander('10:00:00Z', 'F1')}'
-      '{"timestamp":"2026-12-01T10:01:00Z","event":"Friends",'
-      '"Status":"Online","Name":"Ann"}\n'
-      '${_jump('10:05:00Z', 'Sol', 0)}',
+      _commander('10:00:00Z', 'F1') +
+          friend('10:01:00Z', 'Ann', 'Online') +
+          friend('10:01:00Z', 'Bob', 'Online') +
+          _jump('10:05:00Z', 'Sol', 0) +
+          friend('10:06:00Z', 'Bob', 'Lost'),
     );
-    final atStartup = <Map<String, dynamic>>[];
-    await VisitedSystems.importAtStartup(
-      journal,
-      onBytes: (_) {},
-      onFriends: atStartup.addAll,
-    );
-    expect(atStartup.map((e) => e['Name']), ['Ann']);
-
-    // Already read, the journal gives its friends again when asked to.
-    final again = <Map<String, dynamic>>[];
-    await visited.readJournalsAgain(
-      journal,
-      onBytes: (_) {},
-      onFriends: again.addAll,
-    );
-    expect(again.map((e) => e['Name']), ['Ann']);
+    Future<List<String>> friends() async => [
+      for (final f in await (await visited.commanders())!.friends()) f.name,
+    ];
+    await VisitedSystems.importAtStartup(journal, onBytes: (_) {});
+    expect(await friends(), ['Ann']);
+    await visited.readJournalsAgain(journal, onBytes: (_) {});
+    expect(await friends(), ['Ann']);
   });
 
   test('startup measures file sizes but commits only complete lines', () async {

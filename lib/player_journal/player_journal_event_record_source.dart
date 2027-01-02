@@ -1,6 +1,7 @@
 import 'package:edna/network/external_access.dart' show ExternalAccess;
-import 'dart:async' show Completer, Stream, Timer, unawaited;
+import 'dart:async' show Completer, Stream, StreamController, Timer, unawaited;
 import 'dart:io' show Directory, File, FileSystemException, WebSocket;
+import 'dart:math' as math;
 
 import 'package:edna/network/device_os.dart' show ednaOperatingSystem;
 import 'package:edna/input/action_emitter.dart'
@@ -36,12 +37,12 @@ import 'package:edna/network/pairing.dart'
 import 'package:edna/network/trust.dart' show EdnaTrust;
 import 'package:flutter/foundation.dart';
 
-import './file_tailer.dart' show FileTailer;
 import './player_journal.dart' show PlayerJournal;
 import './event_record/player_journal_event_record.dart';
 import './companion_files.dart' show CompanionFiles;
 import 'journal_log_file.dart' as journal_log_file;
-import 'journal_log_file.dart' show journalLines;
+import 'journal_log_file.dart' show JournalLine;
+import 'journal_reader.dart' show JournalReader;
 import 'telepresence.dart';
 
 abstract class PlayerJournalEventRecordSource {
@@ -53,13 +54,17 @@ abstract class PlayerJournalEventRecordSource {
   Stream<PlayerJournalEventRecord> commanderEvents({
     void Function(PlayerJournalEventRecord record)? onSkipped,
   }) {
-    final crew = JournalTelepresence();
+    // Made with the first event: [resumeAt] may come after the listener.
+    late final crew = JournalTelepresence(active: _remote);
     return stream().where((record) {
       if (!crew.ignores(record.rawJson)) return true;
       onSkipped?.call(record);
       return false;
     });
   }
+
+  /// Whether the player was on another pilot's ship where the source begins.
+  bool _remote = false;
 
   String? get activeFile => null;
 
@@ -221,19 +226,40 @@ class LocalPlayerJournalEventRecordSource
            companionFiles ??
            (readCompanionFiles ? CompanionFiles(journalPath) : null);
 
+  JournalPosition? _resumeAt;
+  final _caughtUp = Completer<void>();
+
+  /// What reads the file now, and wakes the source while it waits for one:
+  /// [close] ends both.
+  JournalReader? _reader;
+  Completer<void>? _wake;
+  bool _closed = false;
+
+  /// Begins with what comes after [position], rather than with the start of
+  /// the newest log. To be called right after the first listener came.
+  void resumeAt(final JournalPosition position, {required final bool remote}) {
+    _resumeAt = position;
+    _remote = remote;
+  }
+
+  /// Completed if the file held nothing after the position the source went on
+  /// from: then no event is marked [PlayerJournalEventRecord.endsReplay].
+  Future<void> get caughtUp => _caughtUp.future;
+
   /// The journal log file currently read, waiting for one to appear if there is
   /// none. With [forceRefresh] the newest log file is looked up again.
   Future<File> currentJournalLogFile({final bool forceRefresh = false}) async {
     if (forceRefresh || _currentJournalFile == null) {
       _currentJournalFile = await _waitForJournalLogFile();
     }
-    return _currentJournalFile!;
+    return _currentJournalFile ?? (throw StateError('The source is closed'));
   }
 
   /// Waits until a journal log file exists and returns the newest one - one
   /// newer than [after], the file of the session which just ended, if given.
-  Future<File> _waitForJournalLogFile({final File? after}) async {
-    while (true) {
+  /// `null` once the source is closed.
+  Future<File?> _waitForJournalLogFile({final File? after}) async {
+    while (!_closed) {
       final file = after == null
           ? await journal_log_file.currentJournalLogFile(
               playerJournalPath: _playerJournalPath,
@@ -242,70 +268,79 @@ class LocalPlayerJournalEventRecordSource
               playerJournalPath: _playerJournalPath,
               currentJournalFile: after,
             );
+      if (_closed) break;
       if (file != null) {
         return file;
       }
-      await Future<void>.delayed(retryInterval);
+      final wake = _wake = Completer<void>();
+      final timer = Timer(retryInterval, wake.complete);
+      await wake.future;
+      timer.cancel();
     }
+    return null;
   }
 
-  /// Emits the events of every game session, starting with the newest log
-  /// file. A session ends with a shutdown event, the continuation of the log
-  /// in another file, or a newer log file appearing; then the next log file is
+  /// The events of every game session, starting with the newest log file. A
+  /// session ends with a shutdown event, the continuation of the log in
+  /// another file, or a newer log file appearing; then the next log file is
   /// read - as soon as the game writes one.
-  Stream<PlayerJournalEventRecord> _buildStream() async* {
+  Stream<PlayerJournalEventRecord> _buildStream() {
+    late final StreamController<PlayerJournalEventRecord> events;
+    events = StreamController(onListen: () => unawaited(_run(events)));
+    return events.stream;
+  }
+
+  Future<void> _run(
+    final StreamController<PlayerJournalEventRecord> events,
+  ) async {
     File? finished;
-    while (true) {
-      final journalFile = await _waitForJournalLogFile(after: finished);
-      _currentJournalFile = journalFile;
-      yield* _followFile(journalFile, catchUp: finished == null);
-      finished = journalFile;
-      _currentJournalFile = null;
+    try {
+      // The listeners may tell where to go on, see [resumeAt].
+      await null;
+      var from = _resumeAt;
+      while (true) {
+        final journalFile = from != null
+            ? File(from.path)
+            : await _waitForJournalLogFile(after: finished);
+        // Closed: whoever listened does not any more, nothing is told.
+        if (journalFile == null || _closed) return;
+        _currentJournalFile = journalFile;
+        await _followFile(
+          journalFile,
+          events.add,
+          catchUp: finished == null,
+          from: from?.end ?? 0,
+        );
+        if (_closed) return;
+        from = null;
+        finished = journalFile;
+        _currentJournalFile = null;
+      }
+    } on Object catch (error, stackTrace) {
+      events.addError(error, stackTrace);
+      unawaited(events.close());
     }
   }
 
-  /// The events of [journalFile], from its start until the session ends.
+  /// Hands the events of [journalFile] to [emit], from the offset [from]
+  /// until the session ends: reads the file to its end, and goes on from there
+  /// with what is appended.
   ///
   /// With [catchUp] - the file of the session running when E.D.N.A. started
-  /// - what is in the file already is read in one go, and its last event is
-  /// marked [PlayerJournalEventRecord.endsReplay]; then the file is followed
-  /// from there.
-  Stream<PlayerJournalEventRecord> _followFile(
-    final File journalFile, {
+  /// - the last event of what is in the file already is marked
+  /// [PlayerJournalEventRecord.endsReplay].
+  Future<void> _followFile(
+    final File journalFile,
+    final void Function(PlayerJournalEventRecord) emit, {
     final bool catchUp = false,
-  }) async* {
-    var from = 0;
-    if (catchUp) {
-      try {
-        from = await journal_log_file.endOfLastLine(journalFile);
-      } on FileSystemException {
-        from = 0;
-      }
-      PlayerJournalEventRecord? held;
-      var ended = false;
-      final lines = journalFile.openRead(0, from).transform(journalLines());
-      await for (final (line, end) in lines) {
-        final record = await _record(line, end, journalFile);
-        if (record == null) continue;
-        record.replayed = true;
-        if (held != null) yield held;
-        held = record;
-        if (_endsSession(record)) {
-          ended = true;
-          break;
-        }
-      }
-      if (held != null) {
-        held.endsReplay = true;
-        yield held;
-      }
-      if (ended) return;
-    }
-    final tailer = FileTailer(
+    final int from = 0,
+  }) async {
+    final reader = _reader = JournalReader(
       journalFile,
       from: from,
-      readTimeout: pollInterval,
+      pollInterval: pollInterval,
     );
+    if (catchUp && await _catchUp(reader, emit) || _closed) return;
     // A crashed or killed game writes no `Shutdown`: the next session just
     // starts a new log file. Once one shows up the rest of this file is read,
     // up to its current end, and the source moves on.
@@ -316,7 +351,7 @@ class LocalPlayerJournalEventRecordSource
         playerJournalPath: _playerJournalPath,
         currentJournalFile: journalFile,
       );
-      if (newer == null || switching) return;
+      if (newer == null || switching || _closed) return;
       switching = true;
       timer.cancel();
       debugPrint(
@@ -329,47 +364,77 @@ class LocalPlayerJournalEventRecordSource
       } on FileSystemException {
         end = -1;
       }
-      unawaited(tailer.cancel(pos: end));
+      unawaited(reader.stop(at: end));
     });
-    final lines = tailer.stream().transform(journalLines(from));
     try {
-      await for (final (line, end) in lines) {
-        final record = await _record(line, end, journalFile);
-        if (record == null) continue;
-        final ends = _endsSession(record);
-        if (ends) {
-          // Stop the tailer first: leaving the loop waits for it to stop.
-          unawaited(tailer.cancel());
+      await for (final lines in reader.watch()) {
+        for (final line in lines) {
+          final record = await _record(line, journalFile);
+          if (_closed) return;
+          if (record == null) continue;
+          emit(record);
+          if (_endsSession(record)) return;
         }
-        yield record;
-        if (ends) break;
       }
     } finally {
       newFileCheck.cancel();
-      unawaited(tailer.cancel());
+      unawaited(reader.stop());
     }
+  }
+
+  /// Hands over what is in the file when it begins; returns whether the
+  /// session ended with it. What the game appends meanwhile is news.
+  Future<bool> _catchUp(
+    final JournalReader reader,
+    final void Function(PlayerJournalEventRecord) emit,
+  ) async {
+    // The last event, until it is known whether another follows.
+    PlayerJournalEventRecord? held;
+    var ended = false;
+    try {
+      final end = math.max(reader.position, await reader.file.length());
+      if (_closed) return true;
+      reading:
+      await for (final lines in reader.read(until: end)) {
+        for (final line in lines) {
+          final record = await _record(line, reader.file);
+          if (_closed) return true;
+          if (record == null) continue;
+          if (held != null) emit(held);
+          held = record..replayed = true;
+          if (ended = _endsSession(record)) break reading;
+        }
+      }
+    } on FileSystemException {
+      // Gone again: whatever comes is news.
+    }
+    if (held != null) {
+      emit(held..endsReplay = true);
+    } else if (_resumeAt != null) {
+      _caughtUp.complete();
+    }
+    return ended;
   }
 
   static bool _endsSession(final PlayerJournalEventRecord record) =>
       record.event == PlayerJournalContinuedEventRecord.type ||
       record.event == PlayerJournalShutdownEventRecord.type;
 
-  /// The record of [line] of [journalFile], which ends at [end], with its
-  /// companion file; `null` for lines which are no event E.D.N.A. knows.
+  /// The record of [line] of [journalFile] with its companion file; `null` for
+  /// lines which are no event E.D.N.A. knows.
   Future<PlayerJournalEventRecord?> _record(
-    final String line,
-    final int end,
-    final File journalFile, [
-    final CompanionFiles? companions,
-  ]) async {
-    final record = PlayerJournalEventRecord.tryParse(line);
+    final JournalLine line,
+    final File journalFile,
+  ) async {
+    final text = line.text;
+    final record = PlayerJournalEventRecord.tryParse(text);
     if (record == null) {
       // Cut short by a crash, or garbled: skipped, and told once a file.
-      if (line.trim().isNotEmpty) {
+      if (text.trim().isNotEmpty) {
         PlayerJournalEventRecord.warnOnce(
           'malformed:${journalFile.path}',
           'Skipping malformed lines of ${journalFile.path}, the first: '
-              '${line.length > 200 ? '${line.substring(0, 200)}...' : line}',
+              '${text.length > 200 ? '${text.substring(0, 200)}...' : text}',
         );
       }
       return null;
@@ -378,8 +443,8 @@ class LocalPlayerJournalEventRecordSource
     // dropped: nothing reading the journal has to cope with it. Its name was
     // reported once when it was parsed.
     if (!record.isKnown) return null;
-    record.position = (path: journalFile.path, end: end);
-    await (companions ?? companionFiles)?.attach(record);
+    record.position = (path: journalFile.path, end: line.end);
+    await companionFiles?.attach(record);
     return record;
   }
 
@@ -391,6 +456,9 @@ class LocalPlayerJournalEventRecordSource
 
   @override
   void close() {
+    _closed = true;
+    unawaited(_reader?.stop());
+    if (_wake case final wake? when !wake.isCompleted) wake.complete();
     companionFiles?.dispose();
   }
 }

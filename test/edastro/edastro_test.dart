@@ -232,6 +232,21 @@ void main() {
       expect(u.queue, isEmpty);
     });
 
+    test('what waited over a restart is dropped without the opt-in', () async {
+      await enable();
+      final before = upload()
+        ..onEvent(ev('LoadGame', {'gameversion': '4.2.0', 'Odyssey': true}))
+        ..onEvent(ev('ScanOrganic', {'Species': 'x', 'SystemAddress': 1}));
+      final saved = jsonEncode(before.toCheckpoint());
+      before.stop();
+      final on = upload()..resume(jsonDecode(saved));
+      expect(on.queue, hasLength(1));
+      on.stop();
+      settings.edastroSendData = false;
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      expect((upload()..resume(jsonDecode(saved))).queue, isEmpty);
+    });
+
     test('sends only the events and fields EDAstro may have', () async {
       await enable();
       final u = upload();

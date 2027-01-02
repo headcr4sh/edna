@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:edna/carrier/carrier_orders.dart';
 import 'package:edna/carrier/carrier_history.dart';
 import 'package:edna/carrier/carrier_tracker.dart';
@@ -1143,5 +1145,33 @@ void main() {
     );
     final back = CarrierState.tryFromJson(t.state.toJson())!;
     expect(back.toJson(), t.state.toJson());
+
+    // After a restart they are still there, and go on.
+    final next = CarrierTracker.fromCheckpoint(
+      jsonDecode(jsonEncode(t.toCheckpoint())),
+    );
+    for (final tracker in [t, next]) {
+      tracker
+        ..apply(
+          at('10:08', 'Docked', {
+            'StationType': 'FleetCarrier',
+            'MarketID': 42,
+          }),
+        )
+        ..apply(
+          at('10:09', 'CargoTransfer', {
+            'Transfers': [
+              {'Type': 'steel', 'Count': 1, 'Direction': 'tocarrier'},
+            ],
+          }),
+        );
+    }
+    expect(next.state.toJson(), t.state.toJson());
+    expect(
+      next.state.cargoOf(42, const {
+        'steel': 1000,
+      }, DateTime.utc(2026, 12, 8, 10))['steel'],
+      1201,
+    );
   });
 }

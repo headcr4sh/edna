@@ -230,6 +230,87 @@ void main() {
       await events.cancel();
     });
 
+    test('what is appended while it catches up is news', () async {
+      final count = 2000;
+      final current =
+          File(path.join(dir.path, 'Journal.2023-01-01T000000.01.log'))
+            ..writeAsStringSync(
+              _line('00:00:00Z', 'Fileheader', ', "part":1') +
+                  _line('00:00:01Z', 'Music', ', "MusicTrack":"MainMenu"') *
+                      count,
+            );
+      final events = StreamIterator(_source(dir).stream());
+      expect((await _next(events)).event, 'Fileheader');
+      current.writeAsStringSync(
+        _line('00:00:02Z', 'Music', ', "MusicTrack":"Exploration"'),
+        mode: FileMode.append,
+      );
+      for (var i = 1; i <= count; i++) {
+        final record = await _next(events);
+        expect(record.replayed, isTrue);
+        expect(record.endsReplay, i == count);
+      }
+      final live = await _next(events);
+      expect(live.string('MusicTrack'), 'Exploration');
+      expect(live.replayed, isFalse);
+      await events.cancel();
+    });
+
+    group('closed, reads nothing more', () {
+      Future<void> nothingAfter(
+        final LocalPlayerJournalEventRecordSource source,
+        final List<String> read,
+        final void Function() write,
+      ) async {
+        final before = [...read];
+        source.close();
+        write();
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect(read, before);
+      }
+
+      LocalPlayerJournalEventRecordSource follow(final List<String> read) =>
+          _source(dir)..stream().listen((r) => read.add(r.event));
+      File log(final String hour) =>
+          File(path.join(dir.path, 'Journal.2023-01-01T${hour}0000.01.log'));
+      final header = _line('00:00:00Z', 'Fileheader', ', "part":1');
+
+      test('at the end of the file', () async {
+        final read = <String>[];
+        final file = log('00')..writeAsStringSync(header);
+        final source = follow(read);
+        while (read.isEmpty) {
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        }
+        await nothingAfter(source, read, () {
+          file.writeAsStringSync(header, mode: FileMode.append);
+          log('01').writeAsStringSync(header);
+        });
+      });
+
+      test('while it catches up', () async {
+        final read = <String>[];
+        log('00').writeAsStringSync(header * 5000);
+        final source = follow(read);
+        while (read.isEmpty) {
+          await Future<void>.delayed(Duration.zero);
+        }
+        await nothingAfter(source, read, () {});
+        expect(read.length, lessThan(5000));
+      });
+
+      test('while it waits for a file', () async {
+        final read = <String>[];
+        final source = follow(read);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await nothingAfter(
+          source,
+          read,
+          () => log('00').writeAsStringSync(header),
+        );
+      });
+    });
+
     test(
       'switches to a newer file when a session ends without Shutdown',
       () async {

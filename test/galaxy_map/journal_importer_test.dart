@@ -391,6 +391,86 @@ void main() {
     },
   );
 
+  test('the signals of a visit are kept with the cursor', () async {
+    final signal = _line(
+      '10:00:02Z',
+      'FSSSignalDiscovered',
+      ',"SystemAddress":$_kuang,"SignalName":"Aurelian Grand",'
+          '"SignalType":"StationDodec","IsStation":true',
+    );
+    final file = log(first)
+      ..writeAsStringSync(_commander('10:00:00Z') + signal);
+    await visited.importJournals(journal);
+    await visited.close();
+    // The type is not read from the journal again: it is not there any more.
+    file.writeAsStringSync(
+      _commander('10:00:00Z') +
+          signal.replaceFirst('StationDodec', 'StationOther') +
+          _line(
+            '10:00:03Z',
+            'Location',
+            ',"StarSystem":"Kuang","SystemAddress":$_kuang,"Docked":true,'
+                '"StationName":"Aurelian Grand","MarketID":42,'
+                '"StationType":"SurfaceStation"',
+          ),
+    );
+    final again = VisitedSystems(file: () => visited.databaseFile);
+    addTearDown(again.close);
+    await again.importJournals(journal);
+    expect(await again.stationType(42), 'Dodec');
+  });
+
+  test('the signals of a visit an older version read are read once', () async {
+    String visit(final String type) =>
+        _commander('10:00:00Z') +
+        _line(
+          '10:00:02Z',
+          'FSSSignalDiscovered',
+          ',"SystemAddress":$_kuang,"SignalName":"Aurelian Grand",'
+              '"SignalType":"$type","IsStation":true',
+        );
+    final file = log(first)..writeAsStringSync(visit('StationDodec'));
+    await visited.importJournals(journal);
+    await visited.close();
+    var db = await raw();
+    await db.execute('DROP TABLE station_hint');
+    await db.execute('ALTER TABLE journal_read DROP COLUMN station_hints');
+    // Of an unreleased version, and a context which is no JSON.
+    await db.execute('ALTER TABLE journal_read ADD COLUMN station_types TEXT');
+    await db.execute("UPDATE journal_read SET encounter_context = '{'");
+    await db.setVersion(36);
+    final cursor = (await db.query('journal_read')).single['offset'];
+    await db.close();
+    // There is nothing new to read.
+    final next = VisitedSystems(file: () => visited.databaseFile);
+    await next.importJournals(journal);
+    await next.close();
+    db = await raw();
+    final row = (await db.query('journal_read')).single;
+    expect(row['offset'], cursor);
+    expect(row['station_hints'], 1);
+    expect(row, isNot(contains('station_types')));
+    expect(await db.query('station_hint'), [
+      {'system_address': _kuang, 'name': 'Aurelian Grand', 'type': 'Dodec'},
+    ]);
+    await db.close();
+
+    file.writeAsStringSync(
+      visit('StationOther') +
+          _line(
+            '10:00:03Z',
+            'Location',
+            ',"StarSystem":"Kuang","SystemAddress":$_kuang,"Docked":true,'
+                '"StationName":"Aurelian Grand","MarketID":42,'
+                '"StationType":"SurfaceStation"',
+          ),
+    );
+    final last = VisitedSystems(file: () => visited.databaseFile);
+    addTearDown(last.close);
+    await last.importJournals(journal);
+    expect(await last.stationType(42), 'Dodec');
+  });
+
   test(
     'v12 replays the journal and later observations supersede station edits',
     () async {
@@ -855,6 +935,30 @@ void main() {
         'Tietjen Beacon': ('Installation', 8),
       },
     );
+  });
+
+  test('a live import takes the FSS types over from the worker', () async {
+    final signal = _line(
+      '10:00:02Z',
+      'FSSSignalDiscovered',
+      ',"SystemAddress":$_kuang,"SignalName":"Blake Beacon","SignalType":"Installation"',
+    );
+    final before = _commander('10:00:00Z') + _jump('10:00:01Z');
+    final drop = _line(
+      '10:00:03Z',
+      'SupercruiseDestinationDrop',
+      ',"Type":"Blake Beacon","MarketID":41',
+    );
+    final file = log(first)..writeAsStringSync(before + signal + drop);
+    await visited.readJournalsAgain(journal, onBytes: (_) {});
+    // What is imported is not read again: nobody misses the signal.
+    file.writeAsStringSync(
+      '$before${' ' * (signal.length - 1)}\n$drop'
+      '${_line('10:00:04Z', 'SupercruiseExit', ',"SystemAddress":$_kuang,"BodyID":2,"BodyType":"Planet"')}',
+    );
+    await visited.importJournals(journal, live: () => readTo(file));
+    final station = (await visited.scans(_kuang, null)).stations.single;
+    expect((station.stationType, station.parentId), ('Installation', 2));
   });
 
   test('a marketless observation cannot update even a unique name', () async {
@@ -2593,6 +2697,12 @@ void main() {
           expected = await db.rawQuery(stationSchema);
           expect((await db.query('journal_read')).single['file'], second);
           await db.execute('DROP TABLE station');
+          await db.execute(
+            'ALTER TABLE journal_read DROP COLUMN encounter_context',
+          );
+          await db.execute(
+            'ALTER TABLE journal_read DROP COLUMN station_hints',
+          );
           await db.execute('ALTER TABLE journal_read DROP COLUMN station_drop');
           await db.execute(
             'ALTER TABLE commander_system ADD COLUMN non_body_count INTEGER',
@@ -2663,11 +2773,15 @@ void main() {
           for (final table in created.where((row) => row['type'] == 'table')) {
             await old.execute('DROP TABLE ${table['name']}');
           }
-          await old.execute('INSERT INTO commander (fid) VALUES (?)', [
-            'F1',
-          ]);
+          await old.execute('INSERT INTO commander (fid) VALUES (?)', ['F1']);
           await old.insert('journal_read', cursor);
           await old.execute('DROP TABLE station');
+          await old.execute(
+            'ALTER TABLE journal_read DROP COLUMN encounter_context',
+          );
+          await old.execute(
+            'ALTER TABLE journal_read DROP COLUMN station_hints',
+          );
           await old.execute(
             'ALTER TABLE journal_read DROP COLUMN station_drop',
           );
@@ -2729,6 +2843,10 @@ void main() {
       ]) {
         await fresh.execute('DROP TABLE $table');
       }
+      await fresh.execute(
+        'ALTER TABLE journal_read DROP COLUMN encounter_context',
+      );
+      await fresh.execute('ALTER TABLE journal_read DROP COLUMN station_hints');
       await fresh.execute('ALTER TABLE journal_read DROP COLUMN station_drop');
       await fresh.execute('ALTER TABLE journal_read DROP COLUMN res_drop');
       await fresh.execute(

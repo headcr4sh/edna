@@ -181,6 +181,28 @@ class JumpLog {
     return true;
   }
 
+  Map<String, Object?> toJson() => {
+    'jumps': [
+      for (final j in _jumps)
+        {'system': j.system.toJson(), 'at': j.at.toIso8601String()},
+    ],
+    'population': ?_currentPopulation,
+  };
+
+  void restore(final Object? json) {
+    clear();
+    final saved = json! as Map;
+    for (final j in (saved['jumps'] as List).cast<Map<Object?, Object?>>()) {
+      _jumps.add(
+        Jump(
+          GalaxySystem.tryFromJson(j['system'])!,
+          DateTime.parse(j['at']! as String),
+        ),
+      );
+    }
+    _currentPopulation = saved['population'] as int?;
+  }
+
   void clear() {
     _jumps.clear();
     _currentPopulation = null;

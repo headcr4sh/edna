@@ -54,6 +54,22 @@ class SurveyPart extends SessionPart {
     _prediction.clear();
   }
 
+  @override
+  Object? toCheckpoint() => {
+    'visit': tracker.toJson(),
+    'honk': _honkTracker.toJson(),
+  };
+
+  @override
+  void resume(final Object? json) {
+    final saved = json! as Map;
+    tracker.resume(saved['visit']);
+    _honkTracker.restore(saved['honk']);
+    _show();
+    if (_honkTracker.ready) _modelLoad ??= _loadModel();
+    host.publish(_honkTracker, _predict);
+  }
+
   /// Takes a survey over from `galaxy.db`, returns whether it is another one.
   bool restore(final SystemSurvey survey) => _survey.update(survey);
 

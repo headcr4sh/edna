@@ -1,8 +1,8 @@
-import 'dart:convert' show Utf8Decoder, jsonDecode, jsonEncode;
+import 'dart:convert' show jsonDecode, jsonEncode;
 import 'dart:io' show Directory, File, FileSystemException;
 import 'dart:isolate' show Isolate, ReceivePort, SendPort;
 import 'dart:math' as math;
-import 'dart:typed_data' show BytesBuilder, Uint8List, Uint32List;
+import 'dart:typed_data' show Uint8List, Uint32List;
 
 import 'package:edna/carrier/carrier_orders.dart';
 import 'package:edna/carrier/carrier_tracker.dart' show CarrierTracker;
@@ -14,14 +14,18 @@ import 'package:edna/colonisation/construction_materials.dart';
 import 'package:edna/codex/codex_find_store.dart' show CodexFindStore;
 import 'package:edna/colonisation/construction_store.dart';
 import 'package:edna/colonisation/plan_store.dart';
+import 'package:edna/data/checkpoint_store.dart' show CheckpointStore;
 import 'package:edna/data/edna_database.dart' show EdnaDatabase;
 import 'package:edna/data/edna_database_native.dart' show EdnaDatabaseNative;
+import 'package:edna/player_journal/journal_reader.dart';
 import 'package:edna/player_journal/journal_state.dart' show JournalState;
 import 'package:edna/player_journal/status.dart' show Status;
 import 'package:edna/ship/ship_tracker.dart' show ShipTracker;
 import 'package:edna/player_state/state_table_store.dart' show StateTableStore;
 import 'package:edna/status/status_store.dart' show StatusStore;
 import 'package:edna/hostile/commander_db.dart' show CommanderDb;
+import 'package:edna/hostile/encounter_tracker.dart'
+    show EncounterTracker, JournalEncounters;
 import 'package:edna/data/kept_state_store.dart';
 import 'package:edna/earnings/session_history_store.dart';
 import 'package:edna/frontier/capi_model.dart' show CapiCarrier;
@@ -59,7 +63,7 @@ import 'package:edna/system_map/system_body.dart'
     show SystemBody, SystemScanRows, resourceReserveLevels;
 import 'package:edna/system_map/system_station.dart';
 import 'package:flutter/foundation.dart'
-    show ValueNotifier, debugPrint, visibleForTesting;
+    show ValueNotifier, debugPrint, mapEquals, visibleForTesting;
 import 'package:sqlite3/sqlite3.dart' show jsonb, sqlite3;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show Database, OpenDatabaseOptions, SqfliteDatabaseExecutorExt, Transaction;
@@ -143,7 +147,7 @@ class VisitedSystems {
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
   @visibleForTesting
-  static const schemaVersion = 34;
+  static const schemaVersion = 37;
 
   final File Function() _file;
   final bool _startup;
@@ -161,6 +165,9 @@ class VisitedSystems {
   int importerVersion = 0;
   final _stationTypes = <(int, String), String?>{};
   (String, int)? _stationCursor;
+
+  /// Which of them `station_hint` has, `null` if that is not known.
+  Map<(int, String), String?>? _stationTypesSaved;
 
   /// The states of the commanders, as far as the journal is read.
   PlayerStates? _players;
@@ -202,6 +209,16 @@ class VisitedSystems {
   /// Counts the imports which kept Resource Extraction Sites, see
   /// [resSightings].
   final ValueNotifier<int> resChanges = ValueNotifier(0);
+
+  /// The systems of those kept, until the journal tells where they are.
+  final _unplacedRes = <int>{};
+
+  /// Counts the imports which kept something of other commanders, see
+  /// [commanders].
+  final ValueNotifier<int> commanderChanges = ValueNotifier(0);
+
+  /// The keys of the commanders met, once an import asked for them.
+  Set<String>? _metCommanders;
 
   /// System addresses with new local scan data, published after commit.
   Stream<Set<int>> get scanChanges => cellChanges.scans;
@@ -308,51 +325,68 @@ class VisitedSystems {
   /// on one worker, sending only progress to the startup screen. The worker
   /// cannot read the asset bundle: [importerVersion] is handed over.
   ///
-  /// [onFriends] gets the `Friends` events of the journals read: the friends
-  /// list is not kept in `galaxy.db`, see `SessionStorage.takeOldFriends`.
+  /// [until] is where the session is going to begin, see
+  /// `SessionCheckpoints.load`: what comes after it is left to the session,
+  /// which hands it over, see [importJournals].
   static Future<int> importAtStartup(
     Directory directory, {
     required void Function(JournalByteProgress) onBytes,
     final int importerVersion = 0,
-    final void Function(List<Map<String, dynamic>>)? onFriends,
-  }) => _importInWorker(
+    final JournalPosition? until,
+  }) => instance._importInWorker(
     visitedSystemsFile(),
     directory,
     onBytes: onBytes,
     importerVersion: importerVersion,
-    onFriends: onFriends,
+    until: until,
   );
 
-  static Future<int> _importInWorker(
+  Future<int> _importInWorker(
     final File file,
     final Directory directory, {
     required final void Function(JournalByteProgress) onBytes,
     required final int importerVersion,
     final bool fromStart = false,
-    final void Function(List<Map<String, dynamic>>)? onFriends,
+    final JournalPosition? until,
   }) async {
     final updates = ReceivePort();
     final port = updates.sendPort;
     updates.cast<JournalByteProgress>().listen(onBytes);
     try {
       final materials = ConstructionMaterials.current;
-      final (added, friends) = await Isolate.run(() {
+      final (added, stations) = await Isolate.run(() {
         ConstructionMaterials.current = materials;
-        return _replay(file, directory, port, importerVersion, fromStart);
+        return _replay(
+          file,
+          directory,
+          port,
+          importerVersion,
+          fromStart,
+          until,
+        );
       });
-      if (friends.isNotEmpty) onFriends?.call(friends);
+      _stationCursor = stations.cursor;
+      _stationTypesSaved = null;
+      _stationTypes
+        ..clear()
+        ..addAll(stations.types);
+      _metCommanders = null;
       return added;
     } finally {
       updates.close();
     }
   }
 
-  static Future<(int, List<Map<String, dynamic>>)> _replay(
+  static Future<
+    (int, ({(String, int)? cursor, Map<(int, String), String?> types}) stations)
+  >
+  _replay(
     File file,
     Directory directory,
     SendPort port,
     int importerVersion,
     bool fromStart,
+    JournalPosition? until,
   ) async {
     final store = VisitedSystems._startup(file)
       ..importerVersion = importerVersion;
@@ -360,46 +394,54 @@ class VisitedSystems {
     var index = 0;
     try {
       final added = await store._queued(
-        () => store._import(directory, null, null, (p) {
-          if (p.index == index &&
-              p.bytes < p.totalBytes &&
-              interval.elapsedMilliseconds < 500) {
-            return;
-          }
-          index = p.index;
-          interval
-            ..reset()
-            ..start();
-          port.send(p);
-        }, fromStart: fromStart),
+        () => store._import(
+          directory,
+          null,
+          null,
+          (p) {
+            if (p.index == index &&
+                p.bytes < p.totalBytes &&
+                interval.elapsedMilliseconds < 500) {
+              return;
+            }
+            index = p.index;
+            interval
+              ..reset()
+              ..start();
+            port.send(p);
+          },
+          fromStart: fromStart,
+          until: until,
+        ),
       );
-      return (added, store.friendEvents);
+      return (
+        added,
+        (cursor: store._stationCursor, types: store._stationTypes),
+      );
     } finally {
       await store.close();
     }
   }
-
-  /// The `Friends` events of the journals the last import read, in their
-  /// order: handed over by the imports in a worker, see [importAtStartup].
-  final List<Map<String, dynamic>> friendEvents = [];
 
   /// Adds visits since the last saved offset, returning the number added.
   /// [onBytes] snapshots the pending byte ranges for the startup display.
   /// Live updates skip this preflight and only report [progress] per file.
   ///
   /// With [live] the journals are read just as far as the session has. Nothing
-  /// is read while it returns `null`.
+  /// is read while it returns `null`. The position does not go on for events
+  /// of which nothing is kept, unless [all].
   Future<int> importJournals(
     final Directory directory, {
     final JournalState? Function()? live,
     final void Function(JournalImport progress)? progress,
     final void Function(JournalByteProgress progress)? onBytes,
+    final bool all = false,
   }) async {
     // Asked once it is its turn: the session went on meanwhile.
     return _queued(() async {
       final state = live?.call();
       if (live != null && state == null) return 0;
-      return _import(directory, state, progress, onBytes);
+      return _import(directory, state, progress, onBytes, all: all);
     });
   }
 
@@ -459,7 +501,6 @@ class VisitedSystems {
   Future<int> readJournalsAgain(
     final Directory directory, {
     required final void Function(JournalByteProgress) onBytes,
-    final void Function(List<Map<String, dynamic>>)? onFriends,
   }) async {
     final added = await _queued(
       () => _importInWorker(
@@ -468,16 +509,16 @@ class VisitedSystems {
         onBytes: onBytes,
         importerVersion: importerVersion,
         fromStart: true,
-        onFriends: onFriends,
       ),
     );
     _players = null;
     resChanges.value++;
+    commanderChanges.value++;
     return added;
   }
 
-  // The startup worker and live importer share a database cursor but no
-  // memory. Recover just the visit's type hints up to that exact cursor.
+  // The type hints are saved with the cursor. A cursor of before schema 37
+  // has none: recover just those of the visit, up to that exact cursor, once.
   // Never apply old transactions or borrow hints from later events.
   Future<void> _restoreStationTypes(
     List<JournalLogFileName> journals,
@@ -509,6 +550,19 @@ class VisitedSystems {
     if (!_continuesSession(previous, cursor)) _stationTypes.clear();
   }
 
+  /// What later events are understood with; `null` if it cannot be used.
+  static Object? _encounterContext(final Object? saved) {
+    if (saved is! String) return null;
+    try {
+      final json = jsonDecode(saved) as Object?;
+      JournalEncounters(const {}).restoreContext(json);
+      return json;
+    } on Object catch (error) {
+      debugPrint('E.D.N.A. galaxy: no context of the encounters: $error');
+      return null;
+    }
+  }
+
   Future<int> _queued(final Future<int> Function() run) async {
     // A second caller must read the cursor after the first committed it.
     var pending = _importing;
@@ -533,13 +587,14 @@ class VisitedSystems {
     final void Function(JournalImport)? progress,
     final void Function(JournalByteProgress)? onBytes, {
     final bool fromStart = false,
+    final bool all = false,
+    final JournalPosition? until,
   }) async {
     final db = await _database();
     if (db == null) {
       if (live != null) _takeOnly(live);
       return 0;
     }
-    friendEvents.clear();
     var added = 0;
     StartupJournalWriter? startup;
     Future<T> writeFile<T>(
@@ -561,6 +616,7 @@ class VisitedSystems {
     }
 
     var resKept = false;
+    var commandersKept = false;
     var complete = false;
     var more = false;
     final changed = <PlayerPart>{};
@@ -617,9 +673,10 @@ class VisitedSystems {
           : JournalLogFileName.of(File(position.path));
       final restoreTypes =
           cursor != null && _stationCursor != (cursor.toString(), offset);
+      final typesSaved = row?['station_hints'] == 1;
       final journals =
           cursor != null &&
-              (!restoreTypes || cursor.part == 1) &&
+              (!restoreTypes || typesSaved || cursor.part == 1) &&
               active != null &&
               active.file.parent.path == directory.path &&
               active.compareTo(cursor) == 0
@@ -648,18 +705,37 @@ class VisitedSystems {
       final announced = buffered != null && journals.length == 1
           ? const <CompanionFile, Map<String, dynamic>>{}
           : await _announcedFiles(companions);
-      // Not ahead of the session, which may not have gone on to a newer file.
+      // Not ahead of the session, which may not have gone on to a newer file
+      // - or is going to begin in the last one.
+      final end = position ?? until;
+      final last =
+          active ??
+          (end == null ? null : JournalLogFileName.of(File(end.path)));
+      bool isLast(final JournalLogFileName file) =>
+          last != null && file.compareTo(last) == 0;
       final files = journals
           .skipWhile((file) => cursor != null && file.compareTo(cursor) < 0)
-          .takeWhile((file) => active == null || !file.isNewerThan(active))
+          .takeWhile((file) => last == null || !file.isNewerThan(last))
+          .where(
+            (file) =>
+                until == null ||
+                !isLast(file) ||
+                until.end > (cursor?.compareTo(file) == 0 ? offset : 0),
+          )
           .toList();
       final reachesNewest =
-          active == null || !journals.any((f) => f.isNewerThan(active));
+          until == null &&
+          (active == null || !journals.any((f) => f.isNewerThan(active)));
       var previous = cursor;
       var fid = row?['commander_id'] as String?;
       var scanAddress = row?['scan_system_address'] as int?;
       var telepresence = row?['telepresence'] == 1;
       var resDrop = ResKind.values.asNameMap()[row?['res_drop']];
+      var encounterContext = _encounterContext(row?['encounter_context']);
+      final met = _metCommanders ??= {
+        for (final c in await db.query('met_commander', columns: ['key']))
+          c['key']! as String,
+      };
       var stationDrop = row?['station_drop'] as String?;
 
       // Snapshot lengths only. The reader finds the last complete line
@@ -672,7 +748,12 @@ class VisitedSystems {
           final from = cursor?.compareTo(file) == 0 ? offset : 0;
           final int end;
           try {
-            end = _startup ? file.file.lengthSync() : await file.file.length();
+            final length = _startup
+                ? file.file.lengthSync()
+                : await file.file.length();
+            end = until != null && isLast(file)
+                ? math.min(length, until.end)
+                : length;
           } on FileSystemException {
             // Fall back to the regular reader so a missing file cannot
             // prevent importing the ones before it.
@@ -691,7 +772,6 @@ class VisitedSystems {
       // Only the startup worker batches files. Keep each commander's
       // changes in memory until the same commit as the journal cursor.
       final pendingPlayers = <String>{};
-      final pendingFriends = <Map<String, dynamic>>[];
       var pendingVisits = 0;
       var batchFiles = 0;
       var batchBytes = 0;
@@ -724,7 +804,21 @@ class VisitedSystems {
         if (!sameSession) {
           _stationTypes.clear();
         } else if (index == 0 && restoreTypes) {
-          await _restoreStationTypes(journals, cursor, offset);
+          if (typesSaved) {
+            _stationTypesSaved = await StationStore.readHints(db);
+            _stationTypes
+              ..clear()
+              ..addAll(_stationTypesSaved!);
+          } else {
+            await _restoreStationTypes(journals, cursor, offset);
+            // At once: the cursor may not move for long.
+            await writeFile((txn) async {
+              StationStore.writeHints(txn.execute, _stationTypes);
+              txn.execute('UPDATE journal_read SET station_hints = 1', []);
+              await txn.flush();
+            });
+            _stationTypesSaved = Map.of(_stationTypes);
+          }
         }
         final read = await _readJournal(
           file.file,
@@ -735,7 +829,7 @@ class VisitedSystems {
           marketReads: marketReads,
           from: from,
           knownEnd: end,
-          until: isActive ? position!.end : null,
+          until: isLast(file) ? (position ?? until)!.end : null,
           records: isActive ? buffered : null,
           onBytes: pending ? report : null,
           players: players,
@@ -745,6 +839,8 @@ class VisitedSystems {
           fid: sameSession ? fid : null,
           scanAddress: sameSession ? scanAddress : null,
           resDrop: sameSession ? resDrop : null,
+          metCommanders: met,
+          encounterContext: sameSession ? encounterContext : null,
           stationDrop: sameSession ? stationDrop : null,
           telepresence: sameSession && telepresence,
         );
@@ -753,16 +849,11 @@ class VisitedSystems {
           readAll = false;
           break;
         }
-        if (_startup) {
-          pendingFriends.addAll(read.friends);
-        } else {
-          friendEvents.addAll(read.friends);
-        }
         if (read.commanders.isNotEmpty) named = true;
         if (read.more) more = true;
         // Music, chat and the like are no reason to write: the position goes on
         // with the next event which is kept.
-        final keep = !isActive || read.any || !atCursor;
+        final keep = all || !isActive || read.any || !atCursor;
         if (keep && (!atCursor || read.end != offset)) {
           batchFiles++;
           batchBytes += read.end - from;
@@ -807,6 +898,7 @@ class VisitedSystems {
             final changedScans = await _storeScans(txn, read.scans);
             await StationStore.write(txn, read.stations, changedScans);
             ResStore.write(txn.execute, read.res);
+            CommanderDb.write(txn.execute, read.encounters);
             for (final visit in read.visits) {
               final fid = visit.fid;
               if (visit.isLocation) {
@@ -842,6 +934,9 @@ class VisitedSystems {
               FleetCarrierStore.write(txn, fid, carriers[fid]!);
             }
             if (commit) {
+              if (!mapEquals(_stationTypes, _stationTypesSaved)) {
+                StationStore.writeHints(txn.execute, _stationTypes);
+              }
               for (final fid in pendingPlayers) {
                 final state = players.commanders[fid];
                 if (state == null) continue;
@@ -853,8 +948,8 @@ class VisitedSystems {
               txn.execute(
                 'INSERT OR REPLACE INTO journal_read '
                 '(id, file, offset, commander_id, last_system_address, scan_system_address, telepresence, res_drop, station_drop, importer_version, '
-                'full_read_started, full_read_at) '
-                'VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                'full_read_started, full_read_at, station_hints, encounter_context) '
+                'VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)',
                 [
                   file.toString(),
                   read.end,
@@ -867,6 +962,7 @@ class VisitedSystems {
                   version,
                   fullReadStarted,
                   fullReadAt,
+                  jsonEncode(read.encounters.contextToJson()),
                 ],
               );
             }
@@ -898,9 +994,8 @@ class VisitedSystems {
               changes.saved();
             }
             players.position = (file.toString(), read.end);
+            _stationTypesSaved = Map.of(_stationTypes);
             added += pendingVisits;
-            friendEvents.addAll(pendingFriends);
-            pendingFriends.clear();
             pendingPlayers.clear();
             batchBytes = batchFiles = pendingVisits = 0;
           }
@@ -917,12 +1012,25 @@ class VisitedSystems {
           cellChanges.publish(cells);
           cellChanges.publishScans(scans);
           if (read.res.isNotEmpty) resKept = true;
+          // The game may tell of a RES before the jump into its system.
+          _unplacedRes.addAll(read.res.map((s) => s.address));
+          for (final system in read.systems.values) {
+            if (system.position != null &&
+                _unplacedRes.remove(system.address)) {
+              resKept = true;
+            }
+          }
+          if (!read.encounters.isEmpty) {
+            met.addAll(read.encounters.met.keys);
+            commandersKept = true;
+          }
         }
         _stationCursor = (file.toString(), keep ? read.end : offset);
         previous = file;
         fid = read.fid;
         scanAddress = read.scanAddress;
         resDrop = read.resDrop;
+        encounterContext = read.encounters.contextToJson();
         stationDrop = read.stations.pending;
         telepresence = read.telepresence;
         progress?.call((done: index + 1, files: files.length));
@@ -999,6 +1107,7 @@ class VisitedSystems {
       startup?.close();
     }
     if (resKept) resChanges.value++;
+    if (commandersKept) commanderChanges.value++;
     if (more) imports.value++;
     return added;
   }
@@ -1252,6 +1361,25 @@ class VisitedSystems {
       return 0;
     });
     return changed;
+  }
+
+  /// The checkpoint of the session, see `SessionCheckpoints`.
+  Map<String, String> readCheckpoint() {
+    final file = _file();
+    return file.existsSync()
+        ? EdnaDatabaseNative.read(file.path, CheckpointStore.read)
+        : {};
+  }
+
+  Future<void> writeCheckpoint(
+    final Map<String, String> states, {
+    required final bool anew,
+  }) async {
+    final db = await _database();
+    if (db == null) return;
+    await db.transaction(
+      (txn) => CheckpointStore.write(txn, states, anew: anew),
+    );
   }
 
   /// Keeps [status] as the latest of the commander [fid].
@@ -2102,6 +2230,26 @@ class VisitedSystems {
               await _takeFrontierRequest(db);
               await KeptStateStore.dropIfEmpty(db);
             }
+            // 35 and 36 were never released.
+            if (from < 37) {
+              await CheckpointStore.create(db);
+              await StationStore.createHints(db);
+              for (final column in [
+                'station_hints INTEGER NOT NULL DEFAULT 0',
+                'encounter_context TEXT',
+              ]) {
+                await StateTableStore.addColumn(db, 'journal_read', column);
+              }
+              if (await StateTableStore.has(
+                db,
+                'journal_read',
+                'station_types',
+              )) {
+                await db.execute(
+                  'ALTER TABLE journal_read DROP COLUMN station_types',
+                );
+              }
+            }
           },
           onOpen: (db) async {
             await db.execute('PRAGMA foreign_keys = ON');
@@ -2168,6 +2316,7 @@ class VisitedSystems {
       'carrier_name',
       'res',
       'station_edit',
+      'station_hint',
       'station_economy',
       'station_service',
       'station',
@@ -2226,15 +2375,18 @@ class VisitedSystems {
       'last_system_address INTEGER, scan_system_address INTEGER, '
       'telepresence INTEGER NOT NULL DEFAULT 0, res_drop TEXT, '
       'importer_version INTEGER NOT NULL DEFAULT 0, '
-      'full_read_started INTEGER, full_read_at INTEGER, station_drop TEXT)',
+      'full_read_started INTEGER, full_read_at INTEGER, station_drop TEXT, '
+      'station_hints INTEGER NOT NULL DEFAULT 0, encounter_context TEXT)',
     );
     await BodyStore.create(db);
     await StationStore.create(db);
     await StationStore.createEdits(db);
     await StationStore.createCarrierNames(db);
+    await StationStore.createHints(db);
     await ConstructionStore.create(db);
     await PlanStore.create(db);
     await StateTableStore.create(db, StatusStore.table);
+    await CheckpointStore.create(db);
     await PlayerStateStore.create(db);
     await SessionHistoryStore.create(db);
     await CodexFindStore.create(db);
@@ -2431,7 +2583,13 @@ final _journalEvents = {
   ..._moreEvents.difference(const {'FSSSignalDiscovered'}),
   ...JournalTelepresence.events,
   ...PlayerState.events,
-  'Friends',
+  ...EncounterTracker.events.difference(EncounterTracker.chatty),
+};
+
+/// Events which are mostly of no interest: only the lines of them which match.
+final _filtered = {
+  'FSSSignalDiscovered': _signalLine,
+  for (final event in EncounterTracker.chatty) event: EncounterTracker.named,
 };
 
 /// Who the event [json] says is playing.
@@ -2449,7 +2607,8 @@ final _signalLine = RegExp(
 );
 
 final _journalLine = RegExp(
-  '${_eventPattern(_journalEvents).pattern}|${_signalLine.pattern}',
+  '${_eventPattern(_journalEvents).pattern}|${_signalLine.pattern}'
+  '|${EncounterTracker.named.pattern}',
 );
 
 // The game normally writes a fixed header. Only trust the event name
@@ -2597,7 +2756,7 @@ Future<
     StationObservations stations,
     List<ResSighting> res,
     ResKind? resDrop,
-    List<Map<String, dynamic>> friends,
+    JournalEncounters encounters,
     bool any,
     bool more,
   })?
@@ -2621,6 +2780,8 @@ _readJournal(
   bool stationContextOnly = false,
   int? scanAddress,
   ResKind? resDrop,
+  Set<String> metCommanders = const {},
+  Object? encounterContext,
   String? stationDrop,
   Map<(int, String), String?>? stationTypes,
   int? until,
@@ -2641,7 +2802,8 @@ _readJournal(
   final deleted = <String, _Reset>{};
   var historical = false;
   final claims = <(String, ColonyClaimChange)>[];
-  final friends = <Map<String, dynamic>>[];
+  final encounters = JournalEncounters(metCommanders);
+  if (encounterContext != null) encounters.restoreContext(encounterContext);
 
   // A file can contain both careers. Discard its uncommitted personal
   // changes too, keeping the shared observations of bodies and stations.
@@ -2708,9 +2870,7 @@ _readJournal(
         // travel and scans, it is kept in multicrew too. Each event names
         // its system, but for the drop, which only waits for its exit.
         if (_resEvents.contains(event)) {
-          for (final s in res.apply(json)) {
-            seen[s.key] = s;
-          }
+          if (res.apply(json) case final s?) seen[s.key] = s;
         }
         if (remote) return;
         if (event == 'ClearSavedGame') {
@@ -2723,6 +2883,7 @@ _readJournal(
           }
           return;
         }
+        if (EncounterTracker.events.contains(event)) encounters.apply(json);
         if (event == 'Commander' ||
             event == 'NewCommander' ||
             event == 'LoadGame') {
@@ -2773,10 +2934,6 @@ _readJournal(
             event == 'Commander' ||
             event == 'LoadGame') {
           stations.apply(json, scanAddress, commander);
-        }
-        if (event == 'Friends') {
-          friends.add(json);
-          return;
         }
         if (colonies != null &&
             commander != null &&
@@ -2900,6 +3057,7 @@ _readJournal(
         }
         try {
           fold(json, companion);
+          if (!encounters.isEmpty) any = true;
         } on Object catch (error, stack) {
           PlayerJournalEventRecord.warnOnce(
             'import:$event',
@@ -2960,54 +3118,37 @@ _readJournal(
         end = limit;
       }
 
-      // Only decode up to a newline. A trailing fragment can span blocks,
-      // including a split UTF-8 character or the CR of a CRLF terminator.
-      final partial = BytesBuilder(copy: false);
-      const decoder = Utf8Decoder(allowMalformed: true);
-      await for (final block
+      final reader = JournalReader(file, from: end);
+      var reached = from;
+      await for (final lines
           in records != null
-              ? const Stream<List<int>>.empty()
-              : file.openRead(from, limit)) {
+              ? const Stream<List<JournalLine>>.empty()
+              : reader.read(until: limit)) {
         // The last block is reported by the caller only after commit.
-        final bytes = end - from + partial.length;
-        if (bytes > 0) onBytes?.call(bytes);
-        final split = block.lastIndexOf(0x0a) + 1;
-        if (split > 0) {
-          partial.add(split == block.length ? block : block.sublist(0, split));
-          final data = partial.takeBytes();
-          final through = cutoff - end;
-          end += data.length;
-          var start = 0;
-          for (var i = 0; i < data.length; i++) {
-            if (data[i] != 10 && data[i] != 13) continue;
-            final first = start;
-            final stop = i;
-            // Keep the entire CRLF on the same side of the migration cursor.
-            if (data[i] == 13 && data[i + 1] == 10) i++;
-            start = i + 1;
-            if (stop == first) continue;
-            final event = _eventName(data, first, stop);
-            final known = names.contains(event);
-            if (!known && event != null && event != 'FSSSignalDiscovered') {
-              continue;
-            }
-            final line = decoder.convert(data, first, stop);
-            if (!known) {
-              final filter = event == null ? relevant : _signalLine;
-              if (!filter.hasMatch(line)) continue;
-            }
-            historical = start <= through;
-            readLine(line, event);
-            if (pendingMarket case final Future<void> read) {
-              pendingMarket = null;
-              await read;
-            }
+        if (reached > from) onBytes?.call(reached - from);
+        reached = reader.position;
+        for (final line in lines) {
+          final event = _eventName(line.data, line.start, line.stop);
+          final known = names.contains(event);
+          if (!known && event != null && !_filtered.containsKey(event)) {
+            continue;
+          }
+          final text = line.text;
+          if (!known) {
+            final filter = event == null ? relevant : _filtered[event]!;
+            if (!filter.hasMatch(text)) continue;
+          }
+          historical = line.end <= cutoff;
+          readLine(text, event);
+          if (pendingMarket case final Future<void> read) {
+            pendingMarket = null;
+            await read;
           }
         }
-        if (split < block.length) partial.add(block.sublist(split));
       }
+      end = reader.end;
       // A file truncated after the snapshot must not advance the cursor.
-      if (end + partial.length != limit) return null;
+      if (reader.position != limit) return null;
     }
     return (
       commanders: commanders,
@@ -3025,7 +3166,7 @@ _readJournal(
       stations: stations,
       res: seen.values.toList(),
       resDrop: res.dropped,
-      friends: friends,
+      encounters: encounters,
       any: any,
       more: more,
     );

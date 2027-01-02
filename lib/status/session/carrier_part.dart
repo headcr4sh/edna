@@ -19,7 +19,8 @@ class CarrierPart extends SessionPart {
   CarrierPart(super.host);
 
   /// Only filled where the journal is read.
-  final CarrierTracker tracker = CarrierTracker();
+  CarrierTracker get tracker => _tracker;
+  CarrierTracker _tracker = CarrierTracker();
 
   CarrierState get carrier => _carrier.value;
   @visibleForTesting
@@ -57,8 +58,15 @@ class CarrierPart extends SessionPart {
   ];
 
   @override
+  Object? toCheckpoint() => tracker.toCheckpoint();
+
+  @override
+  void resume(final Object? json) =>
+      _tracker = CarrierTracker.fromCheckpoint(json);
+
+  @override
   void clear() {
-    tracker.clear();
+    _tracker = CarrierTracker();
     forget();
   }
 

@@ -18,6 +18,7 @@ import 'package:edna/network/response_cache.dart'
 import 'package:edna/render/map_startup.dart';
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/theme/hud_colors.dart' show HudColors;
+import 'package:edna/status/session_checkpoints.dart' show SessionCheckpoints;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/window/game_overlay.dart'
     show gameOverlayArgument, runGameOverlay;
@@ -147,8 +148,9 @@ Future<Widget> _start(
     registerBundledLicenses();
   });
   // What the session keeps in `galaxy.db`, used where the journal is read.
-  SessionStorage().hostilePart.openCommanders =
-      VisitedSystems.instance.commanders;
+  SessionStorage().hostilePart
+    ..openCommanders = VisitedSystems.instance.commanders
+    ..commanderChanges = VisitedSystems.instance.commanderChanges;
   // Populate the local survey and visit store before any page asks for it.
   // GalaxyService will pick up new lines written during this import.
   if (local) {
@@ -161,14 +163,15 @@ Future<Widget> _start(
         (await VisitedSystems.instance.position(int.parse(address)))?.name;
     final directory = PlayerJournal.localJournalPath();
     if (directory != null) {
+      // The session reads the rest, and hands it to the import.
+      final begin = await SessionCheckpoints.instance.load(directory);
       await progress.run(
         tr('Importing journals'),
         () => VisitedSystems.importAtStartup(
           directory,
           onBytes: progress.journalProgress,
           importerVersion: importer,
-          onFriends: (events) =>
-              unawaited(SessionStorage().hostilePart.takeOldFriends(events)),
+          until: begin,
         ),
       );
     }

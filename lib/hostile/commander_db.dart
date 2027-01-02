@@ -2,6 +2,7 @@ import 'dart:io' show Directory, File;
 
 import 'package:edna/commander_match.dart' show commanderKey;
 import 'package:edna/data/edna_database.dart' show EdnaDatabase;
+import 'package:edna/hostile/encounter_tracker.dart' show JournalEncounters;
 import 'package:edna/hostile/hostile_model.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
@@ -223,27 +224,70 @@ class CommanderDb {
     }, conflictAlgorithm: ConflictAlgorithm.replace),
   );
 
-  Future<void> add(final Encounter e) => _write(
-    _db.insert('encounter', {
-      'key': e.key,
-      'name': e.name,
-      'at': e.at.millisecondsSinceEpoch,
-      'kind': e.kind.name,
-      'system': e.system,
-      'detail': e.detail,
-    }, conflictAlgorithm: ConflictAlgorithm.ignore),
-  );
-
-  Future<void> putFriend(final Friend f) => _write(
-    _db.insert('friend', {
-      'key': commanderKey(f.name),
-      'name': f.name,
-      'status': f.status.name,
-      'at': f.at.millisecondsSinceEpoch,
-    }, conflictAlgorithm: ConflictAlgorithm.replace),
-  );
-
-  Future<void> deleteFriend(final String name) => _write(
-    _db.delete('friend', where: 'key = ?', whereArgs: [commanderKey(name)]),
-  );
+  /// Keeps what a journal file told, [found], through [execute]: in the
+  /// transaction of the import. What is known from a later event stays, and so
+  /// does when the player cleared a commander. Reading the same journal again
+  /// adds nothing.
+  static void write(
+    final void Function(String sql, List<Object?> args) execute,
+    final JournalEncounters found,
+  ) {
+    final oldest = DateTime.now().subtract(maxAge);
+    for (final c in found.met.values) {
+      if (c.lastSeen.isBefore(oldest)) continue;
+      String newest(final String column) =>
+          '$column = CASE WHEN excluded.last_seen >= last_seen '
+          'THEN COALESCE(excluded.$column, $column) '
+          'ELSE COALESCE($column, excluded.$column) END';
+      execute(
+        'INSERT INTO met_commander '
+        '(key, name, first_seen, last_seen, last_system, ship, rank) '
+        'VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET '
+        'first_seen = min(COALESCE(first_seen, excluded.first_seen), '
+        'excluded.first_seen), '
+        '${newest('last_system')}, ${newest('ship')}, ${newest('rank')}, '
+        'last_seen = max(last_seen, excluded.last_seen)',
+        [
+          c.key,
+          c.name,
+          c.firstSeen?.millisecondsSinceEpoch,
+          c.lastSeen.millisecondsSinceEpoch,
+          c.lastSystem,
+          c.ship,
+          c.rank,
+        ],
+      );
+    }
+    for (final e in found.encounters) {
+      if (e.at.isBefore(oldest)) continue;
+      execute(
+        'INSERT OR IGNORE INTO encounter (key, name, at, kind, system, detail) '
+        'VALUES (?, ?, ?, ?, ?, ?)',
+        [
+          e.key,
+          e.name,
+          e.at.millisecondsSinceEpoch,
+          e.kind.name,
+          e.system,
+          e.detail,
+        ],
+      );
+    }
+    for (final MapEntry(:key, value: (at, friend)) in found.friends.entries) {
+      if (friend == null) {
+        execute('DELETE FROM friend WHERE key = ? AND at <= ?', [
+          key,
+          at.millisecondsSinceEpoch,
+        ]);
+      } else {
+        execute(
+          'INSERT INTO friend (key, name, status, at) VALUES (?, ?, ?, ?) '
+          'ON CONFLICT (key) DO UPDATE SET name = excluded.name, '
+          'status = excluded.status, at = excluded.at '
+          'WHERE excluded.at >= at',
+          [key, friend.name, friend.status.name, at.millisecondsSinceEpoch],
+        );
+      }
+    }
+  }
 }

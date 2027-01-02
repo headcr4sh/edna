@@ -45,6 +45,10 @@ class CompanionFiles {
 
   bool _disposed = false;
 
+  /// When the content read last of a file was written. The game only ever
+  /// replaces it by a later one, so older events need not look again.
+  final Map<CompanionFile, DateTime> _written = {};
+
   final Map<CompanionFile, ValueNotifier<Map<String, dynamic>?>> _latest = {
     for (final file in CompanionFile.values) file: ValueNotifier(null),
   };
@@ -101,12 +105,16 @@ class CompanionFiles {
     final file = announcedBy(record);
     if (file == null) return false;
     final live = _clock().toUtc().difference(record.timestamp) < liveWindow;
+    if (!live && (_written[file]?.isAfter(record.timestamp) ?? false)) {
+      return false;
+    }
     final attempts = live ? retries + 1 : 1;
     for (var attempt = 0; attempt < attempts; attempt++) {
       if (attempt > 0) await Future<void>.delayed(retryDelay);
       final json = await read(file);
       if (json == null) continue;
       final written = DateTime.tryParse(json['timestamp']?.toString() ?? '');
+      if (written != null) _written[file] = written;
       if (written == null || written.isAtSameMomentAs(record.timestamp)) {
         record.companion = json;
         if (!_disposed) _latest[file]!.value = json;

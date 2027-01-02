@@ -1,4 +1,4 @@
-import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem, JumpLog;
+import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
 import 'package:edna/mining/edtools_res.dart' show ResKind, ResList, ResSystem;
 
 /// The kinds of RES by the symbol the game names their signals with, e.g.
@@ -54,18 +54,6 @@ final class ResSighting {
     return r.substring(n.length + 1);
   }
 
-  ResSighting copyWith({final DateTime? seen, final GalaxySystem? system}) =>
-      ResSighting(
-        address: address,
-        kind: kind,
-        ring: ring,
-        name: system?.name ?? name,
-        x: system?.x ?? x,
-        y: system?.y ?? y,
-        z: system?.z ?? z,
-        seen: seen ?? this.seen,
-      );
-
   Map<String, Object?> toJson() => {
     'address': address,
     'kind': kind.name,
@@ -96,62 +84,22 @@ final class ResSighting {
   }
 }
 
-/// Collects the RES the journal tells of. The signals of a system can be
-/// written before the jump into it: what they lack - the name and place of
-/// the system - the jump adds when it comes.
+/// Tells the RES an event of the journal tells of, for the journal import. Where
+/// the system is, `galaxy.db` knows once the player jumped into it.
 class ResSightingTracker {
-  final Map<(int, ResKind, String), ResSighting> _known = {};
-
-  /// The systems the player jumped to, by address: where they are.
-  final Map<int, GalaxySystem> _systems = {};
-
   /// The kind of RES the player dropped into, until `SupercruiseExit` tells
   /// its ring. The journal import keeps it with its place in the journal: a
   /// drop and its exit may be read in different passes.
   ResKind? dropped;
 
-  List<ResSighting> get sightings => List.unmodifiable(_known.values);
-
-  /// Adds what a database remembers: the later time of the two, and the
-  /// system from whichever knows it.
-  void load(final Iterable<ResSighting> sightings) {
-    for (final s in sightings) {
-      final mine = _known[s.key];
-      _known[s.key] = mine == null
-          ? s
-          : mine.copyWith(
-              seen: mine.seen.isBefore(s.seen) ? s.seen : mine.seen,
-              system: mine.system ?? s.system,
-            );
-    }
-  }
-
-  void clear() {
-    _known.clear();
-    _systems.clear();
-    dropped = null;
-  }
-
-  /// Takes the journal event [json] into account; returns the sightings it
-  /// added or changed.
-  List<ResSighting> apply(final Map<String, dynamic> json) {
+  ResSighting? apply(final Map<String, dynamic> json) {
     late final at = DateTime.tryParse('${json['timestamp']}')?.toUtc();
     switch (json['event']) {
-      case 'FSDJump' || 'CarrierJump' || 'Location':
-        final system = JumpLog.systemOf(json);
-        if (system?.address case final address?) {
-          _systems[address] = system!;
-          return [
-            for (final s in _known.values.toList())
-              if (s.address == address && s.system == null)
-                _put(s.copyWith(system: system)),
-          ];
-        }
       case 'FSSSignalDiscovered':
         final kind = resSignalKinds[json['SignalName']];
         final address = json['SystemAddress'];
         if (kind == null || address is! int || at == null) break;
-        return [_see(address, kind, null, json['StarSystem'], at)];
+        return ResSighting(address: address, kind: kind, seen: at);
       case 'SupercruiseDestinationDrop':
         dropped = resSignalKinds[json['Type']];
       case 'SupercruiseExit':
@@ -166,37 +114,12 @@ class ResSightingTracker {
             ring is! String) {
           break;
         }
-        return [_see(address, kind, ring, json['StarSystem'], at)];
+        return ResSighting(address: address, kind: kind, ring: ring, seen: at);
       case 'SupercruiseEntry':
         dropped = null;
     }
-    return const [];
+    return null;
   }
-
-  ResSighting _see(
-    final int address,
-    final ResKind kind,
-    final String? ring,
-    final Object? name,
-    final DateTime at,
-  ) {
-    final system = _systems[address];
-    final old = _known[(address, kind, ring ?? '')];
-    return _put(
-      ResSighting(
-        address: address,
-        kind: kind,
-        ring: ring,
-        name: system?.name ?? (name is String ? name : old?.name),
-        x: system?.x ?? old?.x,
-        y: system?.y ?? old?.y,
-        z: system?.z ?? old?.z,
-        seen: old != null && old.seen.isAfter(at) ? old.seen : at,
-      ),
-    );
-  }
-
-  ResSighting _put(final ResSighting s) => _known[s.key] = s;
 }
 
 /// [list] with what the journal told: in a system the journal knows RES of,

@@ -96,9 +96,12 @@ class GameStateRecorder {
     );
   }
 
-  /// Saves what the session read since the last time, right now.
+  /// Saves what the session read since the last time, right now. [all] is for
+  /// the exit: the position goes on even if nothing else is to be saved, and
+  /// the next start has nothing to read again.
   Future<void> commit({
     final void Function(JournalImport progress)? progress,
+    final bool all = false,
   }) async {
     _commitTimer?.cancel();
     _commitTimer = null;
@@ -115,6 +118,7 @@ class GameStateRecorder {
             ? _session.journalState
             : null,
         progress: progress,
+        all: all,
       );
     }
     if (_running && _session.journalSource == source) _session.stateLoaded();

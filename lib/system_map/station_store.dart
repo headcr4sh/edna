@@ -425,6 +425,36 @@ abstract final class StationStore {
   );
 
   // Keep the last complete label, never a carrier's location or presence.
+  /// The type of station the signals of this visit told, for the position of
+  /// `journal_read`; `NULL` if two of the same name differ.
+  static Future<void> createHints(final DatabaseExecutor db) => db.execute(
+    'CREATE TABLE IF NOT EXISTS station_hint ('
+    'system_address INTEGER NOT NULL, name TEXT NOT NULL, type TEXT, '
+    'PRIMARY KEY (system_address, name)) WITHOUT ROWID',
+  );
+
+  static Future<Map<(int, String), String?>> readHints(
+    final DatabaseExecutor db,
+  ) async => {
+    for (final row in await db.query('station_hint'))
+      (row['system_address']! as int, row['name']! as String):
+          row['type'] as String?,
+  };
+
+  static void writeHints(
+    final void Function(String sql, List<Object?> arguments) execute,
+    final Map<(int, String), String?> hints,
+  ) {
+    execute('DELETE FROM station_hint', []);
+    for (final MapEntry(key: (address, name), :value) in hints.entries) {
+      execute(
+        'INSERT INTO station_hint (system_address, name, type) '
+        'VALUES (?, ?, ?)',
+        [address, name, value],
+      );
+    }
+  }
+
   static Future<void> createCarrierNames(Database db) => db.execute(
     'CREATE TABLE IF NOT EXISTS carrier_name ('
     'callsign TEXT PRIMARY KEY, name TEXT NOT NULL, observed_at INTEGER NOT NULL) WITHOUT ROWID',

@@ -1,3 +1,4 @@
+import 'dart:convert' show jsonEncode;
 import 'dart:io';
 
 import 'package:edna/galaxy_map/visited_systems.dart';
@@ -11,7 +12,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-final _t0 = DateTime.utc(2026, 5, 1, 12);
+/// Lately: what is older than a year is not kept.
+final _t0 = DateTime.fromMillisecondsSinceEpoch(
+  DateTime.now().millisecondsSinceEpoch ~/ 86400000 * 86400000,
+  isUtc: true,
+).subtract(const Duration(days: 30, hours: 12));
 
 Map<String, dynamic> ev(
   final String event,
@@ -268,41 +273,6 @@ void main() {
       for (final f in t.report.friends) f.name: f.status,
     };
 
-    test('old journals add friends and remove lost ones, nothing newer', () {
-      final t = _tracker([
-        // Known from the session running now: stays as it is.
-        friend(const Duration(hours: 2), 'Kayahr', 'Online'),
-        friend(const Duration(hours: 2), 'Mallory', 'Online'),
-      ]);
-      expect(
-        t.takeOldFriends([
-          friend(const Duration(minutes: 1), 'Zed', 'Online'),
-          friend(const Duration(minutes: 2), 'Zed', 'Offline'),
-          friend(const Duration(minutes: 3), 'Alice', 'Requested'),
-          friend(const Duration(minutes: 4), 'Bob', 'Online'),
-          friend(const Duration(minutes: 5), 'Bob', 'Lost'),
-          // Older than what the running session said.
-          friend(const Duration(minutes: 6), 'Kayahr', 'Offline'),
-          friend(const Duration(minutes: 7), 'Mallory', 'Lost'),
-        ]),
-        isTrue,
-      );
-      expect(statuses(t), {
-        'Kayahr': FriendStatus.online,
-        'Mallory': FriendStatus.online,
-        'Alice': FriendStatus.requested,
-        // Online days ago says nothing about now.
-        'Zed': FriendStatus.unknown,
-      });
-      // Read again: nothing new.
-      expect(
-        t.takeOldFriends([
-          friend(const Duration(minutes: 2), 'Zed', 'Offline'),
-        ]),
-        isFalse,
-      );
-    });
-
     test('as the journal tells, online first', () {
       final t = _tracker([
         friend(const Duration(minutes: 1), 'Zed', 'Online'),
@@ -360,6 +330,18 @@ void main() {
       return commanders = (await store.commanders())!;
     }
 
+    /// Writes [events] to the journal of the [day], and imports it.
+    Future<void> journal(
+      final Iterable<Map<String, dynamic>> events, {
+      final int day = 1,
+    }) async {
+      final path = Directory('${dir.path}/journal')..createSync();
+      File(
+        '${path.path}/Journal.2026-01-0${day}T100000.01.log',
+      ).writeAsStringSync(events.map((e) => '${jsonEncode(e)}\n').join());
+      await store.importJournals(path);
+    }
+
     test('remembers hostiles and clearing between runs', () async {
       final events = [
         targeted(Duration.zero, 'Jameson'),
@@ -367,66 +349,130 @@ void main() {
         died(const Duration(minutes: 1), 'Jameson'),
       ];
       final db = await open();
-      // What happens before the database is open is kept too.
-      final first = _tracker(events.take(2));
-      await first.attach(db);
-      first.apply(events.last);
-      // The journal read again adds nothing.
-      for (final e in events) {
-        first.apply(e);
-      }
+      final first = _tracker(events);
+      await journal(events);
+      // Saved meanwhile: adds nothing to what the session told.
+      expect(await first.load(db), isFalse);
       await close();
 
       final again = await open();
       expect((await again.encounters()).length, 2);
       final second = HostileTracker();
-      expect(await second.attach(again), isTrue);
+      expect(await second.load(again), isTrue);
       expect(second.report.hostiles.single.name, 'Jameson');
       expect(second.commander('JAMESON')!.rank, 'Elite');
 
       second.clearAll(DateTime.now().toUtc());
+      await again.written;
+      // Read from the first journal again, it stays cleared.
+      store.importerVersion++;
+      await journal(events);
       await close();
       final last = await open();
       final third = HostileTracker();
-      await third.attach(last);
+      await third.load(last);
       expect(third.report.hostiles, []);
-      // What attaching writes is done before the directory goes.
+      expect((await last.encounters()).length, 2);
       await close();
     });
 
     test('remembers friends, as unknown, until removed', () async {
-      final db = await open();
-      final first = _tracker([
-        ev('Friends', const Duration(minutes: 1), {
-          'Name': 'Kayahr',
-          'Status': 'Online',
-        }),
-        ev('Friends', const Duration(minutes: 1), {
-          'Name': 'Alice',
-          'Status': 'Requested',
-        }),
-      ]);
-      await first.attach(db);
+      Map<String, dynamic> friend(int minute, String name, String status) => ev(
+        'Friends',
+        Duration(minutes: minute),
+        {'Name': name, 'Status': status},
+      );
+      await open();
+      final told = [
+        friend(1, 'Kayahr', 'Online'),
+        friend(1, 'Alice', 'Requested'),
+        friend(2, 'Zed', 'Added'),
+      ];
+      await journal(told);
       await close();
 
       final again = await open();
-      final second = HostileTracker();
-      await second.attach(again);
-      expect(
-        {for (final f in second.report.friends) f.name: f.status},
-        {'Alice': FriendStatus.requested, 'Kayahr': FriendStatus.unknown},
-      );
-      second.apply(
-        ev('Friends', const Duration(minutes: 9), {
-          'Name': 'Kayahr',
-          'Status': 'Lost',
-        }),
-      );
+      final session = HostileTracker();
+      await session.load(again);
+      Map<String, FriendStatus> shown() => {
+        for (final f in session.report.friends) f.name: f.status,
+      };
+      expect(shown(), {
+        'Alice': FriendStatus.requested,
+        'Kayahr': FriendStatus.unknown,
+        'Zed': FriendStatus.unknown,
+      });
+      // Lost in a journal this session did not read.
+      await journal([friend(9, 'Kayahr', 'Lost')], day: 2);
+      // Told by this session, and not saved yet.
+      session
+        ..apply(friend(10, 'Zed', 'Online'))
+        ..apply(friend(10, 'Bob', 'Online'));
+      await session.load(again);
+      expect(shown(), {
+        'Alice': FriendStatus.requested,
+        'Zed': FriendStatus.online,
+        'Bob': FriendStatus.online,
+      });
       await close();
+    });
 
-      final last = await open();
-      expect((await last.friends()).map((f) => f.name), ['Alice']);
+    test('keeps the same wherever the import stopped', () async {
+      final events = [
+        ev('Commander', Duration.zero, {'FID': 'F1', 'Name': 'Me'}),
+        ev('Location', Duration.zero, {
+          'StarSystem': 'Sol',
+          'SystemAddress': 1,
+          'StarPos': [0, 0, 0],
+        }),
+        ev('WingJoin', const Duration(minutes: 1), {
+          'Others': ['Archer'],
+        }),
+        targeted(const Duration(minutes: 2), 'Archer'),
+        // Of the own wing: an accident.
+        died(const Duration(minutes: 3), 'Archer'),
+        targeted(const Duration(minutes: 4), 'Jameson'),
+        // Known only as targeted before.
+        ev('CommitCrime', const Duration(minutes: 5), {
+          'Victim': 'Jameson',
+          'CrimeType': 'assault',
+        }),
+        ev('WingLeave', const Duration(minutes: 6)),
+        interdicted(const Duration(hours: 2), 'Jameson'),
+        died(const Duration(hours: 2), 'Jameson'),
+        ev('ShipTargeted', const Duration(hours: 3), {
+          'TargetLocked': true,
+          'PilotName': r'$npc_name_decorate:#name=Rico;',
+        }),
+        ev('Friends', const Duration(hours: 3), {
+          'Name': 'Archer',
+          'Status': 'Online',
+        }),
+      ];
+      Future<List<Object?>> kept() async => [
+        for (final c in await commanders.commanders())
+          (c.key, c.firstSeen, c.lastSeen, c.lastSystem, c.ship, c.rank),
+        for (final e in await commanders.encounters())
+          (e.key, e.at, e.kind, e.system, e.detail),
+        for (final f in await commanders.friends()) (f.name, f.status, f.at),
+      ];
+      await open();
+      await journal(events);
+      final expected = await kept();
+      // Both commanders, three encounters, one friend.
+      expect(expected, hasLength(6));
       await close();
+      for (var cut = 1; cut < events.length; cut++) {
+        dir.deleteSync(recursive: true);
+        dir.createSync();
+        await open();
+        await journal(events.take(cut));
+        await close();
+        await open();
+        await journal(events);
+        expect(await kept(), expected, reason: 'after $cut events');
+        await close();
+      }
     });
 
     test('takes over the database of before, and leaves it', () async {

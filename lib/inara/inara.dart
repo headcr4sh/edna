@@ -5,13 +5,14 @@ import 'package:flutter/foundation.dart' show ChangeNotifier, debugPrint;
 
 import '../app_settings.dart' show EdnaAppSettings;
 import '../commander_match.dart';
+import '../player_journal/journal_consumer.dart' show JournalConsumer;
 import '../player_journal/player_journal.dart'
     show
         PlayerJournalCommanderEventRecord,
         PlayerJournalEventRecord,
         PlayerJournalEventRecordSource,
         PlayerJournalShutdownEventRecord;
-import 'inara_api.dart' show InaraApi, InaraEvent, inaraLimiter;
+import 'inara_api.dart' show InaraApi, InaraEvent, InaraReply, inaraLimiter;
 import 'inara_cache.dart' show InaraCache;
 import 'inara_journal.dart' show InaraJournal;
 import 'inara_topics.dart' show InaraTopic;
@@ -55,7 +56,7 @@ DateTime Function() inaraNow = DateTime.now;
 ///   builder: (context, _) => Text(inara.profile ?? inara.profileError ?? ''),
 /// )
 /// ```
-class Inara with ChangeNotifier {
+class Inara with ChangeNotifier implements JournalConsumer {
   static final Inara _instance = Inara._internal();
 
   factory Inara() => _instance;
@@ -66,6 +67,10 @@ class Inara with ChangeNotifier {
 
   /// What was collected from the journal but not sent yet.
   final List<InaraEvent> _pending = <InaraEvent>[];
+
+  /// Being sent for the commander named with it: as good as not sent until
+  /// Inara answered.
+  ({String? name, String? fid, List<InaraEvent> events})? _underWay;
 
   /// What the journal becomes at Inara; follows every event, sent or not.
   InaraJournal _journal = InaraJournal();
@@ -121,8 +126,50 @@ class Inara with ChangeNotifier {
   /// Whether the player lets E.D.N.A. hand their journal events to Inara.
   bool get uploadsEnabled => isConfigured && EdnaAppSettings().inaraSendData;
 
+  @override
+  String get checkpointName => 'inara';
+
+  @override
+  Object? toCheckpoint() => {
+    'journal': _journal.toJson(),
+    'name': ?_commanderName,
+    'fid': ?_commanderFrontierId,
+    'pending': [
+      if (_underWay case final batch?
+          when batch.name == _commanderName &&
+              batch.fid == _commanderFrontierId)
+        for (final e in batch.events) e.toJson(),
+      for (final e in _pending) e.toJson(),
+    ],
+  };
+
+  @override
+  void resume(final Object? json) {
+    final saved = json! as Map;
+    _journal.restore(saved['journal']);
+    _commanderName = saved['name'] as String?;
+    _commanderFrontierId = saved['fid'] as String?;
+    if (!uploadsEnabled) return;
+    final until = EdnaAppSettings().inaraSentUntil;
+    for (final e in (saved['pending'] as List).cast<Map<Object?, Object?>>()) {
+      final event = InaraEvent(
+        e['eventName']! as String,
+        e['eventData'],
+        timestamp: DateTime.parse(e['eventTimestamp']! as String),
+      );
+      if (_mayBeSent(event) &&
+          (until == null || event.timestamp.isAfter(until))) {
+        _pending.add(event);
+      }
+    }
+    if (_pending.isNotEmpty) {
+      _timer ??= Timer(inaraUploadInterval, () => unawaited(_flush()));
+    }
+  }
+
   /// Follows the journal of [source] and hands what Inara wants to know about
   /// it over in batches of at most one request per [inaraUploadInterval].
+  @override
   void listenTo(final PlayerJournalEventRecordSource source) {
     stop();
     // Switched on before E.D.N.A. remembered what it sent: what the journal
@@ -263,7 +310,9 @@ class Inara with ChangeNotifier {
 
   void _onEvent(final PlayerJournalEventRecord record) {
     if (record is PlayerJournalCommanderEventRecord) {
-      if (record.name != _commanderName) {
+      final other =
+          record.name != _commanderName || record.fid != _commanderFrontierId;
+      if (other) {
         // Another commander: what was collected and checked was the other's.
         _pending.clear();
         _checked = null;
@@ -271,7 +320,7 @@ class Inara with ChangeNotifier {
           _setMatch(CommanderMatch.checking);
         }
       }
-      final changed = record.name != _commanderName || _checked == null;
+      final changed = other || _checked == null;
       _commanderName = record.name;
       // Frontier ids come as `F123456`, Inara takes that or the digits alone.
       _commanderFrontierId = record.fid;
@@ -291,18 +340,15 @@ class Inara with ChangeNotifier {
     if (!uploadsEnabled) {
       return;
     }
-    // The journal is replayed from the start of the session whenever
-    // E.D.N.A. starts: what Inara was handed before - or what happened before
+    // The journal may be read again from the start of the session, see
+    // `SessionCheckpoints`: what Inara was handed before - or what happened before
     // the player switched sending on - is not sent again.
     final sentUntil = EdnaAppSettings().inaraSentUntil;
     if (sentUntil != null && !record.timestamp.isAfter(sentUntil)) {
       return;
     }
-    final off = EdnaAppSettings().inaraTopicsOff;
     for (final event in events) {
-      // Only what the player lets go, see `InaraTopic`.
-      final topic = InaraTopic.of(event.name);
-      if (topic == null || off.contains(topic)) continue;
+      if (!_mayBeSent(event)) continue;
       // Of what replaces all Inara knows of a kind, the newest is enough.
       if (_replaces(event) case final kind?) {
         _pending.removeWhere((final e) => _replaces(e) == kind);
@@ -317,6 +363,15 @@ class Inara with ChangeNotifier {
       return;
     }
     _timer ??= Timer(inaraUploadInterval, () => unawaited(_flush()));
+  }
+
+  /// Whether the player lets [event] go, see `InaraTopic`. Asked again before
+  /// it is sent: they may have changed their mind while it waited.
+  bool _mayBeSent(final InaraEvent event) {
+    final topic = InaraTopic.of(event.name);
+    return uploadsEnabled &&
+        topic != null &&
+        !EdnaAppSettings().inaraTopicsOff.contains(topic);
   }
 
   /// The kind of state [event] sets as a whole, so that a newer one makes it
@@ -401,17 +456,29 @@ class Inara with ChangeNotifier {
       ..commanderName = _commanderName
       ..commanderFrontierId = _commanderFrontierId;
     final oldest = inaraNow().subtract(inaraMaxEventAge);
-    _pending.removeWhere((final e) => e.timestamp.isBefore(oldest));
+    _pending.removeWhere(
+      (final e) => e.timestamp.isBefore(oldest) || !_mayBeSent(e),
+    );
     if (_pending.isEmpty) return;
     final take = _pending.length < inaraBatchSize
         ? _pending.length
         : inaraBatchSize;
     final batch = _pending.sublist(0, take);
+    _underWay = (
+      name: _commanderName,
+      fid: _commanderFrontierId,
+      events: batch,
+    );
     _pending.removeRange(0, take);
     _lastSent = DateTime.now();
     // `InaraApi.send` reports what went wrong itself: events which Inara did
     // not take are not tried again, Inara asks for that.
-    final replies = await api.send(batch);
+    final List<InaraReply> replies;
+    try {
+      replies = await api.send(batch);
+    } finally {
+      _underWay = null;
+    }
     if (replies.isNotEmpty) {
       // Inara has them: never again, not even after a restart.
       EdnaAppSettings().inaraSentUntil = batch

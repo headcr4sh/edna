@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:edna/exploration/honk_model.dart';
 import 'package:edna/exploration/survey_system_signal.dart';
 import 'package:edna/exploration/survey_tracker.dart';
@@ -148,6 +150,57 @@ SurveyTracker surveyed() {
 }
 
 void main() {
+  test('what is saved of a visit does not grow with every scan', () {
+    SurveyTracker resumed(final SurveyTracker t) =>
+        SurveyTracker()..resume(jsonDecode(jsonEncode(t.toJson())));
+    final t = SurveyTracker()
+      ..apply(
+        ev('FSSSignalDiscovered', {
+          'SystemAddress': _address,
+          'SignalName': 'Alpha',
+          'SignalType': 'Outpost',
+        }),
+      )
+      ..apply(ev('FSDJump', {'StarSystem': _sys, 'SystemAddress': _address}))
+      ..apply(oxygenWorld())
+      ..apply(signals(2, 1));
+    final size = jsonEncode(t.toJson()).length;
+    for (var i = 0; i < 200; i++) {
+      t.apply(oxygenWorld());
+    }
+    expect(jsonEncode(t.toJson()), hasLength(size));
+    // Signals of the next system come before the jump.
+    t.apply(
+      ev('FSSSignalDiscovered', {
+        'SystemAddress': 99,
+        'SignalName': 'Beta',
+        'SignalType': 'Outpost',
+      }),
+    );
+    final next = resumed(t);
+    expect(next.survey.toJson(), t.survey.toJson());
+    for (final tracker in [t, next]) {
+      tracker
+        ..apply(oxygenWorld())
+        ..apply(
+          ev('SAAScanComplete', {
+            'BodyName': '$_sys 2',
+            'BodyID': 2,
+            'SystemAddress': _address,
+            'ProbesUsed': 9,
+            'EfficiencyTarget': 4,
+          }),
+        );
+    }
+    expect(next.survey.toJson(), t.survey.toJson());
+    expect(next.survey.bodies.single.mapValue, isNotNull);
+    for (final tracker in [t, next]) {
+      tracker.apply(ev('FSDJump', {'StarSystem': 'Next', 'SystemAddress': 99}));
+      expect(tracker.survey.systemSignals.single.id, 'Beta');
+    }
+    expect(next.toJson(), t.toJson());
+  });
+
   testWidgets('body prediction only shows useful scores during FSS', (
     tester,
   ) async {

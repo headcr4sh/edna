@@ -39,6 +39,15 @@ class RoutePart extends SessionPart {
     _show();
   }
 
+  @override
+  Object? toCheckpoint() => tracked.toJson();
+
+  @override
+  void resume(final Object? json) {
+    _tracker.restore(json);
+    _show();
+  }
+
   bool apply(
     final Map<String, dynamic> json, {
     final Map<String, dynamic>? companion,

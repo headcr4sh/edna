@@ -45,6 +45,15 @@ class FeedPart extends SessionPart {
     _show();
   }
 
+  @override
+  Object? toCheckpoint() => _tracker.toJson();
+
+  @override
+  void resume(final Object? json) {
+    _tracker.restore(json);
+    _show();
+  }
+
   void _show() => _set(_tracker.entries);
 
   void _set(final List<FeedEntry> value) {

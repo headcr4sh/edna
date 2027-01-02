@@ -763,6 +763,39 @@ class SurveyTracker {
     _pendingSignals.clear();
   }
 
+  /// The visit as the journal told it: one entry for each body and signal,
+  /// however often it is scanned.
+  Map<String, Object?> toJson() => {
+    'survey': _survey.toJson(),
+    'scans': [for (final scan in _liveScans.values) scan.toJson()],
+    'clusters': [..._clusters],
+    'signals': _systemSignals.toJson(),
+    'ahead': {
+      for (final MapEntry(:key, :value) in _pendingSignals.entries)
+        '$key': value.toJson(),
+    },
+  };
+
+  /// Goes on from [toJson]. What only `galaxy.db` knows comes with [restore].
+  void resume(final Object? json) {
+    final saved = json! as Map;
+    clear();
+    _survey = SystemSurvey.tryFromJson(saved['survey']! as Map);
+    for (final body in _survey.bodies) {
+      _bodies[body.id] = body;
+    }
+    for (final s in saved['scans'] as List) {
+      final scan = SystemBody.tryFromJson(s)!;
+      _scans[scan.id!] = _liveScans[scan.id!] = scan;
+    }
+    _clusters.addAll((saved['clusters'] as List).cast());
+    _systemSignals = SurveySignalTracker.fromJson(saved['signals']);
+    for (final MapEntry(:key, :value) in (saved['ahead'] as Map).entries) {
+      _pendingSignals[int.parse('$key')] = SurveySignalTracker.fromJson(value);
+    }
+    _publish();
+  }
+
   static String? _s(final Object? v) => v is String && v.isNotEmpty ? v : null;
   static int? _i(final Object? v) => v is num ? v.toInt() : null;
 

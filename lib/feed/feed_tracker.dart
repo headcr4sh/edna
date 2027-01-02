@@ -41,6 +41,60 @@ class FeedTracker {
     // The ids go on: a client compares them with the last it saw.
   }
 
+  Map<String, Object?> toJson() => {
+    'entries': [
+      for (final e in _entries)
+        // A conversion ends with the app.
+        e.isConvertingScreenshot
+            ? {
+                ...e.toJson(),
+                'args': {...e.args}..remove('converting'),
+              }
+            : e.toJson(),
+    ],
+    'nextId': _nextId,
+    'lastOf': {
+      for (final e in _lastOf.entries) e.key: e.value.toIso8601String(),
+    },
+    'fuelCapacity': ?_fuelCapacity,
+    if (_announcedSurvey case final survey?)
+      'survey': {'address': ?survey.address, 'name': ?survey.name},
+    'expiryWarned': [..._expiryWarned],
+    'goalTiers': {for (final e in _goalTiers.entries) '${e.key}': e.value},
+    'warned': {
+      'danger': _inDanger,
+      'interdiction': _interdicting,
+      'lowFuel': _lowFuel,
+    },
+  };
+
+  /// Goes on from [toJson].
+  void restore(final Object? json) {
+    clear();
+    final saved = json! as Map;
+    _entries.addAll(FeedEntry.listFromJson(saved['entries']));
+    final next = saved['nextId'] as int;
+    if (next > _nextId) _nextId = next;
+    for (final e in (saved['lastOf'] as Map).entries) {
+      _lastOf['${e.key}'] = DateTime.parse('${e.value}');
+    }
+    _fuelCapacity = (saved['fuelCapacity'] as num?)?.toDouble();
+    if (saved['survey'] case final Map<Object?, Object?> survey) {
+      _announcedSurvey = (
+        address: survey['address'] as int?,
+        name: survey['name'] as String?,
+      );
+    }
+    _expiryWarned.addAll((saved['expiryWarned'] as List).cast());
+    for (final e in (saved['goalTiers'] as Map).entries) {
+      _goalTiers[int.parse('${e.key}')] = e.value as int;
+    }
+    final warned = saved['warned'] as Map;
+    _inDanger = warned['danger'] as bool;
+    _interdicting = warned['interdiction'] as bool;
+    _lowFuel = warned['lowFuel'] as bool;
+  }
+
   /// Takes the journal event [json] into account; returns whether an entry
   /// was added.
   bool apply(

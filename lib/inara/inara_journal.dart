@@ -76,6 +76,59 @@ final class InaraJournal {
   /// What the last event of each kind of state carried, see [_changed].
   final Map<String, String> _last = {};
 
+  Map<String, Object?> toJson() => {
+    'game': _game.toJson(),
+    'ranks': _ranks,
+    'dockedAt': ?_dockedAt,
+    'shipType': ?_shipType,
+    'shipId': ?_shipId,
+    'taxi': ?_taxi,
+    'dropship': ?_dropship,
+    'crew': _crew,
+    'system': ?_system,
+    if (_station case final at?)
+      'station': {
+        'system': at.system,
+        'station': at.station,
+        'market': ?at.market,
+      },
+    'power': ?_power,
+    'powerRank': ?_powerRank,
+    'cargo': _cargo.toJson(),
+    'materials': _materials.toJson(),
+    'last': _last,
+  };
+
+  void restore(final Object? json) {
+    final saved = json! as Map;
+    _game.restore(saved['game']);
+    _ranks
+      ..clear()
+      ..addAll((saved['ranks'] as Map).cast());
+    _dockedAt = saved['dockedAt'] as int?;
+    _shipType = saved['shipType'] as String?;
+    _shipId = saved['shipId'] as int?;
+    _taxi = saved['taxi'] as bool?;
+    _dropship = saved['dropship'] as bool?;
+    _crew = saved['crew'] as bool;
+    _system = saved['system'] as String?;
+    _station = switch (saved['station']) {
+      final Map<Object?, Object?> at => (
+        system: at['system']! as String,
+        station: at['station']! as String,
+        market: at['market'] as int?,
+      ),
+      _ => null,
+    };
+    _power = saved['power'] as String?;
+    _powerRank = saved['powerRank'] as int?;
+    _cargo.restore(saved['cargo']);
+    _materials.restore(saved['materials']);
+    _last
+      ..clear()
+      ..addAll((saved['last'] as Map).cast());
+  }
+
   /// What [record] becomes at Inara: mostly one event or none, a few at
   /// once for a jump (with the reputation of the factions there) or a
   /// ship swap (the old ship left, the new one taken).

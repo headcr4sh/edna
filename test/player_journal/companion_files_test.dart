@@ -142,6 +142,27 @@ void main() {
       expect(watch.elapsedMilliseconds, lessThan(150));
     });
 
+    test('reads a file once for all the older events', () async {
+      const content = '{ "timestamp":"2024-10-01T09:00:00Z" }';
+      write(CompanionFile.market, content);
+      expect(
+        await files.attach(event('Market', '2024-10-01T08:00:00Z')),
+        isFalse,
+      );
+      // Only a second look at the file would find this.
+      write(CompanionFile.market, '{ "timestamp":"2024-10-01T08:30:00Z" }');
+      expect(
+        await files.attach(event('Market', '2024-10-01T08:30:00Z')),
+        isFalse,
+      );
+      // It may belong to an event which is not older.
+      write(CompanionFile.market, content);
+      expect(
+        await files.attach(event('Market', '2024-10-01T09:00:00Z')),
+        isTrue,
+      );
+    });
+
     test('a missing file attaches nothing', () async {
       final record = event('Shipyard', '2024-10-01T08:00:00Z');
       expect(await files.attach(record), isFalse);

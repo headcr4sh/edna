@@ -31,6 +31,14 @@ final class JournalGame {
 
   void clear() => version = mode = null;
 
+  Map<String, Object?> toJson() => {'version': ?version, 'mode': ?mode};
+
+  void restore(final Object? json) {
+    final saved = json! as Map;
+    version = saved['version'] as String?;
+    mode = saved['mode'] as String?;
+  }
+
   bool get isBeta => version?.toLowerCase().contains('beta') ?? false;
 
   /// The legacy game (Horizons 3.8, before 4.0), as EDDN tells it.

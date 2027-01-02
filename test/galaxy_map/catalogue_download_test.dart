@@ -170,6 +170,8 @@ void main() {
       seed.execute('ALTER TABLE journal_read DROP COLUMN telepresence');
       seed.execute('ALTER TABLE journal_read DROP COLUMN res_drop');
       seed.execute('DROP TABLE station');
+      seed.execute('ALTER TABLE journal_read DROP COLUMN encounter_context');
+      seed.execute('ALTER TABLE journal_read DROP COLUMN station_hints');
       seed.execute('ALTER TABLE journal_read DROP COLUMN station_drop');
       seed.execute('DROP TABLE res');
       seed.execute('ALTER TABLE journal_read DROP COLUMN importer_version');
@@ -330,6 +332,10 @@ void main() {
         previous.execute('ALTER TABLE journal_read DROP COLUMN telepresence');
         previous.execute('ALTER TABLE journal_read DROP COLUMN res_drop');
         previous.execute('DROP TABLE station');
+        previous.execute(
+          'ALTER TABLE journal_read DROP COLUMN encounter_context',
+        );
+        previous.execute('ALTER TABLE journal_read DROP COLUMN station_hints');
         previous.execute('ALTER TABLE journal_read DROP COLUMN station_drop');
         previous.execute('DROP TABLE res');
         previous.execute(

@@ -178,6 +178,7 @@ class _OfflineVisits extends VisitedSystems {
     final JournalState? Function()? live,
     final void Function(JournalImport progress)? progress,
     final void Function(JournalByteProgress progress)? onBytes,
+    final bool all = false,
   }) async => 0;
 
   @override
