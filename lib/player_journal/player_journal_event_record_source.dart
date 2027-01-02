@@ -36,12 +36,12 @@ import 'package:edna/network/pairing.dart'
 import 'package:edna/network/trust.dart' show EdnaTrust;
 import 'package:flutter/foundation.dart';
 
-import './file_tailer.dart' show FileTailer;
 import './player_journal.dart' show PlayerJournal;
 import './event_record/player_journal_event_record.dart';
 import './companion_files.dart' show CompanionFiles;
 import 'journal_log_file.dart' as journal_log_file;
-import 'journal_log_file.dart' show JournalLine, JournalLineSplitter;
+import 'journal_log_file.dart' show JournalLine;
+import 'journal_reader.dart' show JournalReader;
 import 'telepresence.dart';
 
 abstract class PlayerJournalEventRecordSource {
@@ -289,15 +289,8 @@ class LocalPlayerJournalEventRecordSource
     final void Function(PlayerJournalEventRecord) emit, {
     final bool catchUp = false,
   }) async {
-    var replayEnd = 0;
-    if (catchUp) {
-      try {
-        replayEnd = await journal_log_file.endOfLastLine(journalFile);
-      } on FileSystemException {
-        // Gone again: whatever comes is news.
-      }
-    }
-    final tailer = FileTailer(journalFile, readTimeout: pollInterval);
+    final reader = JournalReader(journalFile, pollInterval: pollInterval);
+    if (catchUp && await _catchUp(reader, emit)) return;
     // A crashed or killed game writes no `Shutdown`: the next session just
     // starts a new log file. Once one shows up the rest of this file is read,
     // up to its current end, and the source moves on.
@@ -321,39 +314,48 @@ class LocalPlayerJournalEventRecordSource
       } on FileSystemException {
         end = -1;
       }
-      unawaited(tailer.cancel(pos: end));
+      unawaited(reader.stop(at: end));
     });
-    // The last event caught up on, until it is known whether another follows.
-    PlayerJournalEventRecord? held;
-    void release({required final bool endsReplay}) {
-      final record = held;
-      if (record == null) return;
-      held = null;
-      emit(record..endsReplay = endsReplay);
-    }
-
-    final splitter = JournalLineSplitter();
     try {
-      await for (final block in tailer.stream()) {
-        for (final line in splitter.add(block)) {
+      await for (final lines in reader.watch()) {
+        for (final line in lines) {
           final record = await _record(line, journalFile);
           if (record == null) continue;
-          record.replayed = line.end <= replayEnd;
-          release(endsReplay: !record.replayed);
-          if (record.replayed) {
-            held = record;
-          } else {
-            emit(record);
-          }
+          emit(record);
           if (_endsSession(record)) return;
         }
-        if (splitter.end >= replayEnd) release(endsReplay: true);
       }
     } finally {
-      release(endsReplay: true);
       newFileCheck.cancel();
-      unawaited(tailer.cancel());
+      unawaited(reader.stop());
     }
+  }
+
+  /// Hands over what is in the file already; returns whether the session
+  /// ended with it.
+  Future<bool> _catchUp(
+    final JournalReader reader,
+    final void Function(PlayerJournalEventRecord) emit,
+  ) async {
+    // The last event, until it is known whether another follows.
+    PlayerJournalEventRecord? held;
+    var ended = false;
+    try {
+      reading:
+      await for (final lines in reader.read()) {
+        for (final line in lines) {
+          final record = await _record(line, reader.file);
+          if (record == null) continue;
+          if (held != null) emit(held);
+          held = record..replayed = true;
+          if (ended = _endsSession(record)) break reading;
+        }
+      }
+    } on FileSystemException {
+      // Gone again: whatever comes is news.
+    }
+    if (held != null) emit(held..endsReplay = true);
+    return ended;
   }
 
   static bool _endsSession(final PlayerJournalEventRecord record) =>

@@ -16,6 +16,7 @@ import 'package:edna/colonisation/construction_store.dart';
 import 'package:edna/colonisation/plan_store.dart';
 import 'package:edna/data/edna_database.dart' show EdnaDatabase;
 import 'package:edna/data/edna_database_native.dart' show EdnaDatabaseNative;
+import 'package:edna/player_journal/journal_reader.dart';
 import 'package:edna/player_journal/journal_state.dart' show JournalState;
 import 'package:edna/player_journal/status.dart' show Status;
 import 'package:edna/ship/ship_tracker.dart' show ShipTracker;
@@ -2977,15 +2978,16 @@ _readJournal(
         end = limit;
       }
 
-      final splitter = JournalLineSplitter(end);
-      await for (final block
+      final reader = JournalReader(file, from: end);
+      var reached = from;
+      await for (final lines
           in records != null
-              ? const Stream<List<int>>.empty()
-              : file.openRead(from, limit)) {
+              ? const Stream<List<JournalLine>>.empty()
+              : reader.read(until: limit)) {
         // The last block is reported by the caller only after commit.
-        final bytes = splitter.position - from;
-        if (bytes > 0) onBytes?.call(bytes);
-        for (final line in splitter.add(block)) {
+        if (reached > from) onBytes?.call(reached - from);
+        reached = reader.position;
+        for (final line in lines) {
           final event = _eventName(line.data, line.start, line.stop);
           final known = names.contains(event);
           if (!known && event != null && event != 'FSSSignalDiscovered') {
@@ -3004,9 +3006,9 @@ _readJournal(
           }
         }
       }
-      end = splitter.end;
+      end = reader.end;
       // A file truncated after the snapshot must not advance the cursor.
-      if (splitter.position != limit) return null;
+      if (reader.position != limit) return null;
     }
     return (
       commanders: commanders,
