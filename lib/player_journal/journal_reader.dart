@@ -1,5 +1,7 @@
 import 'dart:io' show File;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'package:edna/player_journal/file_tailer.dart' show FileTailer;
 import 'package:edna/player_journal/journal_log_file.dart'
     show JournalLine, JournalLineSplitter;
@@ -34,7 +36,7 @@ class JournalReader {
 
   /// What is in the file now, or up to the offset [until].
   Stream<List<JournalLine>> read({final int? until}) =>
-      file.openRead(position, until).map(_splitter.add);
+      file.openRead(position, until).map(_split);
 
   /// What is in the file after [position] and what is appended to it, until
   /// [stop] is called or the file is deleted.
@@ -42,7 +44,16 @@ class JournalReader {
     file,
     from: position,
     readTimeout: pollInterval,
-  )).stream().map(_splitter.add);
+  )).stream().map(_split);
+
+  List<JournalLine> _split(final List<int> block) {
+    debugOnRead?.call(file, block.length);
+    return _splitter.add(block);
+  }
+
+  /// Told of every block which is read, by whatever reader.
+  @visibleForTesting
+  static void Function(File file, int bytes)? debugOnRead;
 
   /// Ends [watch], at once or when the offset [at] is reached.
   Future<void> stop({final int at = -1}) async => _tailer?.cancel(pos: at);

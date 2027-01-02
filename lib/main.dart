@@ -163,15 +163,17 @@ Future<Widget> _start(
         (await VisitedSystems.instance.position(int.parse(address)))?.name;
     final directory = PlayerJournal.localJournalPath();
     if (directory != null) {
+      // The session reads the rest, and hands it to the import.
+      final begin = await SessionCheckpoints.instance.load(directory);
       await progress.run(
         tr('Importing journals'),
         () => VisitedSystems.importAtStartup(
           directory,
           onBytes: progress.journalProgress,
           importerVersion: importer,
+          until: begin,
         ),
       );
-      await SessionCheckpoints.instance.load(directory);
     }
   }
   if (versions.blocked.value) return const EdnaBlockedApp();

@@ -146,7 +146,8 @@ should not:
   cannot, e.g. after an update. The newest event EDSM got (or refused) is kept as
   "sent until" (`edsm.sentUntil`, like `inara.sentUntil`); on a
   replay nothing at or before it - or before the newest event still waiting
-  - is taken again.
+  - is taken again. What waits is on disk before the journal counts as read
+  up to there, so nothing is lost in a crash either.
 - Every waiting event is kept with its commander, also over a restart, and
   is sent only under that commander, with the key EDSM confirmed is theirs
   (`get-credits`, `EdsmAccount`). Events of a commander without such a key

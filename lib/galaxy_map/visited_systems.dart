@@ -324,15 +324,21 @@ class VisitedSystems {
   /// Runs before the live writer opens. Keep file I/O, parsing and SQLite
   /// on one worker, sending only progress to the startup screen. The worker
   /// cannot read the asset bundle: [importerVersion] is handed over.
+  ///
+  /// [until] is where the session is going to begin, see
+  /// `SessionCheckpoints.load`: what comes after it is left to the session,
+  /// which hands it over, see [importJournals].
   static Future<int> importAtStartup(
     Directory directory, {
     required void Function(JournalByteProgress) onBytes,
     final int importerVersion = 0,
+    final JournalPosition? until,
   }) => instance._importInWorker(
     visitedSystemsFile(),
     directory,
     onBytes: onBytes,
     importerVersion: importerVersion,
+    until: until,
   );
 
   Future<int> _importInWorker(
@@ -341,6 +347,7 @@ class VisitedSystems {
     required final void Function(JournalByteProgress) onBytes,
     required final int importerVersion,
     final bool fromStart = false,
+    final JournalPosition? until,
   }) async {
     final updates = ReceivePort();
     final port = updates.sendPort;
@@ -349,7 +356,14 @@ class VisitedSystems {
       final materials = ConstructionMaterials.current;
       final (added, stations) = await Isolate.run(() {
         ConstructionMaterials.current = materials;
-        return _replay(file, directory, port, importerVersion, fromStart);
+        return _replay(
+          file,
+          directory,
+          port,
+          importerVersion,
+          fromStart,
+          until,
+        );
       });
       _stationCursor = stations.cursor;
       _stationTypesSaved = null;
@@ -372,6 +386,7 @@ class VisitedSystems {
     SendPort port,
     int importerVersion,
     bool fromStart,
+    JournalPosition? until,
   ) async {
     final store = VisitedSystems._startup(file)
       ..importerVersion = importerVersion;
@@ -379,18 +394,25 @@ class VisitedSystems {
     var index = 0;
     try {
       final added = await store._queued(
-        () => store._import(directory, null, null, (p) {
-          if (p.index == index &&
-              p.bytes < p.totalBytes &&
-              interval.elapsedMilliseconds < 500) {
-            return;
-          }
-          index = p.index;
-          interval
-            ..reset()
-            ..start();
-          port.send(p);
-        }, fromStart: fromStart),
+        () => store._import(
+          directory,
+          null,
+          null,
+          (p) {
+            if (p.index == index &&
+                p.bytes < p.totalBytes &&
+                interval.elapsedMilliseconds < 500) {
+              return;
+            }
+            index = p.index;
+            interval
+              ..reset()
+              ..start();
+            port.send(p);
+          },
+          fromStart: fromStart,
+          until: until,
+        ),
       );
       return (
         added,
@@ -406,18 +428,20 @@ class VisitedSystems {
   /// Live updates skip this preflight and only report [progress] per file.
   ///
   /// With [live] the journals are read just as far as the session has. Nothing
-  /// is read while it returns `null`.
+  /// is read while it returns `null`. The position does not go on for events
+  /// of which nothing is kept, unless [all].
   Future<int> importJournals(
     final Directory directory, {
     final JournalState? Function()? live,
     final void Function(JournalImport progress)? progress,
     final void Function(JournalByteProgress progress)? onBytes,
+    final bool all = false,
   }) async {
     // Asked once it is its turn: the session went on meanwhile.
     return _queued(() async {
       final state = live?.call();
       if (live != null && state == null) return 0;
-      return _import(directory, state, progress, onBytes);
+      return _import(directory, state, progress, onBytes, all: all);
     });
   }
 
@@ -563,6 +587,8 @@ class VisitedSystems {
     final void Function(JournalImport)? progress,
     final void Function(JournalByteProgress)? onBytes, {
     final bool fromStart = false,
+    final bool all = false,
+    final JournalPosition? until,
   }) async {
     final db = await _database();
     if (db == null) {
@@ -679,13 +705,27 @@ class VisitedSystems {
       final announced = buffered != null && journals.length == 1
           ? const <CompanionFile, Map<String, dynamic>>{}
           : await _announcedFiles(companions);
-      // Not ahead of the session, which may not have gone on to a newer file.
+      // Not ahead of the session, which may not have gone on to a newer file
+      // - or is going to begin in the last one.
+      final end = position ?? until;
+      final last =
+          active ??
+          (end == null ? null : JournalLogFileName.of(File(end.path)));
+      bool isLast(final JournalLogFileName file) =>
+          last != null && file.compareTo(last) == 0;
       final files = journals
           .skipWhile((file) => cursor != null && file.compareTo(cursor) < 0)
-          .takeWhile((file) => active == null || !file.isNewerThan(active))
+          .takeWhile((file) => last == null || !file.isNewerThan(last))
+          .where(
+            (file) =>
+                until == null ||
+                !isLast(file) ||
+                until.end > (cursor?.compareTo(file) == 0 ? offset : 0),
+          )
           .toList();
       final reachesNewest =
-          active == null || !journals.any((f) => f.isNewerThan(active));
+          until == null &&
+          (active == null || !journals.any((f) => f.isNewerThan(active)));
       var previous = cursor;
       var fid = row?['commander_id'] as String?;
       var scanAddress = row?['scan_system_address'] as int?;
@@ -708,7 +748,12 @@ class VisitedSystems {
           final from = cursor?.compareTo(file) == 0 ? offset : 0;
           final int end;
           try {
-            end = _startup ? file.file.lengthSync() : await file.file.length();
+            final length = _startup
+                ? file.file.lengthSync()
+                : await file.file.length();
+            end = until != null && isLast(file)
+                ? math.min(length, until.end)
+                : length;
           } on FileSystemException {
             // Fall back to the regular reader so a missing file cannot
             // prevent importing the ones before it.
@@ -784,7 +829,7 @@ class VisitedSystems {
           marketReads: marketReads,
           from: from,
           knownEnd: end,
-          until: isActive ? position!.end : null,
+          until: isLast(file) ? (position ?? until)!.end : null,
           records: isActive ? buffered : null,
           onBytes: pending ? report : null,
           players: players,
@@ -808,7 +853,7 @@ class VisitedSystems {
         if (read.more) more = true;
         // Music, chat and the like are no reason to write: the position goes on
         // with the next event which is kept.
-        final keep = !isActive || read.any || !atCursor;
+        final keep = all || !isActive || read.any || !atCursor;
         if (keep && (!atCursor || read.end != offset)) {
           batchFiles++;
           batchBytes += read.end - from;
@@ -1319,9 +1364,11 @@ class VisitedSystems {
   }
 
   /// The checkpoint of the session, see `SessionCheckpoints`.
-  Future<Map<String, String>> readCheckpoint() async {
-    final db = await _database();
-    return db == null ? {} : CheckpointStore.read(db);
+  Map<String, String> readCheckpoint() {
+    final file = _file();
+    return file.existsSync()
+        ? EdnaDatabaseNative.read(file.path, CheckpointStore.read)
+        : {};
   }
 
   Future<void> writeCheckpoint(

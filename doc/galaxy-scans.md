@@ -37,7 +37,9 @@ Version 11 adds the station catalogue and `journal_read.station_drop`. The upgra
 
 ## Session checkpoint
 
-Schema 37 adds `session_checkpoint`: what the running session and the uploads hold in memory (wing, chat, docking, the system entered, unsent events), as JSON, with the journal position it belongs to. At the next start E.D.N.A. goes on from there and reads only what was appended since. What outlasts a session has tables of its own and is not in it. The checkpoint is dropped, and the newest log read from its start, if it is from another version of E.D.N.A. or format, if there is a newer log, or if a part of it cannot be used. See `lib/status/session_checkpoints.dart`.
+Schema 37 adds `session_checkpoint`: what the running session and the uploads hold in memory (wing, chat, docking, the system entered, unsent events), as JSON, with the journal position it belongs to. At the next start E.D.N.A. goes on from there and reads only what was appended since. What outlasts a session has tables of its own and is not in it. The events waiting for EDSM and EDDN are in the preferences; they are on disk before the checkpoint is written. The checkpoint is dropped, and the newest log read from its start, if it is from another version of E.D.N.A. or format, if there is a newer log, if the log was replaced (by a hash of its first KiB and the last one before the position), or if a part of it is missing or cannot be used.
+
+Each byte of the journals has one reader at a start. Where the session is going to begin is settled first. The startup worker imports what is before that, the session reads what comes after, and the running import takes those events from the session instead of reading the file (`VisitedSystems.importAtStartup`, `importJournals`). The checkpoint and the position of the import are two: after a crash one may be ahead of the other, and only the difference is read again. Closing E.D.N.A. saves both at the same place. See `lib/status/session_checkpoints.dart`.
 
 ## Other commanders
 

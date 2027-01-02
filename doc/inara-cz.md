@@ -215,9 +215,14 @@ Inara takes data of the live galaxy only.
   journal before it reaches the upload (`JournalTelepresence`).
 - E.D.N.A. goes on in the journal where it stopped, with the events which
   were not sent yet (`SessionCheckpoints`). If it cannot, e.g. after an
-  update, it reads the newest log from its start. Nothing at or before the newest event Inara already took - or from
-  before the player switched sending on - is sent again
-  (`EdnaAppSettings.inaraSentUntil`, preference `inara.sentUntil`).
+  update, it reads the newest log from its start. Nothing at or before the
+  newest event Inara already took - or from before the player switched sending
+  on - is sent again (`EdnaAppSettings.inaraSentUntil`, preference
+  `inara.sentUntil`).
+- Whether an event may be sent is asked when it is collected, when it is taken
+  up after a restart, and once more right before it goes: the player may have
+  switched uploads or its topic off meanwhile. A batch on its way is only kept
+  for the commander it is of.
 
 ### Tell Inara who is asking
 *API documentation.* Every request carries a header with `appName`,

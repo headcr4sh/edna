@@ -17,12 +17,19 @@ import 'package:edna/player_journal/telepresence.dart' show JournalTelepresence;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/version.dart' show ednaVersion;
 
+typedef _Checkpoint = ({
+  JournalPosition position,
+  bool remote,
+  Map<String, String> states,
+});
+
 /// Lets the session and the uploads go on after a restart from where they
 /// were in the journal: saves what they made of it together with the position,
 /// and reads on from there. What was read is not read again.
 ///
 /// The position is not the one of the journal import: each belongs to what is
-/// saved with it. Without a checkpoint which fits - a new log, a new version
+/// saved with it. At the start the import goes no further than here, and gets
+/// the rest from the session: no byte is read twice, whichever is ahead. Without a checkpoint which fits - a new log, a new version
 /// of E.D.N.A., anything unexpected - the newest log is read from its start.
 class SessionCheckpoints {
   SessionCheckpoints({
@@ -46,7 +53,7 @@ class SessionCheckpoints {
   /// How long after an event it is saved, with those which follow it.
   final Duration delay;
 
-  ({JournalPosition position, bool remote, Map<String, String> states})? _found;
+  _Checkpoint? _found;
 
   List<JournalConsumer> _consumers = const [];
   StreamSubscription<PlayerJournalEventRecord>? _subscription;
@@ -59,32 +66,42 @@ class SessionCheckpoints {
   Map<String, String>? _saved;
 
   /// Looks for a checkpoint of the newest log in [directory], for the next
-  /// [follow].
-  Future<void> load(final Directory directory) async {
+  /// [follow]. Returns where that is going to begin: in the newest log at the
+  /// checkpoint, or else at its start; `null` if there is no log.
+  ///
+  /// What comes after it is read by the session alone, which hands it to the
+  /// import: see `VisitedSystems.importAtStartup`, which has the rest.
+  Future<JournalPosition?> load(final Directory directory) async {
     _found = null;
+    final newest = await currentJournalLogFile(playerJournalPath: directory);
+    if (newest == null) return null;
     try {
-      final states = await _store.readCheckpoint();
-      final head = states.remove(_head);
-      if (head == null) return;
-      final json = jsonDecode(head) as Map;
-      if (json['format'] != format || json['edna'] != ednaVersion) return;
-      final newest = await currentJournalLogFile(playerJournalPath: directory);
-      final end = json['end'] as int;
-      if (newest == null ||
-          newest.path != json['file'] ||
-          end <= 0 ||
-          await newest.length() < end ||
-          await _fingerprint(newest, end) != json['fingerprint']) {
-        return;
-      }
-      _found = (
-        position: (path: newest.path, end: end),
-        remote: json['remote'] == true,
-        states: states,
-      );
+      _found = await _checkpointOf(newest);
     } on Object catch (error, stack) {
       _tell('No checkpoint of the session can be read', error, stack);
     }
+    return _found?.position ?? (path: newest.path, end: 0);
+  }
+
+  Future<_Checkpoint?> _checkpointOf(final File log) async {
+    final states = _store.readCheckpoint();
+    final head = states.remove(_head);
+    if (head == null) return null;
+    final json = jsonDecode(head) as Map;
+    final end = json['end'] as int;
+    if (json['format'] != format ||
+        json['edna'] != ednaVersion ||
+        json['file'] != log.path ||
+        end <= 0 ||
+        await log.length() < end ||
+        json['fingerprint'] != await _fingerprint(log, end)) {
+      return null;
+    }
+    return (
+      position: (path: log.path, end: end),
+      remote: json['remote'] == true,
+      states: states,
+    );
   }
 
   /// Tells whether [file] still begins with the [end] bytes which were read,

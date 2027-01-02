@@ -346,6 +346,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     X52Mouse.instance.configure(enabled: false);
     X52ModeActions.instance.configure(enabled: false);
     X52ModeSelector.instance.configure(enabled: false);
+    await GameStateRecorder.instance.commit(all: true);
     await SessionCheckpoints.instance.save();
     await Future.wait([
       desktopWindow.flush(),
