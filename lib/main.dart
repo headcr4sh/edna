@@ -18,6 +18,7 @@ import 'package:edna/network/response_cache.dart'
 import 'package:edna/render/map_startup.dart';
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/theme/hud_colors.dart' show HudColors;
+import 'package:edna/status/session_checkpoints.dart' show SessionCheckpoints;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/window/game_overlay.dart'
     show gameOverlayArgument, runGameOverlay;
@@ -171,6 +172,7 @@ Future<Widget> _start(
               unawaited(SessionStorage().hostilePart.takeOldFriends(events)),
         ),
       );
+      await SessionCheckpoints.instance.load(directory);
     }
   }
   if (versions.blocked.value) return const EdnaBlockedApp();

@@ -141,8 +141,9 @@ should not:
 
 - Off until the player switches "Send Journal to EDSM" on; only events after
   that moment (`edsm.sendDataSince`).
-- Nothing twice: the journal is replayed from the start of the session
-  whenever E.D.N.A. starts. The newest event EDSM got (or refused) is kept as
+- Nothing twice: E.D.N.A. goes on in the journal where it stopped
+  (`SessionCheckpoints`), but reads the newest log from its start if it
+  cannot, e.g. after an update. The newest event EDSM got (or refused) is kept as
   "sent until" (`edsm.sentUntil`, like `inara.sentUntil`); on a
   replay nothing at or before it - or before the newest event still waiting
   - is taken again.

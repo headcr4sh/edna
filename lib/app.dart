@@ -20,6 +20,7 @@ import 'package:edna/status/ship_status_page.dart';
 import 'package:edna/status/on_foot_page.dart';
 import 'package:edna/status/srv_page.dart';
 import 'package:edna/status/pilot_information_page.dart';
+import 'package:edna/status/session_checkpoints.dart' show SessionCheckpoints;
 import 'package:edna/status/session_storage.dart';
 import 'package:flutter/services.dart' show MethodCall, MissingPluginException;
 import 'package:material_ui/material_ui.dart';
@@ -345,6 +346,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     X52Mouse.instance.configure(enabled: false);
     X52ModeActions.instance.configure(enabled: false);
     X52ModeSelector.instance.configure(enabled: false);
+    await SessionCheckpoints.instance.save();
     await Future.wait([
       desktopWindow.flush(),
       DeviceLights.lampArray.close(),
@@ -478,6 +480,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   }
 
   void _resetEventSource() {
+    SessionCheckpoints.instance.stop();
     setState(() {
       // Whatever the previous source held open - e.g. the connection to a
       // server - is released, it must not feed the state of this instance.
@@ -613,11 +616,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
         CargoService.instance.start();
         // Leave saved upload queues untouched outside debug builds.
         if (EdnaAppSettings.communityUploads) {
-          inara.listenTo(_eventRecordSource);
           EdsmAccount.instance.start();
-          EdsmJournalUpload.instance.listenTo(_eventRecordSource);
-          EddnUpload.instance.listenTo(_eventRecordSource);
-          EdastroUpload.instance.listenTo(_eventRecordSource);
         }
         // The colours of the HUD of the game are the colours of the app, and of
         // its clients.
@@ -633,9 +632,22 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
       }
       _configureMcp();
       if (!followsServer) {
-        _sessionStorage.listenTo(_eventRecordSource);
+        final source = _eventRecordSource;
+        if (_isServer && source is LocalPlayerJournalEventRecordSource) {
+          SessionCheckpoints.instance.follow(source, [
+            if (EdnaAppSettings.communityUploads) ...[
+              inara,
+              EdsmJournalUpload.instance,
+              EddnUpload.instance,
+              EdastroUpload.instance,
+            ],
+            _sessionStorage,
+            CapiService.instance,
+          ]);
+        } else {
+          _sessionStorage.listenTo(source);
+        }
         if (_isServer) {
-          CapiService.instance.listenTo(_eventRecordSource);
           // Takes up a request for the visited systems under way.
           unawaited(FrontierVisitedStars().load());
         }
