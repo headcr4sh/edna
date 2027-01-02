@@ -178,6 +178,26 @@ final class SurveySignalTracker {
   Iterable<SurveySystemSignal> get destinations => _destinations.values;
   int get count => _named.length + _sites;
 
+  SurveySignalTracker();
+
+  Map<String, Object?> toJson() => {
+    'destinations': [for (final signal in destinations) signal.toJson()],
+    'named': [..._named],
+    'unnamed': [..._missingNames],
+    'sites': _sites,
+  };
+
+  SurveySignalTracker.fromJson(final Object? json) {
+    final saved = json! as Map;
+    for (final s in saved['destinations'] as List) {
+      final signal = SurveySystemSignal.tryFromJson(s)!;
+      _destinations[(signal.kind, signal.id)] = signal;
+    }
+    _named.addAll((saved['named'] as List).cast());
+    _missingNames.addAll((saved['unnamed'] as List).cast());
+    _sites = saved['sites'] as int;
+  }
+
   /// Fill only signals from this visit. A full label received while the
   /// lookup was in flight always takes precedence.
   Future<bool> resolveCarrierNames(

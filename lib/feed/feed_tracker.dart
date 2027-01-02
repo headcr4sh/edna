@@ -61,9 +61,14 @@ class FeedTracker {
       'survey': {'address': ?survey.address, 'name': ?survey.name},
     'expiryWarned': [..._expiryWarned],
     'goalTiers': {for (final e in _goalTiers.entries) '${e.key}': e.value},
+    'warned': {
+      'danger': _inDanger,
+      'interdiction': _interdicting,
+      'lowFuel': _lowFuel,
+    },
   };
 
-  /// Goes on from [toJson]. What Status.json told is told again.
+  /// Goes on from [toJson].
   void restore(final Object? json) {
     clear();
     final saved = json! as Map;
@@ -84,6 +89,10 @@ class FeedTracker {
     for (final e in (saved['goalTiers'] as Map).entries) {
       _goalTiers[int.parse('${e.key}')] = e.value as int;
     }
+    final warned = saved['warned'] as Map;
+    _inDanger = warned['danger'] as bool;
+    _interdicting = warned['interdiction'] as bool;
+    _lowFuel = warned['lowFuel'] as bool;
   }
 
   /// Takes the journal event [json] into account; returns whether an entry

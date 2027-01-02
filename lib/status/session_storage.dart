@@ -989,7 +989,8 @@ class SessionStorage
     dockingTracker.restore(saved['docking']);
     chatLog.restore(saved['chat']);
     for (final (i, part) in _parts.indexed) {
-      if (saved['part$i'] case final json?) part.resume(json);
+      if (!saved.containsKey('part$i')) throw FormatException('No part $i');
+      part.resume(saved['part$i']);
     }
     _setWing(wingTracker.wing);
     _setChat(chatLog.messages);
