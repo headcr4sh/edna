@@ -205,6 +205,9 @@ class VisitedSystems {
   /// [resSightings].
   final ValueNotifier<int> resChanges = ValueNotifier(0);
 
+  /// The systems of those kept, until the journal tells where they are.
+  final _unplacedRes = <int>{};
+
   /// System addresses with new local scan data, published after commit.
   Stream<Set<int>> get scanChanges => cellChanges.scans;
 
@@ -949,6 +952,14 @@ class VisitedSystems {
           cellChanges.publish(cells);
           cellChanges.publishScans(scans);
           if (read.res.isNotEmpty) resKept = true;
+          // The game may tell of a RES before the jump into its system.
+          _unplacedRes.addAll(read.res.map((s) => s.address));
+          for (final system in read.systems.values) {
+            if (system.position != null &&
+                _unplacedRes.remove(system.address)) {
+              resKept = true;
+            }
+          }
         }
         _stationCursor = (file.toString(), keep ? read.end : offset);
         previous = file;
@@ -2767,9 +2778,7 @@ _readJournal(
         // travel and scans, it is kept in multicrew too. Each event names
         // its system, but for the drop, which only waits for its exit.
         if (_resEvents.contains(event)) {
-          for (final s in res.apply(json)) {
-            seen[s.key] = s;
-          }
+          if (res.apply(json) case final s?) seen[s.key] = s;
         }
         if (remote) return;
         if (event == 'ClearSavedGame') {

@@ -1283,7 +1283,6 @@ class SessionStorage
     if (routePart.apply(event.rawJson, companion: event.companion)) {
       updated = true;
     }
-    if (resPart.apply(event.rawJson)) updated = true;
     if (feedPart.apply(
       event.rawJson,
       replayed: _isLoading || event.replayed || event.endsReplay,
