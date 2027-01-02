@@ -6,6 +6,7 @@ import 'package:edna/player_journal/player_journal.dart'
 /// yet, and how far the journal is read.
 class JournalBacklog {
   /// Where the last event taken - or left out, see `commanderEvents` - ends.
+  JournalPosition? get position => _position;
   JournalPosition? _position;
 
   /// The records of the file read last: all of them after [_from].
@@ -16,6 +17,12 @@ class JournalBacklog {
     _position = null;
     _records.clear();
     _from = 0;
+  }
+
+  /// Goes on from [position]: what is before it is not known here.
+  void resume(final JournalPosition position) {
+    _position = position;
+    _from = position.end;
   }
 
   void add(final PlayerJournalEventRecord record) {

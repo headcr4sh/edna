@@ -53,13 +53,17 @@ abstract class PlayerJournalEventRecordSource {
   Stream<PlayerJournalEventRecord> commanderEvents({
     void Function(PlayerJournalEventRecord record)? onSkipped,
   }) {
-    final crew = JournalTelepresence();
+    // Made with the first event: [resumeAt] may come after the listener.
+    late final crew = JournalTelepresence(active: _remote);
     return stream().where((record) {
       if (!crew.ignores(record.rawJson)) return true;
       onSkipped?.call(record);
       return false;
     });
   }
+
+  /// Whether the player was on another pilot's ship where the source begins.
+  bool _remote = false;
 
   String? get activeFile => null;
 
@@ -221,6 +225,20 @@ class LocalPlayerJournalEventRecordSource
            companionFiles ??
            (readCompanionFiles ? CompanionFiles(journalPath) : null);
 
+  JournalPosition? _resumeAt;
+  final _caughtUp = Completer<void>();
+
+  /// Begins with what comes after [position], rather than with the start of
+  /// the newest log. To be called right after the first listener came.
+  void resumeAt(final JournalPosition position, {required final bool remote}) {
+    _resumeAt = position;
+    _remote = remote;
+  }
+
+  /// Completed if the file held nothing after the position the source went on
+  /// from: then no event is marked [PlayerJournalEventRecord.endsReplay].
+  Future<void> get caughtUp => _caughtUp.future;
+
   /// The journal log file currently read, waiting for one to appear if there is
   /// none. With [forceRefresh] the newest log file is looked up again.
   Future<File> currentJournalLogFile({final bool forceRefresh = false}) async {
@@ -264,10 +282,21 @@ class LocalPlayerJournalEventRecordSource
   ) async {
     File? finished;
     try {
+      // The listeners may tell where to go on, see [resumeAt].
+      await null;
+      var from = _resumeAt;
       while (true) {
-        final journalFile = await _waitForJournalLogFile(after: finished);
+        final journalFile = from != null
+            ? File(from.path)
+            : await _waitForJournalLogFile(after: finished);
         _currentJournalFile = journalFile;
-        await _followFile(journalFile, events.add, catchUp: finished == null);
+        await _followFile(
+          journalFile,
+          events.add,
+          catchUp: finished == null,
+          from: from?.end ?? 0,
+        );
+        from = null;
         finished = journalFile;
         _currentJournalFile = null;
       }
@@ -277,9 +306,9 @@ class LocalPlayerJournalEventRecordSource
     }
   }
 
-  /// Hands the events of [journalFile] to [emit], from its start until the
-  /// session ends: reads the file to its end, and goes on from there with what
-  /// is appended.
+  /// Hands the events of [journalFile] to [emit], from the offset [from]
+  /// until the session ends: reads the file to its end, and goes on from there
+  /// with what is appended.
   ///
   /// With [catchUp] - the file of the session running when E.D.N.A. started
   /// - the last event of what is in the file already is marked
@@ -288,8 +317,13 @@ class LocalPlayerJournalEventRecordSource
     final File journalFile,
     final void Function(PlayerJournalEventRecord) emit, {
     final bool catchUp = false,
+    final int from = 0,
   }) async {
-    final reader = JournalReader(journalFile, pollInterval: pollInterval);
+    final reader = JournalReader(
+      journalFile,
+      from: from,
+      pollInterval: pollInterval,
+    );
     if (catchUp && await _catchUp(reader, emit)) return;
     // A crashed or killed game writes no `Shutdown`: the next session just
     // starts a new log file. Once one shows up the rest of this file is read,
@@ -354,7 +388,11 @@ class LocalPlayerJournalEventRecordSource
     } on FileSystemException {
       // Gone again: whatever comes is news.
     }
-    if (held != null) emit(held..endsReplay = true);
+    if (held != null) {
+      emit(held..endsReplay = true);
+    } else if (_resumeAt != null) {
+      _caughtUp.complete();
+    }
     return ended;
   }
 
